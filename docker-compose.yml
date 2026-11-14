@@ -1,0 +1,87 @@
+version: '3.8'
+
+services:
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - WORKSPACE_SERVICE_URL=http://workspace-service:3001
+      - BOARD_SERVICE_URL=http://board-service:3002
+      - ACTIVITY_SERVICE_URL=http://activity-service:3003
+      - ANALYTICS_SERVICE_URL=http://analytics-service:3004
+    depends_on:
+      - workspace-service
+      - board-service
+      - activity-service
+      - analytics-service
+    networks:
+      - kanban-net
+
+  workspace-service:
+    build:
+      context: ./workspace-service
+      dockerfile: Dockerfile
+    container_name: workspace-service
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+    networks:
+      - kanban-net
+
+  board-service:
+    build:
+      context: ./board-service
+      dockerfile: Dockerfile
+    container_name: board-service
+    restart: unless-stopped
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      - WORKSPACE_SERVICE_URL=http://workspace-service:3001
+      - ACTIVITY_SERVICE_URL=http://activity-service:3003
+      - ANALYTICS_SERVICE_URL=http://analytics-service:3004
+    depends_on:
+      - workspace-service
+      - activity-service
+      - analytics-service
+    networks:
+      - kanban-net
+
+  activity-service:
+    build:
+      context: ./activity-service
+      dockerfile: Dockerfile
+    container_name: activity-service
+    restart: unless-stopped
+    ports:
+      - "3003:3003"
+    environment:
+      - PORT=3003
+    networks:
+      - kanban-net
+
+  analytics-service:
+    build:
+      context: ./analytics-service
+      dockerfile: Dockerfile
+    container_name: analytics-service
+    restart: unless-stopped
+    ports:
+      - "3004:3004"
+    environment:
+      - PORT=3004
+    networks:
+      - kanban-net
+
+networks:
+  kanban-net:
+    driver: bridge
