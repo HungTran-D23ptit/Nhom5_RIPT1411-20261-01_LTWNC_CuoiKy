@@ -1,0 +1,95 @@
+import { Navigate } from "react-router";
+import AuthGuard from "middleware/AuthGuard";
+
+const protectedRoutes = {
+  id: "protected",
+  Component: AuthGuard,
+  children: [
+    {
+      index: true,
+      element: <Navigate to="/projects/kanban" />,
+    },
+    {
+      path: "dashboards",
+      element: <Navigate to="/projects/analytics" />,
+    },
+    {
+      path: "settings",
+      element: <Navigate to="/projects/settings" />,
+    },
+    {
+      path: "projects",
+      lazy: async () => ({
+        Component: (await import("app/pages/projects/layout/PlaneLayout")).default,
+      }),
+      children: [
+        {
+          index: true,
+          element: <Navigate to="/projects/kanban" />,
+        },
+        {
+          path: "kanban",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/KanbanPage")).default,
+          }),
+        },
+        {
+          path: "list",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/ListPage")).default,
+          }),
+        },
+        {
+          path: "my-issues",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/MyIssuesPage")).default,
+          }),
+        },
+        {
+          path: "analytics",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/AnalyticsPage")).default,
+          }),
+        },
+        {
+          path: "cycles",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/CyclesPage")).default,
+          }),
+        },
+        {
+          path: "modules",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/ModulesPage")).default,
+          }),
+        },
+        {
+          path: "calendar",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/CalendarPage")).default,
+          }),
+        },
+        {
+          path: "views",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/ViewsPage")).default,
+          }),
+        },
+        {
+          path: "pages",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/PagesPage")).default,
+          }),
+        },
+        {
+          path: "settings",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/SettingsPage")).default,
+          }),
+        },
+      ],
+    },
+  ],
+};
+
+export { protectedRoutes };

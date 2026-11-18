@@ -1,0 +1,630 @@
+import { useState } from 'react';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router';
+import { ProjectProvider, useProject } from '../context/ProjectContext';
+import { PlaneIssueModal } from '../components/PlaneIssueModal';
+import { PlanePeekOverview } from '../components/PlanePeekOverview';
+import { PlaneCommandPalette } from '../components/PlaneCommandPalette';
+import { PlaneShortcutsModal } from '../components/PlaneShortcutsModal';
+import { PlaneDisplayPopover, PlaneFiltersPopover } from '../components/PlaneDisplayFiltersPopover';
+import { PlaneDropdown } from '../components/PlaneDropdown';
+import { PlaneLogo } from '../components/PlaneLogo';
+import { useThemeContext } from 'app/contexts/theme/context';
+
+const WORKSPACE_OPTIONS = [
+  {
+    value: 'ws-ptit',
+    label: 'PTIT Workspace',
+    sublabel: 'Pro Plan · 12 thành viên',
+    badge: 'PRO',
+    icon: (
+      <span className="w-6 h-6 rounded-lg bg-[#3f76ff] text-white flex items-center justify-center shrink-0 p-1">
+        <PlaneLogo width="16" height="12" color="#ffffff" />
+      </span>
+    ),
+  },
+  {
+    value: 'ws-personal',
+    label: 'Personal Workspace',
+    sublabel: 'Free Plan · 1 thành viên',
+    badge: 'FREE',
+    icon: (
+      <span className="w-6 h-6 rounded-lg bg-[#10b981] text-white flex items-center justify-center text-xs font-bold shrink-0">
+        M
+      </span>
+    ),
+  },
+  {
+    value: 'ws-research',
+    label: 'Microservices Lab',
+    sublabel: 'Team Plan · 5 thành viên',
+    badge: 'TEAM',
+    icon: (
+      <span className="w-6 h-6 rounded-lg bg-[#f59e0b] text-white flex items-center justify-center text-xs font-bold shrink-0">
+        L
+      </span>
+    ),
+  },
+];
+
+function PlaneSidebar() {
+  const {
+    issues,
+    currentUser,
+    setIsCreateModalOpen,
+    setIsCommandPaletteOpen,
+    setIsShortcutsOpen,
+    projectMeta,
+    features,
+  } = useProject();
+  const { isDark, setThemeMode } = useThemeContext();
+  const [currentWorkspace, setCurrentWorkspace] = useState('ws-ptit');
+  const location = useLocation();
+
+  const myIssuesCount = issues.filter((i) => i.assigneeId === currentUser.id).length;
+  const isWorkItemsActive =
+    location.pathname === '/projects' ||
+    location.pathname === '/projects/kanban' ||
+    location.pathname === '/projects/list' ||
+    location.pathname === '/projects/calendar';
+
+  return (
+    <aside className="w-64 shrink-0 border-r border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#0c111d] flex flex-col justify-between select-none">
+      <div className="overflow-y-auto">
+        <div className="h-12 px-3 flex items-center justify-between border-b border-[#e2e8f0] dark:border-[#1e293b]">
+          <PlaneDropdown
+            value={currentWorkspace}
+            onChange={setCurrentWorkspace}
+            options={WORKSPACE_OPTIONS}
+            searchPlaceholder="Tìm workspace..."
+            dropdownWidth="w-64"
+            footerAction={{
+              label: 'Quản lý workspace',
+              onClick: () => {},
+            }}
+            customTrigger={(selectedItem, isOpen) => (
+              <div className="flex items-center justify-between gap-2 p-1.5 rounded-lg hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e] cursor-pointer transition-colors max-w-[190px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  {selectedItem?.icon}
+                  <div className="flex flex-col min-w-0 text-left">
+                    <span className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] leading-tight truncate">
+                      {selectedItem?.label}
+                    </span>
+                    <span className="text-[10px] text-[#64748b] dark:text-[#94a3b8] truncate">
+                      {selectedItem?.badge === 'PRO' ? 'Pro Plan' : 'Free Plan'}
+                    </span>
+                  </div>
+                </div>
+                <svg
+                  className={`w-3.5 h-3.5 text-[#64748b] transition-transform dark:text-[#94a3b8] shrink-0 ${
+                    isOpen ? 'rotate-180' : ''
+                  }`}
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              </div>
+            )}
+          />
+
+          <button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="h-6 w-6 rounded-md bg-[#e2e8f0] dark:bg-[#1e293b] flex items-center justify-center text-[#475569] dark:text-[#cbd5e1] hover:bg-[#cbd5e1] dark:hover:bg-[#334155] cursor-pointer transition-colors"
+            title="Tạo nhanh thẻ mới (C)"
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <path
+                fillRule="evenodd"
+                d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
+                clipRule="evenodd"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <div className="p-3">
+          <button
+            onClick={() => setIsCommandPaletteOpen(true)}
+            className="w-full h-8 px-2.5 rounded-md border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] flex items-center justify-between text-xs text-[#64748b] dark:text-[#94a3b8] hover:border-[#cbd5e1] dark:hover:border-[#334155] cursor-pointer transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              <span>Tìm kiếm nhanh...</span>
+            </span>
+            <kbd className="text-[10px] bg-[#f1f5f9] dark:bg-[#1e293b] text-[#64748b] dark:text-[#94a3b8] px-1.5 py-0.5 rounded font-mono">
+              ⌘K
+            </kbd>
+          </button>
+        </div>
+
+        <div className="px-3 py-1 space-y-0.5">
+          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">
+            Không gian làm việc
+          </div>
+
+          <NavLink
+            to="/projects/my-issues"
+            className={({ isActive }) =>
+              `flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                isActive
+                  ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                  : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+              }`
+            }
+          >
+            <span className="flex items-center gap-2.5">
+              <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              <span>Việc của tôi</span>
+            </span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#e2e8f0] dark:bg-[#1e293b] text-[#475569] dark:text-[#94a3b8]">
+              {myIssuesCount}
+            </span>
+          </NavLink>
+
+          <div
+            onClick={() => setIsCommandPaletteOpen(true)}
+            className="flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e] cursor-pointer transition-colors"
+          >
+            <span className="flex items-center gap-2.5">
+              <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
+              </svg>
+              <span>Thông báo (Inbox)</span>
+            </span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#3f76ff]/15 text-[#3f76ff]">
+              2
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-4 px-3">
+          <div className="flex items-center justify-between px-2 mb-1.5 text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider">
+            <span>Dự án</span>
+            <span
+              onClick={() => setIsCreateModalOpen(true)}
+              className="cursor-pointer hover:text-[#0f172a] dark:hover:text-white"
+            >
+              +
+            </span>
+          </div>
+
+          <div className="space-y-0.5">
+            <div className="px-2.5 py-1.5 rounded-md bg-[#e2e8f0]/60 dark:bg-[#1e293b]/60 flex items-center justify-between cursor-pointer">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#3f76ff] shrink-0" />
+                <span className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] truncate">
+                  {projectMeta.name}
+                </span>
+              </div>
+              <span className="text-[#f59e0b] text-xs">★</span>
+            </div>
+
+            <div className="pl-3 pt-1 space-y-0.5">
+              <NavLink
+                to="/projects/kanban"
+                className={() =>
+                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    isWorkItemsActive
+                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                  }`
+                }
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
+                </svg>
+                <span>Công việc (Work items)</span>
+              </NavLink>
+
+              {features.cycles && (
+                <NavLink
+                  to="/projects/cycles"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
+                  </svg>
+                  <span>Chu kỳ (Cycles)</span>
+                </NavLink>
+              )}
+
+              {features.modules && (
+                <NavLink
+                  to="/projects/modules"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M11 17a1 1 0 001.447.894l4-2A1 1 0 0017 15V9.236a1 1 0 00-1.447-.894l-4 2a1 1 0 00-.553.894V17zM15.211 6.276a1 1 0 000-1.788l-4.764-2.382a1 1 0 00-.894 0L4.789 4.488a1 1 0 000 1.788l4.764 2.382a1 1 0 00.894 0l4.764-2.382zM9 11.236l-4-2A1 1 0 003 9.236V15a1 1 0 00.553.894l4 2A1 1 0 009 17v-5.764z" />
+                  </svg>
+                  <span>Phân hệ (Modules)</span>
+                </NavLink>
+              )}
+
+              {features.views && (
+                <NavLink
+                  to="/projects/views"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
+                  </svg>
+                  <span>Chế độ xem (Views)</span>
+                </NavLink>
+              )}
+
+              {features.pages && (
+                <NavLink
+                  to="/projects/pages"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
+                  </svg>
+                  <span>Tài liệu (Pages)</span>
+                </NavLink>
+              )}
+
+              {features.analytics && (
+                <NavLink
+                  to="/projects/analytics"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M2 11a1 1 0 011-1h2a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5zM8 7a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zM14 4a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z" />
+                  </svg>
+                  <span>Báo cáo & Phân tích</span>
+                </NavLink>
+              )}
+
+              <NavLink
+                to="/projects/settings"
+                className={({ isActive }) =>
+                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    isActive
+                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                  }`
+                }
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
+                </svg>
+                <span>Cài đặt dự án</span>
+              </NavLink>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="p-3 border-t border-[#e2e8f0] dark:border-[#1e293b]">
+        <div className="flex items-center justify-between p-1.5 rounded-lg hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e] cursor-pointer transition-colors">
+          <div className="flex items-center gap-2.5 min-w-0 cursor-pointer">
+            <div className="relative shrink-0">
+              <img
+                src={currentUser.avatar}
+                alt={currentUser.name}
+                className="h-8 w-8 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
+              />
+              <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#10b981] ring-1 ring-white dark:ring-[#0c111d]" />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] truncate">
+                {currentUser.name}
+              </span>
+              <span className="text-[10px] text-[#64748b] dark:text-[#94a3b8] truncate">
+                {currentUser.email}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={() => setIsShortcutsOpen(true)}
+              title="Xem bảng phím tắt (?)"
+              className="h-7 w-7 rounded-md flex items-center justify-center text-[#64748b] hover:bg-[#e2e8f0] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] dark:hover:text-white cursor-pointer transition-colors"
+            >
+              <kbd className="font-mono text-xs font-bold">?</kbd>
+            </button>
+
+            <button
+              onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
+              title={isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+              className="h-7 w-7 rounded-md flex items-center justify-center text-[#64748b] hover:bg-[#e2e8f0] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] dark:hover:text-white cursor-pointer transition-colors"
+            >
+              {isDark ? (
+                <svg className="w-3.5 h-3.5 text-[#f59e0b]" viewBox="0 0 20 20" fill="currentColor">
+                  <path
+                    fillRule="evenodd"
+                    d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              ) : (
+                <svg className="w-3.5 h-3.5 text-[#64748b]" viewBox="0 0 20 20" fill="currentColor">
+                  <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
+                </svg>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function PlaneTopBar() {
+  const {
+    filteredIssues,
+    searchQuery,
+    setSearchQuery,
+    setIsCreateModalOpen,
+    setIsShortcutsOpen,
+    projectMeta,
+  } = useProject();
+
+  const { isDark, setThemeMode } = useThemeContext();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const p = location.pathname;
+  const isWorkItems =
+    p === '/projects' ||
+    p === '/projects/kanban' ||
+    p === '/projects/list' ||
+    p === '/projects/calendar';
+
+  const getSubpathTitle = () => {
+    if (p.includes('/list')) return 'Công việc (List)';
+    if (p.includes('/calendar')) return 'Công việc (Calendar)';
+    if (p.includes('/kanban') || p === '/projects') return 'Công việc (Kanban)';
+    if (p.includes('/cycles')) return 'Chu kỳ (Cycles)';
+    if (p.includes('/modules')) return 'Phân hệ (Modules)';
+    if (p.includes('/views')) return 'Chế độ xem (Views)';
+    if (p.includes('/pages')) return 'Tài liệu (Pages)';
+    if (p.includes('/analytics')) return 'Báo cáo & Phân tích';
+    if (p.includes('/settings')) return 'Cài đặt dự án';
+    if (p.includes('/my-issues')) return 'Việc của tôi';
+    return 'Công việc';
+  };
+
+  const getPrimaryButtonConfig = () => {
+    if (isWorkItems || p.includes('/my-issues')) {
+      return {
+        label: 'Thêm thẻ mới',
+        action: () => setIsCreateModalOpen(true),
+      };
+    }
+    return null;
+  };
+
+  const primaryBtn = getPrimaryButtonConfig();
+
+  return (
+    <header className="h-12 shrink-0 border-b border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#0c111d] flex items-center justify-between px-4 select-none">
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 text-xs text-[#64748b] dark:text-[#94a3b8] shrink-0 truncate">
+          <span className="hover:text-[#0f172a] dark:hover:text-white cursor-pointer">
+            PTIT Workspace
+          </span>
+          <span>/</span>
+          <span className="font-medium text-[#0f172a] dark:text-[#f8fafc] cursor-pointer">
+            {projectMeta.name}
+          </span>
+          <span>/</span>
+          <span className="font-semibold text-[#0f172a] dark:text-white">
+            {getSubpathTitle()}
+          </span>
+          {(isWorkItems || p.includes('/my-issues')) && (
+            <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#f1f5f9] text-[#475569] dark:bg-[#1e293b] dark:text-[#94a3b8]">
+              {filteredIssues.length}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 shrink-0">
+        {isWorkItems && (
+          <div className="flex items-center p-0.5 rounded-md bg-[#f1f5f9] dark:bg-[#1e293b] border border-[#e2e8f0] dark:border-[#334155] shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate('/projects/list')}
+              title="Dạng bảng (List)"
+              className={`p-1.5 rounded text-xs transition-colors cursor-pointer ${
+                p.includes('/list')
+                  ? 'bg-white text-[#0f172a] shadow-xs dark:bg-[#0c111d] dark:text-[#f8fafc]'
+                  : 'text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+              }`}
+            >
+              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/projects/kanban')}
+              title="Bảng Kanban"
+              className={`p-1.5 rounded text-xs transition-colors cursor-pointer ${
+                p.includes('/kanban') || p === '/projects'
+                  ? 'bg-white text-[#0f172a] shadow-xs dark:bg-[#0c111d] dark:text-[#f8fafc]'
+                  : 'text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+              }`}
+            >
+              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M2 4.5A2.5 2.5 0 014.5 2h2A2.5 2.5 0 019 4.5v11A2.5 2.5 0 016.5 18h-2A2.5 2.5 0 012 15.5v-11zM11 4.5A2.5 2.5 0 0113.5 2h2a2.5 2.5 0 012.5 2.5v6a2.5 2.5 0 01-2.5 2.5h-2A2.5 2.5 0 0111 10.5v-6z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/projects/calendar')}
+              title="Lịch biểu (Calendar)"
+              className={`p-1.5 rounded text-xs transition-colors cursor-pointer ${
+                p.includes('/calendar')
+                  ? 'bg-white text-[#0f172a] shadow-xs dark:bg-[#0c111d] dark:text-[#f8fafc]'
+                  : 'text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+              }`}
+            >
+              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
+          </div>
+        )}
+
+        {isWorkItems && (
+          <>
+            <div className="relative shrink-0 hidden md:block">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Lọc thẻ..."
+                className="w-28 lg:w-36 h-8 rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] pl-7 pr-2 text-xs text-[#0f172a] dark:text-[#f8fafc] placeholder-[#94a3b8] focus:border-[#3f76ff] focus:outline-hidden transition-colors"
+              />
+              <svg
+                className="w-3.5 h-3.5 absolute left-2 top-2.5 text-[#94a3b8] shrink-0"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </div>
+
+            <PlaneFiltersPopover />
+            <PlaneDisplayPopover />
+          </>
+        )}
+
+        <button
+          onClick={() => setIsShortcutsOpen(true)}
+          title="Xem danh sách phím tắt (?)"
+          className="h-8 w-8 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] flex items-center justify-center text-[#64748b] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] cursor-pointer transition-colors shrink-0"
+        >
+          <kbd className="font-mono font-bold text-xs">?</kbd>
+        </button>
+
+        <button
+          onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
+          title={isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+          className="h-8 w-8 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] flex items-center justify-center text-[#475569] dark:text-[#cbd5e1] hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] cursor-pointer transition-colors shrink-0"
+        >
+          {isDark ? (
+            <svg className="w-4 h-4 text-[#f59e0b]" viewBox="0 0 20 20" fill="currentColor">
+              <path
+                fillRule="evenodd"
+                d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z"
+                clipRule="evenodd"
+              />
+            </svg>
+          ) : (
+            <svg className="w-4 h-4 text-[#64748b]" viewBox="0 0 20 20" fill="currentColor">
+              <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
+            </svg>
+          )}
+        </button>
+
+        {primaryBtn && (
+          <button
+            onClick={primaryBtn.action}
+            className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors whitespace-nowrap shrink-0"
+          >
+            <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+              <path
+                fillRule="evenodd"
+                d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
+                clipRule="evenodd"
+              />
+            </svg>
+            <span className="whitespace-nowrap">{primaryBtn.label}</span>
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function PlaneLayoutInner() {
+  const { activeModalIssue } = useProject();
+
+  return (
+    <div className="h-screen w-screen overflow-hidden flex bg-[#f8fafc] dark:bg-[#0c111d] text-[#0f172a] dark:text-[#f8fafc] font-sans antialiased">
+      <PlaneSidebar />
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <PlaneTopBar />
+        <main className="flex-1 overflow-auto">
+          <Outlet />
+        </main>
+      </div>
+
+      {activeModalIssue && <PlanePeekOverview />}
+      <PlaneIssueModal />
+      <PlaneCommandPalette />
+      <PlaneShortcutsModal />
+    </div>
+  );
+}
+
+export default function PlaneLayout() {
+  return (
+    <ProjectProvider>
+      <PlaneLayoutInner />
+    </ProjectProvider>
+  );
+}

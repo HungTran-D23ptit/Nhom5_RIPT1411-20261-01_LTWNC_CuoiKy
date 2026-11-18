@@ -79,14 +79,43 @@ body.is-monochrome::before {
   @apply rounded-sm bg-gray-100 px-1 py-0.5 text-xs-plus text-secondary dark:bg-dark-800 dark:text-secondary-lighter;
 }
 
-/* Hide scrollbar for Chrome, Safari and Opera */
 .hide-scrollbar::-webkit-scrollbar {
-  @apply hidden;
+  display: none !important;
 }
 
-/* Hide scrollbar for IE, Edge and Firefox */
 .hide-scrollbar {
-  @apply [-ms-overflow-style:none] [scrollbar-width:none];
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+  transition: background-color 0.2s ease-in-out;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.65);
+}
+
+::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
 }
 
 @supports selector(::-webkit-scrollbar) {
@@ -123,4 +152,13 @@ input.hide-number-arrow::-webkit-inner-spin-button {
 /* Firefox Hide input number arrow*/
 input[type="number"].hide-number-arrow {
   -moz-appearance: textfield;
+}
+
+button:not(:disabled),
+[role="button"]:not(:disabled),
+select,
+input[type="checkbox"],
+input[type="radio"],
+a {
+  cursor: pointer;
 }
