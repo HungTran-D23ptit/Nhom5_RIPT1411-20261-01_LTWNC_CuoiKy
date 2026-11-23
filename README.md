@@ -8,32 +8,78 @@ Bộ khung Base / Skeleton kiến trúc NestJS Microservices thuần túy, phụ
 
 | Service | Thư mục | Cổng | Vai trò |
 | :--- | :--- | :--- | :--- |
-| **API Gateway** | `api-gateway/` | 3000 | Điểm vào duy nhất, định tuyến request tới các service |
-| **Workspace Service** | `workspace-service/` | 3001 | Base service quản lý Không gian làm việc / Người dùng |
-| **Board Service** | `board-service/` | 3002 | Base service quản lý Bảng Kanban / Cột / Thẻ công việc |
-| **Activity Service** | `activity-service/` | 3003 | Base service quản lý Nhật ký hoạt động / Lịch sử |
-| **Analytics Service** | `analytics-service/` | 3004 | Base service quản lý Báo cáo Dashboard / Thống kê |
+| **API Gateway** | `api-gateway/` | 3000 | Điểm vào duy nhất, xác thực JWT tập trung, định tuyến request tới các service |
+| **Workspace Service** | `workspace-service/` | 3001 | Quản lý Không gian làm việc, Tài khoản, Xác thực & Phiên làm việc |
+| **Board Service** | `board-service/` | 3002 | Quản lý Bảng Kanban / Cột / Thẻ công việc |
+| **Activity Service** | `activity-service/` | 3003 | Quản lý Nhật ký hoạt động / Lịch sử |
+| **Analytics Service** | `analytics-service/` | 3004 | Quản lý Báo cáo Dashboard / Thống kê |
 
 ---
 
-## 2. CẤU TRÚC MỖI SERVICE (CHUẨN NESTJS BASE)
+## 2. TÀI LIỆU CÁC API AUTHENTICATION & TÀI KHOẢN (WORKSPACE - TÀI KHOẢN)
 
-Mỗi service chỉ giữ lại cấu trúc khung tối giản, không chứa code logic nghiệp vụ:
+Tất cả các API dưới đây được gọi qua **API Gateway** (`http://localhost:3000/api/auth/*`) hoặc trực tiếp qua **Workspace Service** (`http://localhost:3001/auth/*`):
 
+### 2.1. Đăng ký tài khoản và lưu người dùng
+- **Endpoint:** `POST /api/auth/register`
+- **Quyền hạn:** Public
+- **Body:**
+```json
+{
+  "email": "user@ptit.edu.vn",
+  "password": "Password123@",
+  "name": "Nguyễn Văn A",
+  "avatar": "https://images.unsplash.com/photo-1534528741775-53994a69daeb"
+}
 ```
-<service-name>/
-├── src/
-│   ├── app.controller.ts    # Root ping & Health check (GET /, GET /health)
-│   ├── app.service.ts       # Service trạng thái uptime
-│   ├── app.module.ts        # Root module
-│   └── main.ts              # Khởi tạo NestJS, Swagger docs (/docs), CORS
-├── Dockerfile               # Đóng gói container độc lập
-├── package.json             # Danh sách dependencies
-├── tsconfig.json            # Cấu hình TypeScript
-└── nest-cli.json            # Cấu hình Nest CLI
-```
 
-Riêng `api-gateway` có thêm `proxy.controller.ts` để định tuyến các tiền tố `/api/*` tới service con tương ứng.
+### 2.2. Xác thực đăng nhập, thu hồi phiên và xác thực JWT tại API Gateway
+- **Đăng nhập:** `POST /api/auth/login`
+  - **Quyền hạn:** Public
+  - **Body:**
+  ```json
+  {
+    "email": "user@ptit.edu.vn",
+    "password": "Password123@"
+  }
+  ```
+  - **Trả về:** `accessToken` (JWT), `tokenType`, `expiresIn`, `user` info.
+- **Thu hồi phiên làm việc (Đăng xuất):** `POST /api/auth/logout` hoặc `POST /api/auth/revoke`
+  - **Quyền hạn:** Yêu cầu `Authorization: Bearer <accessToken>`
+- **Xác thực JWT tại API Gateway:**
+  - `JwtAuthGuard` tại API Gateway tự động chặn và xác thực mọi request nội bộ (trừ Public routes).
+  - Tự động kiểm tra trạng thái thu hồi phiên qua `GET /auth/verify`.
+  - Tự động đính kèm `x-user-id`, `x-user-email`, `x-user-role` vào request chuyển tiếp đến các service con.
+
+### 2.3. Yêu cầu quên mật khẩu, gửi email và đặt lại mật khẩu mới
+- **Yêu cầu gửi email quên mật khẩu:** `POST /api/auth/forgot-password`
+  - **Quyền hạn:** Public
+  - **Body:**
+  ```json
+  {
+    "email": "user@ptit.edu.vn"
+  }
+  ```
+- **Đặt lại mật khẩu mới:** `POST /api/auth/reset-password`
+  - **Quyền hạn:** Public
+  - **Body:**
+  ```json
+  {
+    "token": "<reset_token_nhan_duoc_qua_email>",
+    "newPassword": "NewPassword123@"
+  }
+  ```
+
+### 2.4. Đổi mật khẩu tài khoản đang đăng nhập
+- **Endpoint:** `POST /api/auth/change-password`
+- **Quyền hạn:** Yêu cầu `Authorization: Bearer <accessToken>`
+- **Body:**
+```json
+{
+  "oldPassword": "CurrentPassword123@",
+  "newPassword": "BrandNewPassword123@"
+}
+```
 
 ---
 

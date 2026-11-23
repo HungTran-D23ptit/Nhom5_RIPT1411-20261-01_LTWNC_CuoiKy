@@ -17,9 +17,11 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('API Gateway')
-    .setDescription('Microservices API Gateway')
+    .setDescription('Microservices API Gateway & Centralized JWT Authentication')
     .setVersion('1.0')
     .addTag('Health')
+    .addTag('Microservices Proxy')
+    .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('docs', app, document);
