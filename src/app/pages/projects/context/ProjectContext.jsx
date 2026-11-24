@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { useAuthContext } from 'app/contexts/auth/context';
 
 const ProjectContext = createContext(null);
 
@@ -8,21 +9,21 @@ const INITIAL_MEMBERS = [
     name: 'Nguyen Van A',
     email: 'vana@ptit.edu.vn',
     role: 'Owner',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&h=100&fit=crop',
+    avatar: '',
   },
   {
     id: 'usr-002',
     name: 'Tran Thi B',
     email: 'thib@ptit.edu.vn',
     role: 'Member',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop',
+    avatar: '',
   },
   {
     id: 'usr-003',
     name: 'Le Van C',
     email: 'vanc@ptit.edu.vn',
     role: 'Viewer',
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&h=100&fit=crop',
+    avatar: '',
   },
 ];
 
@@ -356,7 +357,24 @@ export function ProjectProvider({ children }) {
 
   const [members] = useState(INITIAL_MEMBERS);
   const [activities, setActivities] = useState(INITIAL_ACTIVITIES);
-  const [currentUser] = useState(INITIAL_MEMBERS[0]);
+  const { user: authUser } = useAuthContext();
+  const currentUser = useMemo(() => {
+    if (authUser) {
+      const resolvedName =
+        authUser.name ||
+        [authUser.firstName, authUser.lastName].filter(Boolean).join(' ').trim() ||
+        (authUser.email ? authUser.email.split('@')[0] : 'User');
+
+      return {
+        id: authUser.id || authUser._id || 'user-me',
+        name: resolvedName,
+        email: authUser.email || '',
+        avatar: authUser.avatar || '',
+        role: authUser.role || 'Member',
+      };
+    }
+    return INITIAL_MEMBERS[0];
+  }, [authUser]);
   const [cycles, setCycles] = useState(INITIAL_CYCLES);
   const [modules, setModules] = useState(INITIAL_MODULES);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
