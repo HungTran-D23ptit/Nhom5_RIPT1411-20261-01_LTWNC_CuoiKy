@@ -1,72 +1,143 @@
-// Import Dependencies
-import { Link } from "react-router";
-import { EnvelopeIcon, LockClosedIcon } from "@heroicons/react/24/outline";
+import { useState } from "react";
+import { EnvelopeIcon, LockClosedIcon, UserIcon } from "@heroicons/react/24/outline";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useForm } from "react-hook-form";
 
-// Local Imports
 import Logo from "assets/appLogo.svg?react";
-import { Button, Card, Checkbox, Input, InputErrorMsg } from "components/ui";
+import { Button, Card, Input, InputErrorMsg } from "components/ui";
 import { useAuthContext } from "app/contexts/auth/context";
-import { schema } from "./schema";
+import { loginSchema, registerSchema } from "./schema";
 import { Page } from "components/shared/Page";
 
-// ----------------------------------------------------------------------
-
 export default function SignIn() {
-  const { login, errorMessage } = useAuthContext();
+  const [isSignUp, setIsSignUp] = useState(false);
+  const { login, signup, errorMessage, isLoading } = useAuthContext();
+
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors },
   } = useForm({
-    resolver: yupResolver(schema),
+    resolver: yupResolver(isSignUp ? registerSchema : loginSchema),
     defaultValues: {
-      username: "username",
-      password: "password",
+      name: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
     },
   });
 
+  const handleToggleMode = () => {
+    setIsSignUp(!isSignUp);
+    reset();
+  };
+
   const onSubmit = (data) => {
-    login({
-      username: data.username,
-      password: data.password,
-    });
+    if (isSignUp) {
+      signup({
+        email: data.email,
+        password: data.password,
+        name: data.name,
+      });
+    } else {
+      login({
+        email: data.email,
+        password: data.password,
+      });
+    }
   };
 
   return (
-    <Page title="Login">
-      <main className="min-h-100vh grid w-full grow grid-cols-1 place-items-center">
-        <div className="w-full max-w-[26rem] p-4 sm:px-5">
+    <Page title={isSignUp ? "Đăng ký" : "Đăng nhập"}>
+      <main className="min-h-100vh grid w-full grow grid-cols-1 place-items-center bg-gray-50 dark:bg-dark-900">
+        <div className="w-full max-w-[28rem] p-4 sm:px-5">
           <div className="text-center">
             <Logo className="mx-auto size-16" />
             <div className="mt-4">
-              <h2 className="text-2xl font-semibold text-gray-600 dark:text-dark-100">
-                Welcome Back
+              <h2 className="text-2xl font-semibold text-gray-700 dark:text-dark-100">
+                {isSignUp ? "Tạo tài khoản mới" : "PTIT Groupwork"}
               </h2>
-              <p className="text-gray-400 dark:text-dark-300">
-                Please sign in to continue
+              <p className="text-sm text-gray-400 dark:text-dark-300 mt-1">
+                {isSignUp
+                  ? "Điền thông tin để tham gia không gian làm việc"
+                  : "Hệ thống quản lý công việc và nhóm học tập"}
               </p>
             </div>
           </div>
-          <Card className="mt-5 rounded-lg p-5 lg:p-7">
+
+          <Card className="mt-5 rounded-xl p-5 lg:p-7 shadow-sm border border-gray-150 dark:border-dark-600 bg-white dark:bg-dark-800">
+            <div className="flex border-b border-gray-200 dark:border-dark-600 mb-5">
+              <button
+                type="button"
+                onClick={() => isSignUp && handleToggleMode()}
+                className={`flex-1 pb-3 text-sm font-semibold transition-colors border-b-2 ${
+                  !isSignUp
+                    ? "border-primary-600 text-primary-600 dark:text-primary-400 dark:border-primary-400"
+                    : "border-transparent text-gray-500 hover:text-gray-700 dark:text-dark-300"
+                }`}
+              >
+                Đăng nhập
+              </button>
+              <button
+                type="button"
+                onClick={() => !isSignUp && handleToggleMode()}
+                className={`flex-1 pb-3 text-sm font-semibold transition-colors border-b-2 ${
+                  isSignUp
+                    ? "border-primary-600 text-primary-600 dark:text-primary-400 dark:border-primary-400"
+                    : "border-transparent text-gray-500 hover:text-gray-700 dark:text-dark-300"
+                }`}
+              >
+                Đăng ký
+              </button>
+            </div>
+
             <form onSubmit={handleSubmit(onSubmit)} autoComplete="off">
               <div className="space-y-4">
+                {isSignUp && (
+                  <Input
+                    label={
+                      <span>
+                        Họ và tên <span className="text-red-500 font-bold">*</span>
+                      </span>
+                    }
+                    placeholder="Nguyễn Văn A"
+                    prefix={
+                      <UserIcon
+                        className="size-5 transition-colors duration-200"
+                        strokeWidth="1"
+                      />
+                    }
+                    {...register("name")}
+                    error={errors?.name?.message}
+                  />
+                )}
+
                 <Input
-                  label="Username"
-                  placeholder="Enter Username"
+                  label={
+                    <span>
+                      Email <span className="text-red-500 font-bold">*</span>
+                    </span>
+                  }
+                  placeholder="name@ptit.edu.vn"
+                  type="email"
                   prefix={
                     <EnvelopeIcon
                       className="size-5 transition-colors duration-200"
                       strokeWidth="1"
                     />
                   }
-                  {...register("username")}
-                  error={errors?.username?.message}
+                  {...register("email")}
+                  error={errors?.email?.message}
                 />
+
                 <Input
-                  label="Password"
-                  placeholder="Enter Password"
+                  label={
+                    <span>
+                      Mật khẩu <span className="text-red-500 font-bold">*</span>
+                    </span>
+                  }
+                  placeholder="Nhập mật khẩu"
                   type="password"
                   prefix={
                     <LockClosedIcon
@@ -77,70 +148,50 @@ export default function SignIn() {
                   {...register("password")}
                   error={errors?.password?.message}
                 />
+
+                {isSignUp && (
+                  <Input
+                    label={
+                      <span>
+                        Xác nhận mật khẩu <span className="text-red-500 font-bold">*</span>
+                      </span>
+                    }
+                    placeholder="Nhập lại mật khẩu"
+                    type="password"
+                    prefix={
+                      <LockClosedIcon
+                        className="size-5 transition-colors duration-200"
+                        strokeWidth="1"
+                      />
+                    }
+                    {...register("confirmPassword")}
+                    error={errors?.confirmPassword?.message}
+                  />
+                )}
               </div>
 
-              <div className="mt-2">
+              <div className="mt-3">
                 <InputErrorMsg
-                  when={errorMessage && errorMessage?.message !== ""}
+                  when={Boolean(errorMessage && errorMessage?.message)}
                 >
                   {errorMessage?.message}
                 </InputErrorMsg>
               </div>
 
-              <div className="mt-4 flex items-center justify-between space-x-2">
-                <Checkbox label="Remember me" />
-                <a
-                  href="##"
-                  className="text-xs text-gray-400 transition-colors hover:text-gray-800 focus:text-gray-800 dark:text-dark-300 dark:hover:text-dark-100 dark:focus:text-dark-100"
-                >
-                  Forgot Password?
-                </a>
-              </div>
-
-              <Button type="submit" className="mt-5 w-full" color="primary">
-                Sign In
+              <Button
+                type="submit"
+                className="mt-5 w-full font-medium"
+                color="primary"
+                disabled={isLoading}
+              >
+                {isLoading
+                  ? "Đang xử lý..."
+                  : isSignUp
+                  ? "Đăng ký tài khoản"
+                  : "Đăng nhập"}
               </Button>
             </form>
-            <div className="mt-4 text-center text-xs-plus">
-              <p className="line-clamp-1">
-                <span>Dont have Account?</span>{" "}
-                <Link
-                  className="text-primary-600 transition-colors hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-600"
-                  to="/pages/sign-up-v1"
-                >
-                  Create account
-                </Link>
-              </p>
-            </div>
-            <div className="my-7 flex items-center space-x-3 text-xs ">
-              <div className="h-px flex-1 bg-gray-200 dark:bg-dark-500"></div>
-              <p>OR</p>
-              <div className="h-px flex-1 bg-gray-200 dark:bg-dark-500"></div>
-            </div>
-            <div className="flex gap-4">
-              <Button className="h-10 flex-1 gap-3" variant="outlined">
-                <img
-                  className="size-5.5"
-                  src="/images/logos/google.svg"
-                  alt="logo"
-                />
-                <span>Google</span>
-              </Button>
-              <Button className="h-10 flex-1 gap-3" variant="outlined">
-                <img
-                  className="size-5.5"
-                  src="/images/logos/github.svg"
-                  alt="logo"
-                />
-                <span>Github</span>
-              </Button>
-            </div>
           </Card>
-          <div className="mt-8 flex justify-center text-xs text-gray-400 dark:text-dark-300">
-            <a href="##">Privacy Notice</a>
-            <div className="mx-2.5 my-0.5 w-px bg-gray-200 dark:bg-dark-500"></div>
-            <a href="##">Term of service</a>
-          </div>
         </div>
       </main>
     </Page>

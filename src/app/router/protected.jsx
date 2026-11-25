@@ -18,6 +18,10 @@ const protectedRoutes = {
       element: <Navigate to="/projects/settings" />,
     },
     {
+      path: "profile",
+      element: <Navigate to="/projects/profile" />,
+    },
+    {
       path: "projects",
       lazy: async () => ({
         Component: (await import("app/pages/projects/layout/PlaneLayout")).default,
@@ -85,6 +89,12 @@ const protectedRoutes = {
           path: "settings",
           lazy: async () => ({
             Component: (await import("app/pages/projects/SettingsPage")).default,
+          }),
+        },
+        {
+          path: "profile",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/ProfilePage")).default,
           }),
         },
       ],

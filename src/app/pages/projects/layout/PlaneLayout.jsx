@@ -9,6 +9,7 @@ import { PlaneDisplayPopover, PlaneFiltersPopover } from '../components/PlaneDis
 import { PlaneDropdown } from '../components/PlaneDropdown';
 import { PlaneLogo } from '../components/PlaneLogo';
 import { useThemeContext } from 'app/contexts/theme/context';
+import { useAuthContext } from 'app/contexts/auth/context';
 
 const WORKSPACE_OPTIONS = [
   {
@@ -57,6 +58,7 @@ function PlaneSidebar() {
     features,
   } = useProject();
   const { isDark, setThemeMode } = useThemeContext();
+  const { logout } = useAuthContext();
   const [currentWorkspace, setCurrentWorkspace] = useState('ws-ptit');
   const location = useLocation();
 
@@ -344,13 +346,23 @@ function PlaneSidebar() {
 
       <div className="p-3 border-t border-[#e2e8f0] dark:border-[#1e293b]">
         <div className="flex items-center justify-between p-1.5 rounded-lg hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e] cursor-pointer transition-colors">
-          <div className="flex items-center gap-2.5 min-w-0 cursor-pointer">
+          <NavLink
+            to="/projects/profile"
+            title="Xem hồ sơ cá nhân"
+            className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1"
+          >
             <div className="relative shrink-0">
-              <img
-                src={currentUser.avatar}
-                alt={currentUser.name}
-                className="h-8 w-8 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
-              />
+              {currentUser.avatar && !currentUser.avatar.includes('unsplash') ? (
+                <img
+                  src={currentUser.avatar}
+                  alt={currentUser.name}
+                  className="h-8 w-8 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
+                />
+              ) : (
+                <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-[#3b82f6] to-[#6366f1] text-white flex items-center justify-center font-bold text-xs uppercase shadow-xs ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]">
+                  {(currentUser.name || currentUser.email || "U").trim()[0]}
+                </div>
+              )}
               <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#10b981] ring-1 ring-white dark:ring-[#0c111d]" />
             </div>
             <div className="flex flex-col min-w-0">
@@ -361,7 +373,7 @@ function PlaneSidebar() {
                 {currentUser.email}
               </span>
             </div>
-          </div>
+          </NavLink>
 
           <div className="flex items-center gap-1 shrink-0">
             <button
@@ -390,6 +402,18 @@ function PlaneSidebar() {
                   <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
                 </svg>
               )}
+            </button>
+
+            <button
+              onClick={logout}
+              title="Đăng xuất khỏi hệ thống"
+              className="h-7 w-7 rounded-md flex items-center justify-center text-[#ef4444] hover:bg-[#fee2e2] dark:hover:bg-[#450a0a] cursor-pointer transition-colors"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
             </button>
           </div>
         </div>
