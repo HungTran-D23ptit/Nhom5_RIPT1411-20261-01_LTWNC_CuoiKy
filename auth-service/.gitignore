@@ -107,4 +107,6 @@ package-lock.json
 # Local development
 .yalc/
 yalc.lock
+node_modules/
+dist/
 

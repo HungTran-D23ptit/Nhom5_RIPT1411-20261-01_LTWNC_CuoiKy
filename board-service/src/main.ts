@@ -17,9 +17,10 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('Board Service')
-    .setDescription('Kanban Board & Task Microservice Base')
+    .setDescription('Kanban, task, requirement, and evidence APIs')
     .setVersion('1.0')
     .addTag('Health')
+    .addTag('Work - Requirements and Evidence')
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('docs', app, document);
