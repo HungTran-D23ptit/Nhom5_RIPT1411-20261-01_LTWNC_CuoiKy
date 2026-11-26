@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { ProjectAccessContext, ProjectRole } from '../project-access.types';
+import {
+  ProjectAccessContext,
+  ProjectRole,
+} from '../../../common/access/project-access.types';
 import {
   EvidenceDocument,
   EvidenceEntity,
@@ -23,6 +26,12 @@ export type EvidenceResponse = Omit<
   id: string;
   history: Array<Omit<EvidenceRevision, 'storageKey'>>;
 };
+
+export const ACTIVE_EVIDENCE_STATUSES: ReadonlyArray<EvidenceStatus> = [
+  EvidenceStatus.SUBMITTED,
+  EvidenceStatus.NEEDS_SUPPLEMENT,
+  EvidenceStatus.APPROVED,
+];
 
 @Injectable()
 export class EvidenceRecordService {
@@ -42,6 +51,42 @@ export class EvidenceRecordService {
       throw new NotFoundException('Evidence was not found in this project');
     }
     return evidence;
+  }
+
+  async findByIds(
+    projectId: string,
+    evidenceIds: string[],
+  ): Promise<EvidenceDocument[]> {
+    if (evidenceIds.length === 0) {
+      return [];
+    }
+    return this.evidenceModel
+      .find({ projectId, _id: { $in: evidenceIds } })
+      .exec();
+  }
+
+  async findByDocument(
+    projectId: string,
+    documentId: string,
+  ): Promise<EvidenceDocument[]> {
+    return this.evidenceModel
+      .find({ projectId, documentId })
+      .sort({ createdAt: -1, _id: -1 })
+      .exec();
+  }
+
+  async countDocumentReferences(
+    projectId: string,
+    documentId: string,
+    statuses?: ReadonlyArray<EvidenceStatus>,
+  ): Promise<number> {
+    return this.evidenceModel
+      .countDocuments({
+        projectId,
+        documentId,
+        ...(statuses ? { status: { $in: statuses } } : {}),
+      })
+      .exec();
   }
 
   assertCreator(
@@ -84,6 +129,8 @@ export class EvidenceRecordService {
     evidence.originalName = file.originalName;
     evidence.mimeType = file.mimeType;
     evidence.sizeBytes = file.sizeBytes;
+    evidence.documentId = null;
+    evidence.documentVersion = null;
   }
 
   createRevision(
@@ -118,6 +165,8 @@ export class EvidenceRecordService {
       originalName: evidence.originalName,
       mimeType: evidence.mimeType,
       sizeBytes: evidence.sizeBytes,
+      documentId: evidence.documentId ?? null,
+      documentVersion: evidence.documentVersion ?? null,
       createdBy: evidence.createdBy,
       status: evidence.status,
       reviewComment: evidence.reviewComment,

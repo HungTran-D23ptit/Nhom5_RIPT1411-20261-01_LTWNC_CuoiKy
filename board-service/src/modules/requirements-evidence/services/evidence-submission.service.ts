@@ -7,11 +7,11 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { WorkspaceClient } from '../clients/workspace.client';
+import { ProjectAccessContext } from '../../../common/access/project-access.types';
+import { WorkspaceClient } from '../../../common/clients/workspace.client';
 import { EvidenceLinkSubmitDto } from '../dtos/evidence-link-submit.dto';
 import { EvidenceSubmitDto } from '../dtos/evidence-submit.dto';
 import { EvidenceUpdateDto } from '../dtos/evidence-update.dto';
-import { ProjectAccessContext } from '../project-access.types';
 import {
   EvidenceEntity,
   EvidenceStatus,
@@ -19,8 +19,23 @@ import {
 } from '../schemas/evidence.schema';
 import { RequirementEvidenceLinkEntity } from '../schemas/requirement-evidence-link.schema';
 import { EvidenceRecordService, EvidenceResponse } from './evidence-record.service';
-import { EvidenceStorageService } from './evidence-storage.service';
+import {
+  EvidenceStorageService,
+  StoredEvidenceFile,
+} from './evidence-storage.service';
 import { ProjectResourceService } from './project-resource.service';
+
+export interface DocumentEvidenceSource extends StoredEvidenceFile {
+  documentId: string;
+  documentVersion: number;
+}
+
+interface EvidenceSource {
+  type: EvidenceType;
+  file?: Express.Multer.File;
+  url?: string;
+  document?: DocumentEvidenceSource;
+}
 
 @Injectable()
 export class EvidenceSubmissionService {
@@ -60,6 +75,19 @@ export class EvidenceSubmissionService {
     return this.createEvidence(projectId, dto, access, {
       type: EvidenceType.LINK,
       url: dto.url,
+    });
+  }
+
+  async submitDocument(
+    projectId: string,
+    dto: EvidenceSubmitDto,
+    document: DocumentEvidenceSource,
+    access: ProjectAccessContext,
+  ): Promise<EvidenceResponse> {
+    this.evidenceRecordService.assertOwnerOrMember(access);
+    return this.createEvidence(projectId, dto, access, {
+      type: EvidenceType.FILE,
+      document,
     });
   }
 
@@ -149,11 +177,7 @@ export class EvidenceSubmissionService {
     projectId: string,
     dto: EvidenceSubmitDto,
     access: ProjectAccessContext,
-    source: {
-      type: EvidenceType;
-      file?: Express.Multer.File;
-      url?: string;
-    },
+    source: EvidenceSource,
   ): Promise<EvidenceResponse> {
     await this.assertSubmissionPolicy(projectId, dto.taskId, access);
     const requirementIds = dto.requirementIds ?? [];
@@ -175,6 +199,7 @@ export class EvidenceSubmissionService {
     const savedFile = source.file
       ? await this.storageService.save(source.file)
       : undefined;
+    const storedFile = savedFile ?? source.document;
     const evidence = new this.evidenceModel({
       projectId,
       taskId: dto.taskId ?? null,
@@ -183,10 +208,12 @@ export class EvidenceSubmissionService {
       description: dto.description ?? '',
       type: source.type,
       url: source.url ?? null,
-      storageKey: savedFile?.storageKey ?? null,
-      originalName: savedFile?.originalName ?? null,
-      mimeType: savedFile?.mimeType ?? null,
-      sizeBytes: savedFile?.sizeBytes ?? null,
+      storageKey: storedFile?.storageKey ?? null,
+      originalName: storedFile?.originalName ?? null,
+      mimeType: storedFile?.mimeType ?? null,
+      sizeBytes: storedFile?.sizeBytes ?? null,
+      documentId: source.document?.documentId ?? null,
+      documentVersion: source.document?.documentVersion ?? null,
       createdBy: access.userId,
       status: EvidenceStatus.SUBMITTED,
       version: 1,

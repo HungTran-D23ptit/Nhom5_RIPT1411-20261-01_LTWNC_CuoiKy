@@ -120,7 +120,10 @@ export class EvidenceQueryService {
       throw new NotFoundException('Evidence does not contain a file');
     }
 
-    const file = await this.storageService.open(evidence.storageKey);
+    const file = await this.storageService.open({
+      storageKey: evidence.storageKey,
+      documentId: evidence.documentId ?? null,
+    });
     const safeName = encodeURIComponent(
       evidence.originalName.replace(/[\r\n"]/g, ''),
     );

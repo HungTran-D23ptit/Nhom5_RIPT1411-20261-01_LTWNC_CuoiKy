@@ -93,6 +93,12 @@ export class EvidenceEntity {
   @Prop({ type: Number, default: null })
   sizeBytes!: number | null;
 
+  @Prop({ type: String, default: null, index: true })
+  documentId!: string | null;
+
+  @Prop({ type: Number, default: null })
+  documentVersion!: number | null;
+
   @Prop({ required: true, index: true })
   createdBy!: string;
 

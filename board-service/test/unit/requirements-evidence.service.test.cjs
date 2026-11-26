@@ -13,7 +13,7 @@ const {
 } = require('../../dist/modules/requirements-evidence/schemas/evidence.schema');
 const {
   ProjectRole,
-} = require('../../dist/modules/requirements-evidence/project-access.types');
+} = require('../../dist/common/access/project-access.types');
 const {
   EvidenceLifecycleService,
 } = require('../../dist/modules/requirements-evidence/services/evidence-lifecycle.service');

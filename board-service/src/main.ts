@@ -16,11 +16,17 @@ async function bootstrap() {
   );
 
   const config = new DocumentBuilder()
-    .setTitle('Board Service')
-    .setDescription('Kanban, task, requirement, and evidence APIs')
+    .setTitle('Board Service (Work)')
+    .setDescription(
+      'Requirements, evidence, task result review, and document library APIs',
+    )
     .setVersion('1.0')
+    .addBearerAuth()
     .addTag('Health')
     .addTag('Work - Requirements and Evidence')
+    .addTag('Work - Task Results')
+    .addTag('Work - Document Library')
+    .addTag('Internal - Work Objects')
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('docs', app, document);

@@ -22,10 +22,14 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { ProjectAccess } from '../decorators/project-access.decorator';
-import { ProjectRoles } from '../decorators/project-roles.decorator';
-import { ProjectMembershipGuard } from '../guards/project-membership.guard';
-import { ProjectAccessContext, ProjectRole } from '../project-access.types';
+import {
+  ProjectAccessContext,
+  ProjectRole,
+} from '../../../common/access/project-access.types';
+import { LogActivity } from '../../../common/decorators/log-activity.decorator';
+import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
+import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
+import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { EvidenceLinkSubmitDto } from '../dtos/evidence-link-submit.dto';
 import { EvidenceQueryDto } from '../dtos/evidence-query.dto';
 import { EvidenceReviewDto } from '../dtos/evidence-review.dto';
@@ -33,8 +37,10 @@ import { EvidenceSubmitDto } from '../dtos/evidence-submit.dto';
 import { EvidenceUpdateDto } from '../dtos/evidence-update.dto';
 import { RequirementAcceptanceDto } from '../dtos/requirement-acceptance.dto';
 import { RequirementEvidenceLinkDto } from '../dtos/requirement-evidence-link.dto';
+import { EvidenceStatus } from '../schemas/evidence.schema';
 import { EvidenceLifecycleService } from '../services/evidence-lifecycle.service';
 import { EvidenceQueryService } from '../services/evidence-query.service';
+import { EvidenceResponse } from '../services/evidence-record.service';
 import { EvidenceSubmissionService } from '../services/evidence-submission.service';
 import { RequirementEvidenceService } from '../services/requirement-evidence.service';
 
@@ -63,6 +69,22 @@ const evidenceFileInterceptor = () =>
     },
   });
 
+const evidenceActivity = (
+  action: string,
+  verb: string,
+) =>
+  LogActivity<EvidenceResponse>({
+    action,
+    entityType: 'EVIDENCE',
+    entityId: ({ response }) => response.id,
+    summary: ({ response }) => `${verb} evidence "${response.title}"`,
+    metadata: ({ response }) => ({
+      taskId: response.taskId,
+      status: response.status,
+      version: response.version,
+    }),
+  });
+
 @ApiTags('Work - Requirements and Evidence')
 @ApiBearerAuth()
 @UseGuards(ProjectMembershipGuard)
@@ -77,6 +99,16 @@ export class RequirementsEvidenceController {
 
   @Post('requirements/:requirementId/evidence-links')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @LogActivity<{ requirementId: string; taskId: string; evidenceId: string }>({
+    action: 'REQUIREMENT_EVIDENCE_LINKED',
+    entityType: 'REQUIREMENT',
+    entityId: ({ response }) => response.requirementId,
+    summary: () => 'Linked a requirement, task, and evidence',
+    metadata: ({ response }) => ({
+      taskId: response.taskId,
+      evidenceId: response.evidenceId,
+    }),
+  })
   @ApiOperation({
     summary: 'Link a project requirement, task, and evidence',
   })
@@ -110,6 +142,12 @@ export class RequirementsEvidenceController {
   @Post('requirements/:requirementId/acceptance')
   @ProjectRoles(ProjectRole.OWNER)
   @HttpCode(HttpStatus.OK)
+  @LogActivity<{ requirementId: string }>({
+    action: 'REQUIREMENT_ACCEPTED',
+    entityType: 'REQUIREMENT',
+    entityId: ({ response }) => response.requirementId,
+    summary: () => 'Confirmed that a requirement has been met',
+  })
   @ApiOperation({
     summary: 'Confirm that a requirement has been met',
     description:
@@ -144,6 +182,7 @@ export class RequirementsEvidenceController {
 
   @Post('evidence')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @evidenceActivity('EVIDENCE_SUBMITTED', 'Submitted')
   @UseInterceptors(evidenceFileInterceptor())
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -184,6 +223,7 @@ export class RequirementsEvidenceController {
 
   @Post('evidence/link')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @evidenceActivity('EVIDENCE_SUBMITTED', 'Submitted')
   @ApiOperation({
     summary: 'Submit link evidence and optionally attach it to a task/requirements',
   })
@@ -221,6 +261,7 @@ export class RequirementsEvidenceController {
 
   @Patch('evidence/:evidenceId')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @evidenceActivity('EVIDENCE_UPDATED', 'Updated')
   @UseInterceptors(evidenceFileInterceptor())
   @ApiConsumes('multipart/form-data', 'application/json')
   @ApiOperation({
@@ -245,6 +286,7 @@ export class RequirementsEvidenceController {
   @Post('evidence/:evidenceId/withdraw')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @HttpCode(HttpStatus.OK)
+  @evidenceActivity('EVIDENCE_WITHDRAWN', 'Withdrew')
   @ApiOperation({ summary: 'Withdraw evidence submitted by the current user' })
   withdraw(
     @Param('projectId') projectId: string,
@@ -260,6 +302,7 @@ export class RequirementsEvidenceController {
 
   @Post('evidence/:evidenceId/replacements')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @evidenceActivity('EVIDENCE_REPLACED', 'Replaced')
   @UseInterceptors(evidenceFileInterceptor())
   @ApiConsumes('multipart/form-data', 'application/json')
   @ApiOperation({
@@ -284,6 +327,26 @@ export class RequirementsEvidenceController {
   @Post('evidence/:evidenceId/reviews')
   @ProjectRoles(ProjectRole.OWNER)
   @HttpCode(HttpStatus.OK)
+  @LogActivity<EvidenceResponse>({
+    action: 'EVIDENCE_REVIEWED',
+    entityType: 'EVIDENCE',
+    entityId: ({ response }) => response.id,
+    summary: ({ response }) =>
+      `Reviewed evidence "${response.title}" as ${response.status}`,
+    metadata: ({ response }) => ({
+      taskId: response.taskId,
+      status: response.status,
+    }),
+    notify: ({ response }) => ({
+      recipientIds: [response.createdBy],
+      type: 'EVIDENCE_REVIEWED',
+      title:
+        response.status === EvidenceStatus.APPROVED
+          ? `Your evidence "${response.title}" was approved`
+          : `Your evidence "${response.title}" needs more information`,
+      target: { type: 'EVIDENCE', id: response.id, taskId: response.taskId },
+    }),
+  })
   @ApiOperation({
     summary: 'Approve evidence or request supplementary information',
     description: 'Reviewing evidence does not mark its task as Done.',

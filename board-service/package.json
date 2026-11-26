@@ -4,7 +4,7 @@
   "description": "Kanban Board, Column, Task and Saga Orchestration Service",
   "scripts": {
     "build": "nest build",
-    "test": "npm run build && node --test test/unit/requirements-evidence.service.test.cjs",
+    "test": "npm run build && node --test test/unit/",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main"

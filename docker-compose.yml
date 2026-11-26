@@ -125,9 +125,11 @@ services:
       - PORT=3002
       - WORK_MONGO_URI=${WORK_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_work?authSource=admin}
       - EVIDENCE_STORAGE_DIR=/app/uploads/evidence
+      - DOCUMENT_STORAGE_DIR=/app/uploads/documents
       - WORKSPACE_SERVICE_URL=http://workspace-service:3001
       - ACTIVITY_SERVICE_URL=http://activity-service:3003
       - ANALYTICS_SERVICE_URL=http://analytics-service:3004
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-ptit_groupwork_internal_token_2026}
     volumes:
       - work_uploads:/app/uploads
     depends_on:
@@ -152,6 +154,13 @@ services:
       - "3003:3003"
     environment:
       - PORT=3003
+      - ACTIVITY_MONGO_URI=${ACTIVITY_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_activity?authSource=admin}
+      - WORKSPACE_SERVICE_URL=http://workspace-service:3001
+      - WORK_SERVICE_URL=http://board-service:3002
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-ptit_groupwork_internal_token_2026}
+    depends_on:
+      mongodb:
+        condition: service_healthy
     networks:
       - kanban-net
 

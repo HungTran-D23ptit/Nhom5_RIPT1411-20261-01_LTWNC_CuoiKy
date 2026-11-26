@@ -52,7 +52,10 @@ export class ProxyController {
     ) {
       return { base: this.boardUrl, targetPath: path.replace('/api', '') };
     }
-    if (path.startsWith('/api/activities')) {
+    if (
+      path.startsWith('/api/activities') ||
+      path.startsWith('/api/notifications')
+    ) {
       return { base: this.activityUrl, targetPath: path.replace('/api', '') };
     }
     if (path.startsWith('/api/analytics')) {

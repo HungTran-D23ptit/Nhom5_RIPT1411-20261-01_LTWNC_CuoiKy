@@ -1,9 +1,6 @@
 import { Module } from '@nestjs/common';
-import { HttpModule } from '@nestjs/axios';
 import { MongooseModule } from '@nestjs/mongoose';
 import { RequirementsEvidenceController } from './controllers/requirements-evidence.controller';
-import { WorkspaceClient } from './clients/workspace.client';
-import { ProjectMembershipGuard } from './guards/project-membership.guard';
 import {
   EvidenceEntity,
   EvidenceSchema,
@@ -22,7 +19,6 @@ import { RequirementEvidenceService } from './services/requirement-evidence.serv
 
 @Module({
   imports: [
-    HttpModule.register({ timeout: 3000, maxRedirects: 0 }),
     MongooseModule.forFeature([
       { name: EvidenceEntity.name, schema: EvidenceSchema },
       {
@@ -33,8 +29,6 @@ import { RequirementEvidenceService } from './services/requirement-evidence.serv
   ],
   controllers: [RequirementsEvidenceController],
   providers: [
-    WorkspaceClient,
-    ProjectMembershipGuard,
     ProjectResourceService,
     EvidenceStorageService,
     EvidenceRecordService,
@@ -42,6 +36,11 @@ import { RequirementEvidenceService } from './services/requirement-evidence.serv
     EvidenceSubmissionService,
     EvidenceLifecycleService,
     RequirementEvidenceService,
+  ],
+  exports: [
+    ProjectResourceService,
+    EvidenceRecordService,
+    EvidenceSubmissionService,
   ],
 })
 export class RequirementsEvidenceModule {}

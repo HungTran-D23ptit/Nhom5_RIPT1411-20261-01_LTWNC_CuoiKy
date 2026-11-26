@@ -9,7 +9,10 @@ import {
   EvidenceReviewDto,
 } from '../dtos/evidence-review.dto';
 import { EvidenceUpdateDto } from '../dtos/evidence-update.dto';
-import { ProjectAccessContext, ProjectRole } from '../project-access.types';
+import {
+  ProjectAccessContext,
+  ProjectRole,
+} from '../../../common/access/project-access.types';
 import {
   EvidenceStatus,
   EvidenceType,
@@ -72,6 +75,8 @@ export class EvidenceLifecycleService {
       evidence.originalName = null;
       evidence.mimeType = null;
       evidence.sizeBytes = null;
+      evidence.documentId = null;
+      evidence.documentVersion = null;
     }
 
     evidence.version += 1;

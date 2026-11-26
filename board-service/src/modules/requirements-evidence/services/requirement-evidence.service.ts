@@ -8,7 +8,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { RequirementAcceptanceDto } from '../dtos/requirement-acceptance.dto';
 import { RequirementEvidenceLinkDto } from '../dtos/requirement-evidence-link.dto';
-import { ProjectAccessContext, ProjectRole } from '../project-access.types';
+import {
+  ProjectAccessContext,
+  ProjectRole,
+} from '../../../common/access/project-access.types';
 import { RequirementEvidenceLinkEntity } from '../schemas/requirement-evidence-link.schema';
 import { EvidenceRecordService } from './evidence-record.service';
 import { ProjectResourceService } from './project-resource.service';
