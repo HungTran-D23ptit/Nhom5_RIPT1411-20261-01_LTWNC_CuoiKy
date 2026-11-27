@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { HttpService } from '@nestjs/axios';
-import { AxiosError } from 'axios';
+import { AxiosError, Method } from 'axios';
 import { firstValueFrom } from 'rxjs';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
@@ -45,10 +45,17 @@ export class ProxyController {
     if (path.startsWith('/api/workspaces')) {
       return { base: this.workspaceUrl, targetPath: path.replace('/api', '') };
     }
-    if (path.startsWith('/api/boards') || path.startsWith('/api/tasks')) {
+    if (
+      path.startsWith('/api/boards') ||
+      path.startsWith('/api/tasks') ||
+      path.startsWith('/api/work/')
+    ) {
       return { base: this.boardUrl, targetPath: path.replace('/api', '') };
     }
-    if (path.startsWith('/api/activities')) {
+    if (
+      path.startsWith('/api/activities') ||
+      path.startsWith('/api/notifications')
+    ) {
       return { base: this.activityUrl, targetPath: path.replace('/api', '') };
     }
     if (path.startsWith('/api/analytics')) {
@@ -77,10 +84,20 @@ export class ProxyController {
       : '';
     const targetUrl = `${resolved.base}${resolved.targetPath}${queryString}`;
 
+    const requestContentType = req.headers['content-type'];
+    const contentType = Array.isArray(requestContentType)
+      ? requestContentType[0] || 'application/json'
+      : requestContentType || 'application/json';
+    const isMultipart = contentType
+      .toLowerCase()
+      .startsWith('multipart/form-data');
+    const isFileDownload = rawPath.endsWith('/file');
     const headers: Record<string, string> = {
-      'content-type':
-        (req.headers['content-type'] as string) || 'application/json',
+      'content-type': contentType,
     };
+    if (req.headers['content-length']) {
+      headers['content-length'] = req.headers['content-length'];
+    }
 
     if (req.headers['authorization']) {
       headers['authorization'] = req.headers['authorization'] as string;
@@ -101,20 +118,46 @@ export class ProxyController {
     try {
       const response = await firstValueFrom(
         this.httpService.request({
-          method: req.method as any,
+          method: req.method.toUpperCase() as Method,
           url: targetUrl,
           headers,
-          data: ['POST', 'PUT', 'PATCH'].includes(req.method)
-            ? req.body
-            : undefined,
+          data: isMultipart
+            ? req
+            : ['POST', 'PUT', 'PATCH'].includes(req.method)
+              ? req.body
+              : undefined,
+          responseType: isFileDownload ? 'arraybuffer' : 'json',
+          maxBodyLength: 11 * 1024 * 1024,
           timeout: 5000,
         }),
       );
+
+      if (isFileDownload) {
+        const contentTypeHeader = response.headers['content-type'];
+        const dispositionHeader =
+          response.headers['content-disposition'];
+        if (typeof contentTypeHeader === 'string') {
+          res.setHeader('content-type', contentTypeHeader);
+        }
+        if (typeof dispositionHeader === 'string') {
+          res.setHeader('content-disposition', dispositionHeader);
+        }
+        return res.status(response.status).send(response.data);
+      }
 
       return res.status(response.status).json(response.data);
     } catch (error) {
       const axiosError = error as AxiosError;
       if (axiosError.response) {
+        if (isFileDownload) {
+          const errorContentType = axiosError.response.headers['content-type'];
+          if (typeof errorContentType === 'string') {
+            res.setHeader('content-type', errorContentType);
+          }
+          return res
+            .status(axiosError.response.status)
+            .send(axiosError.response.data);
+        }
         return res
           .status(axiosError.response.status)
           .json(axiosError.response.data);

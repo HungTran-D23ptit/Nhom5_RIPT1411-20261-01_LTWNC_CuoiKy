@@ -1,6 +1,6 @@
 services:
   mongodb:
-    image: mongo:7
+    image: mongo:7.0.14
     container_name: groupwork-mongodb
     restart: unless-stopped
     ports:
@@ -42,8 +42,7 @@ services:
     container_name: auth-service
     restart: unless-stopped
     ports:
-      - "9001:9001"
-      - "50051:50051"
+      - "9101:9001"
     environment:
       - NODE_ENV=development
       - APP_NAME=auth-service
@@ -124,13 +123,24 @@ services:
       - "3002:3002"
     environment:
       - PORT=3002
+      - WORK_MONGO_URI=${WORK_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_work?authSource=admin}
+      - EVIDENCE_STORAGE_DIR=/app/uploads/evidence
+      - DOCUMENT_STORAGE_DIR=/app/uploads/documents
       - WORKSPACE_SERVICE_URL=http://workspace-service:3001
       - ACTIVITY_SERVICE_URL=http://activity-service:3003
       - ANALYTICS_SERVICE_URL=http://analytics-service:3004
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-ptit_groupwork_internal_token_2026}
+    volumes:
+      - work_uploads:/app/uploads
     depends_on:
-      - workspace-service
-      - activity-service
-      - analytics-service
+      mongodb:
+        condition: service_healthy
+      workspace-service:
+        condition: service_started
+      activity-service:
+        condition: service_started
+      analytics-service:
+        condition: service_started
     networks:
       - kanban-net
 
@@ -144,6 +154,13 @@ services:
       - "3003:3003"
     environment:
       - PORT=3003
+      - ACTIVITY_MONGO_URI=${ACTIVITY_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_activity?authSource=admin}
+      - WORKSPACE_SERVICE_URL=http://workspace-service:3001
+      - WORK_SERVICE_URL=http://board-service:3002
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-ptit_groupwork_internal_token_2026}
+    depends_on:
+      mongodb:
+        condition: service_healthy
     networks:
       - kanban-net
 
@@ -163,6 +180,7 @@ services:
 volumes:
   mongodb_data:
   redis_data:
+  work_uploads:
 
 networks:
   kanban-net:
