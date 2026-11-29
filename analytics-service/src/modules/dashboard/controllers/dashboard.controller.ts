@@ -1,0 +1,35 @@
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiGatewayTimeoutResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
+import { DashboardStats } from '../dtos/dashboard-stats.dto';
+import { DashboardService } from '../services/dashboard.service';
+
+@ApiTags('Dashboard')
+@ApiBearerAuth()
+@UseGuards(ProjectMembershipGuard)
+@Controller('analytics/projects/:projectId/dashboard')
+export class DashboardController {
+  constructor(private readonly dashboardService: DashboardService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Get project dashboard statistics through the API Gateway' })
+  @ApiParam({ name: 'projectId', type: String })
+  @ApiOkResponse({ type: DashboardStats })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid authentication' })
+  @ApiForbiddenResponse({ description: 'The authenticated user is not a project member' })
+  @ApiServiceUnavailableResponse({ description: 'A dependency is unavailable' })
+  @ApiGatewayTimeoutResponse({ description: 'A dependency timed out' })
+  getDashboard(@Param('projectId') projectId: string): Promise<DashboardStats> {
+    return this.dashboardService.getDashboard(projectId);
+  }
+}

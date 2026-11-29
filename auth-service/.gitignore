@@ -91,9 +91,6 @@ dump.rdb
 tmp/
 temp/
 
-# Docker
-.dockerignore
-
 # Generated files
 /generated/**/*.js
 /generated/**/*.d.ts
