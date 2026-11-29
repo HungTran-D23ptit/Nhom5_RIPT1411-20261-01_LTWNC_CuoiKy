@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useProject } from './context/ProjectContext';
 import { PlaneIssueCard } from './components/PlaneIssueCard';
+import PlaneAvatar from './components/PlaneAvatar';
 
 export default function MyIssuesPage() {
   const { issues, currentUser } = useProject();
@@ -29,17 +30,11 @@ export default function MyIssuesPage() {
     <div className="h-full w-full overflow-auto p-4 lg:p-6 bg-[#f8fafc] dark:bg-[#0c111d] select-none">
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3">
-          {currentUser.avatar && !currentUser.avatar.includes('unsplash') ? (
-            <img
-              src={currentUser.avatar}
-              alt={currentUser.name}
-              className="h-10 w-10 rounded-full object-cover ring-2 ring-[#3f76ff]"
-            />
-          ) : (
-            <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-[#3b82f6] to-[#6366f1] text-white flex items-center justify-center font-bold text-sm uppercase shadow-xs ring-2 ring-[#3f76ff]">
-              {(currentUser.name || currentUser.email || "U").trim()[0]}
-            </div>
-          )}
+          <PlaneAvatar
+            user={currentUser}
+            size="h-10 w-10"
+            textSize="text-sm"
+          />
           <div>
             <h2 className="text-base font-semibold text-[#0f172a] dark:text-[#f8fafc]">
               Việc của tôi ({currentUser.name})

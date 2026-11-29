@@ -4,6 +4,7 @@ import { useProject } from './context/ProjectContext';
 import { useThemeContext } from 'app/contexts/theme/context';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import { SegmentedProgress } from './components/SegmentedProgress';
+import PlaneAvatar from './components/PlaneAvatar';
 
 export default function AnalyticsPage() {
   const { columns, issues, members, activities } = useProject();
@@ -495,11 +496,7 @@ export default function AnalyticsPage() {
                       className="p-2 rounded-lg border border-[#f1f5f9] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <img
-                          src={m.avatar}
-                          alt={m.name}
-                          className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
-                        />
+                        <PlaneAvatar user={m} size="w-6 h-6" textSize="text-xs" />
                         <div className="min-w-0 truncate">
                           <p className="font-semibold text-[#0f172a] dark:text-[#f8fafc] truncate">
                             {m.name}
@@ -607,11 +604,7 @@ export default function AnalyticsPage() {
                   className="flex items-center justify-between border-b border-[#f1f5f9] pb-2.5 text-xs dark:border-[#1e293b] last:border-0"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      src={act.userAvatar}
-                      alt={act.userName}
-                      className="h-6 w-6 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b] shrink-0"
-                    />
+                    <PlaneAvatar name={act.userName} avatar={act.userAvatar} size="h-6 w-6" textSize="text-xs" />
                     <div className="truncate">
                       <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
                         {act.userName}

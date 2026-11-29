@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { PlanePriorityIcon } from './PlanePriorityIcon';
 import { PlaneStatusIcon } from './PlaneStatusIcon';
 import { PlaneDropdown } from './PlaneDropdown';
+import PlaneAvatar from './PlaneAvatar';
 import { useProject } from '../context/ProjectContext';
 
 export function PlaneIssueCard({ issue }) {
@@ -56,13 +57,7 @@ export function PlaneIssueCard({ issue }) {
     label: m.name,
     sublabel: m.email || m.role,
     badge: m.role?.slice(0, 3).toUpperCase() || 'MEM',
-    icon: (
-      <img
-        src={m.avatar}
-        alt={m.name}
-        className="w-5 h-5 rounded-full object-cover shrink-0 ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
-      />
-    ),
+    icon: <PlaneAvatar user={m} size="w-5 h-5" />,
   }));
 
   return (
@@ -222,11 +217,11 @@ export function PlaneIssueCard({ issue }) {
                 align="right"
                 customTrigger={() => (
                   assignee ? (
-                    <img
-                      src={assignee.avatar}
-                      alt={assignee.name}
+                    <PlaneAvatar
+                      user={assignee}
+                      size="h-5 w-5"
                       title={`Người làm: ${assignee.name}`}
-                      className="h-5 w-5 rounded-full object-cover ring-1 ring-[#e2e8f0] hover:ring-2 hover:ring-[#3f76ff] dark:ring-[#1e293b] cursor-pointer transition-all"
+                      className="hover:ring-2 hover:ring-[#3f76ff] cursor-pointer transition-all"
                     />
                   ) : (
                     <div

@@ -3,6 +3,7 @@ import { useProject } from '../context/ProjectContext';
 import { PlaneDropdown } from './PlaneDropdown';
 import { PlanePriorityIcon } from './PlanePriorityIcon';
 import { PlaneStatusIcon } from './PlaneStatusIcon';
+import PlaneAvatar from './PlaneAvatar';
 
 export function PlanePeekOverview() {
   const {
@@ -177,13 +178,7 @@ export function PlanePeekOverview() {
     label: m.name,
     sublabel: m.email || m.role,
     badge: m.role?.slice(0, 3).toUpperCase() || 'MEM',
-    icon: (
-      <img
-        src={m.avatar}
-        alt={m.name}
-        className="w-5 h-5 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b] shrink-0"
-      />
-    ),
+    icon: <PlaneAvatar user={m} size="w-5 h-5" />,
   }));
 
   const subtasksList = activeModalIssue?.subtasks || [];
