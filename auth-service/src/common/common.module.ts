@@ -11,6 +11,7 @@ import { CacheModule } from '@nestjs/cache-manager';
 import configs from './config';
 import { AuthJwtAccessGuard } from './guards/jwt.access.guard';
 import { RolesGuard } from './guards/roles.guard';
+import { PermissionsGuard } from './guards/permissions.guard';
 import { ResponseInterceptor } from './interceptors/response.interceptor';
 import { AuthJwtAccessStrategy } from './providers/jwt.access.strategy';
 import { AuthJwtRefreshStrategy } from './providers/jwt.refresh.strategy';
@@ -102,6 +103,10 @@ import { UserEntity, UserSchema } from 'src/modules/user/schemas/user.schema';
         {
             provide: APP_GUARD,
             useClass: RolesGuard,
+        },
+        {
+            provide: APP_GUARD,
+            useClass: PermissionsGuard,
         },
     ],
     exports: [

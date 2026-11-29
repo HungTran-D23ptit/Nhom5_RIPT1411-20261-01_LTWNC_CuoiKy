@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { Role } from 'src/common/types/user.types';
 
 export type UserDocument = HydratedDocument<UserEntity>;
@@ -29,6 +29,9 @@ export class UserEntity {
 
     @Prop({ enum: ['USER', 'ADMIN'], default: 'USER' })
     role!: Role;
+
+    @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'RoleEntity' }], default: [] })
+    role_ids!: Types.ObjectId[];
 
     @Prop({ required: true })
     password!: string;

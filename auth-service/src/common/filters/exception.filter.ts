@@ -12,6 +12,35 @@ import * as Sentry from '@sentry/node';
 import { Request, Response } from 'express';
 import { IErrorResponse } from '../interfaces/response.interface';
 
+function translateValidatorMsg(msg: string): string {
+    if (!msg || typeof msg !== 'string') return msg;
+    if (msg.includes('must be longer than or equal to')) {
+        const matches = msg.match(/must be longer than or equal to (\d+)/);
+        const count = matches ? matches[1] : '6';
+        if (msg.toLowerCase().includes('password')) {
+            return `Mật khẩu phải có tối thiểu ${count} ký tự`;
+        }
+        return `Độ dài tối thiểu phải từ ${count} ký tự`;
+    }
+    if (msg.includes('must be shorter than or equal to')) {
+        const matches = msg.match(/must be shorter than or equal to (\d+)/);
+        const count = matches ? matches[1] : '';
+        return `Độ dài tối đa không quá ${count} ký tự`;
+    }
+    if (msg.includes('must be an email')) {
+        return 'Email không đúng định dạng';
+    }
+    if (msg.includes('should not be empty')) {
+        if (msg.toLowerCase().includes('email')) return 'Email không được để trống';
+        if (msg.toLowerCase().includes('password')) return 'Mật khẩu không được để trống';
+        return 'Vui lòng không để trống trường này';
+    }
+    if (msg.includes('must be a string')) {
+        return 'Dữ liệu nhập vào phải là chuỗi ký tự';
+    }
+    return msg;
+}
+
 @Catch()
 export class ResponseExceptionFilter implements ExceptionFilter {
     private readonly logger = new Logger(ResponseExceptionFilter.name);
@@ -30,23 +59,36 @@ export class ResponseExceptionFilter implements ExceptionFilter {
                 ? exception.getStatus()
                 : HttpStatus.INTERNAL_SERVER_ERROR;
 
-        let message = 'Internal server error';
+        let message = 'Lỗi máy chủ nội bộ';
+        let detail: any = undefined;
 
         if (exception instanceof BadRequestException) {
             const exceptionResponse = exception.getResponse() as any;
-            message = Array.isArray(exceptionResponse.message)
-                ? exceptionResponse.message.join(', ')
-                : exceptionResponse.message || message;
+            const rawMsg = exceptionResponse.message;
+            if (Array.isArray(rawMsg)) {
+                message = rawMsg.map(translateValidatorMsg).join(', ');
+                detail = rawMsg.map(translateValidatorMsg);
+            } else if (typeof rawMsg === 'string') {
+                message = translateValidatorMsg(rawMsg);
+            } else if (exceptionResponse.detail) {
+                detail = exceptionResponse.detail;
+            }
         } else if (exception instanceof HttpException) {
-            message = exception.message;
+            const exceptionResponse = exception.getResponse() as any;
+            if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
+                message = translateValidatorMsg(exceptionResponse.message || exception.message);
+                detail = exceptionResponse.detail || exceptionResponse.error;
+            } else {
+                message = translateValidatorMsg(exception.message);
+            }
         }
 
         const errorResponse: IErrorResponse = {
+            status: statusCode,
             statusCode,
+            success: false,
             message,
-            timestamp: new Date().toISOString(),
-            path: request.url,
-            method: request.method,
+            ...(detail !== undefined ? { detail } : {}),
         };
 
         if (statusCode === HttpStatus.INTERNAL_SERVER_ERROR) {

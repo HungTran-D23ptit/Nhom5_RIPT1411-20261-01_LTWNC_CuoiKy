@@ -36,10 +36,21 @@ export class ResponseInterceptor implements NestInterceptor {
                             });
                         }
 
+                        let finalMessage = message;
+                        if (
+                            data &&
+                            typeof data === 'object' &&
+                            typeof data.message === 'string' &&
+                            (message === 'OK' || message === `http.success.${statusCode}`)
+                        ) {
+                            finalMessage = data.message;
+                        }
+
                         return {
+                            status: statusCode,
                             statusCode,
-                            timestamp: new Date().toISOString(),
-                            message,
+                            success: true,
+                            message: finalMessage,
                             data: transformedData ?? null,
                         };
                     }),

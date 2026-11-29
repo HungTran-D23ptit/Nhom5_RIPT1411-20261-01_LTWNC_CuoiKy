@@ -48,6 +48,7 @@ export class AuthJwtAccessStrategy extends PassportStrategy(Strategy, 'jwt-acces
         return {
             id: payload.id,
             role: payload.role,
+            permissions: payload.permissions || [],
             tokenType: payload.tokenType,
         };
     }

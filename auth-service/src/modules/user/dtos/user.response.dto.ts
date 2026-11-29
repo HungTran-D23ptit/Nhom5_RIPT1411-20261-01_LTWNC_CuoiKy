@@ -16,6 +16,12 @@ export class UserResponseDto implements User {
     email: string;
 
     @ApiProperty({
+        description: 'User full name',
+        required: false,
+    })
+    name?: string;
+
+    @ApiProperty({
         description: 'User first name',
     })
     firstName: string;
@@ -47,6 +53,20 @@ export class UserResponseDto implements User {
         enum: ['USER', 'ADMIN'],
     })
     role: Role;
+
+    @ApiProperty({
+        description: 'Role IDs assigned to the user',
+        required: false,
+        type: [String],
+    })
+    role_ids?: string[];
+
+    @ApiProperty({
+        description: 'List of permission codes for the user',
+        required: false,
+        type: [String],
+    })
+    permissions?: string[];
 
     @ApiProperty({
         description: 'Account creation timestamp',

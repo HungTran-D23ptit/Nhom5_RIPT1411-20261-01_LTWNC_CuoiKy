@@ -1,6 +1,7 @@
 export interface IApiBaseResponse {
-    statusCode: number;
-    timestamp: string;
+    status: number;
+    statusCode?: number;
+    success: boolean;
     message: string | string[];
 }
 
@@ -27,8 +28,9 @@ export interface IApiPaginatedResponse<T> extends IApiBaseResponse {
 }
 
 export interface IErrorResponse extends IApiBaseResponse {
+    detail?: any;
     error?: string;
     stack?: string;
-    path: string;
-    method: string;
+    path?: string;
+    method?: string;
 }

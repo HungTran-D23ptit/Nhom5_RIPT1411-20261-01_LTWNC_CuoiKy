@@ -1,7 +1,7 @@
 import { Injectable, OnModuleDestroy, OnModuleInit, Logger } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { HealthIndicatorResult } from '@nestjs/terminus';
-import { Connection, Model } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
 import { IUserFindManyOptions, IUserRepository, User } from 'src/common/types/user.types';
 import { UserDocument, UserEntity } from 'src/modules/user/schemas/user.schema';
 import { HashService } from './hash.service';
@@ -36,6 +36,9 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                     avatar: data.avatar ?? null,
                     isVerified: data.isVerified ?? true,
                     role: data.role ?? 'USER',
+                    role_ids: (data.role_ids ?? [])
+                        .filter((id) => Types.ObjectId.isValid(id))
+                        .map((id) => new Types.ObjectId(id)),
                     password: data.password,
                 });
                 return this.mapDocToUser(created);
@@ -49,6 +52,11 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                 if (data.avatar !== undefined) updatePayload.avatar = data.avatar;
                 if (data.isVerified !== undefined) updatePayload.isVerified = data.isVerified;
                 if (data.role !== undefined) updatePayload.role = data.role;
+                if (data.role_ids !== undefined) {
+                    updatePayload.role_ids = data.role_ids
+                        .filter((rid) => Types.ObjectId.isValid(rid))
+                        .map((rid) => new Types.ObjectId(rid));
+                }
                 if (data.password !== undefined) updatePayload.password = data.password;
 
                 const updated = await this.userModel
@@ -104,15 +112,19 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     }
 
     private mapDocToUser(doc: UserDocument): User {
+        const fullName = [doc.firstName, doc.lastName].filter(Boolean).join(' ').trim();
+        const roleIds = (doc.role_ids || []).map((rid: any) => rid.toString());
         return {
             id: doc._id.toString(),
             email: doc.email,
+            name: fullName || doc.firstName || '',
             firstName: doc.firstName,
             lastName: doc.lastName,
             phoneNumber: doc.phoneNumber ?? null,
             avatar: doc.avatar ?? null,
             isVerified: doc.isVerified,
             role: doc.role,
+            role_ids: roleIds,
             password: doc.password,
             createdAt: doc.createdAt,
             updatedAt: doc.updatedAt,
