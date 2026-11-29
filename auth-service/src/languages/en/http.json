@@ -1,21 +1,21 @@
 {
     "success": {
-        "200": "OK",
-        "201": "Created",
-        "202": "Accepted",
-        "204": "No content",
-        "206": "Partial content"
+        "200": "Thành công",
+        "201": "Đã tạo thành công",
+        "202": "Đã tiếp nhận yêu cầu",
+        "204": "Không có nội dung",
+        "206": "Nội dung một phần"
     },
     "error": {
-        "400": "Bad request",
-        "401": "Unauthorized",
-        "403": "Forbidden",
-        "404": "Not found",
-        "405": "Method not allowed",
-        "409": "Conflict",
-        "500": "Internal server error",
-        "501": "Not implemented",
-        "502": "Bad gateway",
-        "503": "Service unavailable"
+        "400": "Yêu cầu không hợp lệ",
+        "401": "Chưa được xác thực hoặc phiên đăng nhập hết hạn",
+        "403": "Không có quyền truy cập",
+        "404": "Không tìm thấy tài nguyên",
+        "405": "Phương thức không được hỗ trợ",
+        "409": "Dữ liệu bị trùng lặp hoặc xung đột",
+        "500": "Lỗi máy chủ nội bộ",
+        "501": "Chưa được triển khai",
+        "502": "Cổng kết nối không khả dụng",
+        "503": "Dịch vụ tạm thời không khả dụng"
     }
 }

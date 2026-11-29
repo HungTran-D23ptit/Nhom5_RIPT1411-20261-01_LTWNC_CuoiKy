@@ -38,9 +38,13 @@ services:
   auth-service:
     build:
       context: ./auth-service
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.dev
     container_name: auth-service
     restart: unless-stopped
+    command: npm run start:dev
+    volumes:
+      - ./auth-service:/app
+      - /app/node_modules
     ports:
       - "9101:9001"
     environment:
@@ -68,9 +72,13 @@ services:
   api-gateway:
     build:
       context: ./api-gateway
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.dev
     container_name: api-gateway
     restart: unless-stopped
+    command: npm run start:dev
+    volumes:
+      - ./api-gateway:/app
+      - /app/node_modules
     ports:
       - "3000:3000"
     environment:

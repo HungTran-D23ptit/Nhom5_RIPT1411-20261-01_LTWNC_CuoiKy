@@ -7,6 +7,7 @@ import { AuthPublicController } from './controllers/auth.public.controller';
 import { AuthService } from './services/auth.service';
 import { MailerService } from './services/mailer.service';
 import { UserModule } from '../user/user.module';
+import { RoleModule } from '../role/role.module';
 
 @Module({
     imports: [
@@ -14,6 +15,7 @@ import { UserModule } from '../user/user.module';
         PassportModule.register({ session: false }),
         CommonModule,
         UserModule,
+        RoleModule,
     ],
     controllers: [AuthPublicController],
     providers: [AuthService, MailerService],

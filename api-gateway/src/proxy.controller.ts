@@ -39,7 +39,13 @@ export class ProxyController {
   private resolveTarget(
     path: string,
   ): { base: string; targetPath: string } | null {
-    if (path.startsWith('/api/auth') || path.startsWith('/api/user') || path.startsWith('/api/admin/user')) {
+    if (
+      path.startsWith('/api/auth') ||
+      path.startsWith('/api/user') ||
+      path.startsWith('/api/admin/user') ||
+      path.startsWith('/api/admin/roles') ||
+      path.startsWith('/api/admin/permissions')
+    ) {
       return { base: this.authUrl, targetPath: path.replace('/api', '') };
     }
     if (path.startsWith('/api/workspaces')) {
@@ -74,7 +80,9 @@ export class ProxyController {
 
     if (!resolved) {
       return res.status(HttpStatus.NOT_FOUND).json({
+        status: HttpStatus.NOT_FOUND,
         statusCode: HttpStatus.NOT_FOUND,
+        success: false,
         message: `Đường dẫn ${req.method} ${rawPath} không tồn tại trên API Gateway`,
       });
     }
@@ -113,6 +121,9 @@ export class ProxyController {
     }
     if (req.headers['x-user-role']) {
       headers['x-user-role'] = req.headers['x-user-role'] as string;
+    }
+    if (req.headers['x-user-permissions']) {
+      headers['x-user-permissions'] = req.headers['x-user-permissions'] as string;
     }
 
     try {
@@ -163,7 +174,9 @@ export class ProxyController {
           .json(axiosError.response.data);
       }
       return res.status(HttpStatus.SERVICE_UNAVAILABLE).json({
+        status: HttpStatus.SERVICE_UNAVAILABLE,
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        success: false,
         message: `Dịch vụ tại ${resolved.base} hiện không khả dụng`,
       });
     }

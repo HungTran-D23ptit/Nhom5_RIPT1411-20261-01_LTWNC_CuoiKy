@@ -8,8 +8,8 @@ export class AuthSignupDto {
         example: faker.internet.email(),
         format: 'email',
     })
-    @IsEmail()
-    @IsNotEmpty()
+    @IsEmail({}, { message: 'Email không đúng định dạng' })
+    @IsNotEmpty({ message: 'Email không được để trống' })
     email!: string;
 
     @ApiProperty({
@@ -17,16 +17,16 @@ export class AuthSignupDto {
         example: faker.internet.password({ length: 12 }),
         minLength: 6,
     })
-    @IsString()
-    @IsNotEmpty()
-    @MinLength(6)
+    @IsString({ message: 'Mật khẩu phải là chuỗi' })
+    @IsNotEmpty({ message: 'Mật khẩu không được để trống' })
+    @MinLength(6, { message: 'Mật khẩu phải có tối thiểu 6 ký tự' })
     password!: string;
 
     @ApiPropertyOptional({
         description: 'User full name',
         example: 'Nguyễn Văn A',
     })
-    @IsString()
+    @IsString({ message: 'Họ và tên phải là chuỗi' })
     @IsOptional()
     name?: string;
 
