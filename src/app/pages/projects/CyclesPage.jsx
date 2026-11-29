@@ -3,6 +3,7 @@ import { useProject } from './context/ProjectContext';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import { SegmentedProgress } from './components/SegmentedProgress';
+import PlaneAvatar from './components/PlaneAvatar';
 
 export default function CyclesPage() {
   const { cycles, setCycles, issues, members, setActiveModalIssue, setIsCreateModalOpen } = useProject();
@@ -252,11 +253,10 @@ export default function CyclesPage() {
                         <div className="flex items-center gap-3 shrink-0">
                           <PlanePriorityIcon priority={issue.priority} />
                           {assignee && (
-                            <img
-                              src={assignee.avatar}
-                              alt={assignee.name}
+                            <PlaneAvatar
+                              user={assignee}
+                              size="w-5 h-5"
                               title={assignee.name}
-                              className="w-5 h-5 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
                             />
                           )}
                         </div>

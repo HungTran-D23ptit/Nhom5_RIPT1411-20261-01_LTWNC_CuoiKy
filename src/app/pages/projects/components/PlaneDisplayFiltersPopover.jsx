@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useProject } from '../context/ProjectContext';
 import { PlaneStatusIcon } from './PlaneStatusIcon';
 import { PlanePriorityIcon } from './PlanePriorityIcon';
+import PlaneAvatar from './PlaneAvatar';
 
 export function PlaneDisplayPopover() {
   const {
@@ -327,11 +328,7 @@ export function PlaneFiltersPopover() {
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <img
-                        src={mem.avatar}
-                        alt={mem.name}
-                        className="w-4 h-4 rounded-full object-cover shrink-0 ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
-                      />
+                      <PlaneAvatar user={mem} size="w-4 h-4" textSize="text-[8px]" />
                       <span className="truncate">{mem.name}</span>
                     </div>
                     {isSelected && <span className="text-[#3f76ff] font-bold">✓</span>}

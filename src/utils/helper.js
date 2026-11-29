@@ -1,146 +1,81 @@
-import React from "react";
+import { toast } from "sonner";
 import store from "../states/configureStore";
-import {isValidate} from "./validate";
-import moment from "moment";
-import {notification} from "antd";
-import CloseIcon from 'assets/images/icon/close.svg';
-import success from 'assets/images/icon/notification/success_16x16.svg';
-import error from 'assets/images/icon/notification/error_16x16.svg';
-import warning from 'assets/images/icon/notification/warning_16x16.svg';
 
-export const VALIDATE_EMAIL_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{1,}@[a-z0-9]{1,}(\.[a-z0-9]{1,}){1,2}$/
-export const VALIDATE_PASSWORD_REGEX = /^(?=.*?[A-Z])(?=.*?[a-z])(?=.*?[0-9])(?=.*?[^\w\s]).{6,50}$/
-export const VALIDATE_PHONE_REGEX_RULE = /^[0-9]{3}[0-9]{3}[0-9]{4}$/
+export const VALIDATE_EMAIL_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_.+-]{1,}@[a-z0-9]{1,}(\.[a-z0-9]{1,}){1,2}$/;
+export const VALIDATE_PASSWORD_REGEX = /^(?=.*?[A-Z])(?=.*?[a-z])(?=.*?[0-9])(?=.*?[^\w\s]).{6,50}$/;
+export const VALIDATE_PHONE_REGEX_RULE = /^[0-9]{3}[0-9]{3}[0-9]{4}$/;
 
 export const handleCheckRoute = (routes, currentRoute) => {
   if (routes && routes.length > 0) {
     return routes.includes(currentRoute);
   }
+  return false;
 };
 
-export const hasPermission = (permissions) => {
-  let { auth } = store.getState();
-  let isPermission = false;
-  if (permissions) {
-    permissions.map(permission => {
-      if (
-        auth.authUser &&
-        auth.authUser.permissions &&
-        (
-          auth.authUser.permissions.includes('super-admin') ||
-          auth.authUser.permissions.includes(permission)
-        )
-      ) {
-        isPermission = true
-      }
-    })
+export const hasPermission = (authUserOrPermissions, maybePermissions) => {
+  let authUser = null;
+  let permissions = null;
+  if (Array.isArray(authUserOrPermissions)) {
+    permissions = authUserOrPermissions;
+    const { auth } = store.getState();
+    authUser = auth?.authUser;
+  } else {
+    authUser = authUserOrPermissions;
+    permissions = maybePermissions;
   }
-
-  return isPermission;
-}
+  if (!permissions || permissions.length === 0) return true;
+  if (!authUser) {
+    const { auth } = store.getState();
+    authUser = auth?.authUser;
+  }
+  if (!authUser) return false;
+  const userPerms = authUser.permissions || [];
+  if (userPerms.includes("super-admin") || authUser.role === "ADMIN") {
+    return true;
+  }
+  return permissions.some((permission) => userPerms.includes(permission));
+};
 
 export const isValidEmail = (email) => {
-  let result = false
-  if (email && typeof email === 'string') {
-    const regex = RegExp(VALIDATE_EMAIL_REGEX);
-    result = regex.test(email.trim())
+  if (email && typeof email === "string") {
+    return VALIDATE_EMAIL_REGEX.test(email.trim());
   }
-  return result
-}
-
-
-export const isValidPassword = (password) => {
-  let result = false
-  if (password && typeof password === 'string') {
-    const regex = RegExp(VALIDATE_PASSWORD_REGEX);
-    result = regex.test(password.trim())
-  }
-  return result
-}
-
-export const isValidPhone = (phone) => {
-  let result = false
-
-  if (phone && typeof phone === 'string') {
-    let trimPhone = phone.trim()
-
-    if (trimPhone) {
-      const regexRule = RegExp(VALIDATE_PHONE_REGEX_RULE);
-
-      let ruleMatchs = trimPhone.match(regexRule);
-
-      if (ruleMatchs && ruleMatchs.length > 0) {
-        result = (ruleMatchs[0] === trimPhone)
-      }
-    }
-  }
-  return result
-}
-
-export const handleCheckValidateConfirm = (data, errors) => {
-  let error = false;
-  let keys = Object.keys(data);
-  let dataError = errors
-  keys.map(key => {
-    let validate = isValidate(data, key, dataError);
-    dataError = validate.error;
-    if (validate.isError) {
-      error = true;
-    }
-  })
-
-  return {
-    isError: error,
-    dataError: dataError
-  }
-}
-
-export const formatDate = (date) => {
-  return moment(date).format('MM/DD/YYYY')
-}
-
-const handleGetTypeNotification = (type) => {
-  let typeNotification = {};
-  switch (type) {
-    case "error":
-      typeNotification = {
-        className: 'notification-error',
-        icon: error,
-      }
-      break;
-    case "warning":
-      typeNotification = {
-        className: 'notification-warning',
-        icon: warning,
-      }
-      break;
-    default:
-      typeNotification = {
-        className: 'notification-success',
-        icon: success,
-      }
-  }
-  return typeNotification
-}
-
-export const getNotification = (type, content, duration = 3, align = 'top') => {
-  let typeNotification = handleGetTypeNotification(type);
-  notification[type]({
-    message: '',
-    description: (
-      <div className={`notification-content ${typeNotification.className}`}>
-        <div className={'icon-notification'}>
-          <img src={typeNotification.icon} alt=""/>
-        </div>
-        <span className={'text-notification'}>{content}</span>
-      </div>
-    ),
-    closeIcon: (
-      <img src={CloseIcon} alt=""/>
-    ),
-    placement: align,
-    duration: duration,
-    style: {fontWeight: "normal"}
-  });
+  return false;
 };
 
+export const isValidPassword = (password) => {
+  if (password && typeof password === "string") {
+    return VALIDATE_PASSWORD_REGEX.test(password.trim());
+  }
+  return false;
+};
+
+export const isValidPhone = (phone) => {
+  if (phone && typeof phone === "string") {
+    const trimPhone = phone.trim();
+    if (trimPhone) {
+      return VALIDATE_PHONE_REGEX_RULE.test(trimPhone);
+    }
+  }
+  return false;
+};
+
+export const formatDate = (date) => {
+  if (!date) return "";
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return "";
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${mm}/${dd}/${yyyy}`;
+};
+
+export const getNotification = (type, content) => {
+  if (type === "error") {
+    toast.error(content);
+  } else if (type === "warning") {
+    toast.warning(content);
+  } else {
+    toast.success(content);
+  }
+};

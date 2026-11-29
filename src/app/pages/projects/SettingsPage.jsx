@@ -1,5 +1,10 @@
 import { useState } from 'react';
 import { useProject } from './context/ProjectContext';
+import { useAuthContext } from 'app/contexts/auth/context';
+import { hasPermission } from 'utils/helper';
+import { PERMISSION } from 'utils/constains';
+import PlaneAvatar from './components/PlaneAvatar';
+import RolePermissionSettings from './components/RolePermissionSettings';
 
 export default function SettingsPage() {
   const {
@@ -15,6 +20,9 @@ export default function SettingsPage() {
     createLabel,
     deleteLabel,
   } = useProject();
+
+  const { user: authUser } = useAuthContext();
+  const canListRole = hasPermission(authUser, [PERMISSION.LIST_ROLE]);
 
   const [activeTab, setActiveTab] = useState('general');
 
@@ -77,6 +85,7 @@ export default function SettingsPage() {
               { id: 'general', label: 'Chung (General)', icon: '⚙' },
               { id: 'features', label: 'Tính năng (Features)', icon: '✨' },
               { id: 'members', label: 'Thành viên (Members)', icon: '👥' },
+              ...(canListRole ? [{ id: 'roles', label: 'Vai trò & Phân quyền', icon: '🛡' }] : []),
               { id: 'states', label: 'Trạng thái (States)', icon: '🔄' },
               { id: 'labels', label: 'Nhãn dán (Labels)', icon: '🏷' },
             ].map((tab) => (
@@ -312,11 +321,7 @@ export default function SettingsPage() {
               {members.map((m) => (
                 <div key={m.id} className="py-3 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <img
-                      src={m.avatar}
-                      alt={m.name}
-                      className="w-8 h-8 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
-                    />
+                    <PlaneAvatar user={m} size="w-8 h-8" textSize="text-xs" />
                     <div>
                       <h4 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
                         {m.name}
@@ -531,6 +536,10 @@ export default function SettingsPage() {
               ))}
             </div>
           </div>
+        )}
+
+        {activeTab === 'roles' && (
+          <RolePermissionSettings />
         )}
       </div>
     </div>
