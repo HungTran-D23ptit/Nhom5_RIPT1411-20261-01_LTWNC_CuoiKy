@@ -3,12 +3,15 @@ export type Role = 'USER' | 'ADMIN';
 export interface User {
     id: string;
     email: string;
+    name?: string;
     firstName: string;
     lastName: string;
     phoneNumber: string | null;
     avatar: string | null;
     isVerified: boolean;
     role: Role;
+    role_ids?: string[];
+    permissions?: string[];
     password: string;
     createdAt: Date;
     updatedAt: Date;

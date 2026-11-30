@@ -134,6 +134,12 @@ export class JwtAuthGuard implements CanActivate, OnModuleDestroy {
       if (userData.role) {
         request.headers['x-user-role'] = userData.role;
       }
+      if (userData.permissions) {
+        request.headers['x-user-permissions'] =
+          typeof userData.permissions === 'string'
+            ? userData.permissions
+            : JSON.stringify(userData.permissions);
+      }
 
       return true;
     } catch (err: any) {

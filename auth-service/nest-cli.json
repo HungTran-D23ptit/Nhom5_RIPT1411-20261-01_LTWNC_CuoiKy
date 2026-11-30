@@ -15,7 +15,7 @@
                 "watchAssets": true
             }
         ],
-        "deleteOutDir": true,
+        "deleteOutDir": false,
         "watchAssets": true
     }
 }

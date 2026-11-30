@@ -6,6 +6,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { CommonModule } from 'src/common/common.module';
 import { AuthModule } from 'src/modules/auth/auth.module';
 import { UserModule } from 'src/modules/user/user.module';
+import { RoleModule } from 'src/modules/role/role.module';
 
 import { AppController } from './app.controller';
 
@@ -24,6 +25,7 @@ import { AppController } from './app.controller';
         CommonModule,
         UserModule,
         AuthModule,
+        RoleModule,
     ],
     controllers: [AppController],
 })

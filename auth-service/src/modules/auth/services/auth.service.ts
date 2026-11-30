@@ -24,6 +24,8 @@ import { AuthChangePasswordDto } from '../dtos/auth.change-password.dto';
 import { UserRegisteredEvent } from '../events/user-registered.event';
 import { IAuthPayload, ITokenResponse, TokenType } from '../interfaces/auth.interface';
 import { UserAuthService } from 'src/modules/user/services/user.auth.service';
+import { RoleService } from 'src/modules/role/services/role.service';
+import { PERMISSION } from 'src/modules/role/constants/role.constants';
 import { MailerService } from './mailer.service';
 import { RABBITMQ_CLIENT } from '../constants/auth.constants';
 
@@ -44,6 +46,7 @@ export class AuthService {
         private readonly userAuthService: UserAuthService,
         private readonly mailerService: MailerService,
         private readonly redisCache: RedisCacheService,
+        @Optional() private readonly roleService?: RoleService,
         @Optional() @Inject(RABBITMQ_CLIENT) private readonly rmqClient?: ClientProxy,
     ) {
         this.accessTokenSecret = this.configService.get<string>('auth.accessToken.secret') ?? '';
@@ -57,29 +60,61 @@ export class AuthService {
         this.otpExpireSeconds = parseInt(process.env.REGISTER_OTP_EXPIRE_IN || '300', 10);
     }
 
-    async verifyToken(accessToken: string): Promise<IAuthPayload> {
+    private async resolveUserPermissions(user: any): Promise<string[]> {
+        let permissions: string[] = [];
+        if (this.roleService) {
+            if (user.role_ids && user.role_ids.length > 0) {
+                permissions = await this.roleService.getPermissionsByRoleIds(user.role_ids);
+            } else if (user.role !== 'ADMIN') {
+                permissions = await this.roleService.getPermissionsByRoleCode('member');
+            }
+        }
+        if (user.role === 'ADMIN' && !permissions.includes(PERMISSION.SUPER_ADMIN)) {
+            permissions.unshift(PERMISSION.SUPER_ADMIN);
+        }
+        return permissions;
+    }
+
+    async verifyToken(accessToken: string): Promise<any> {
         const cleanToken = accessToken.replace(/^Bearer\s+/i, '').trim();
         const isRevoked = await this.tokenBlocklist.get(cleanToken);
         if (isRevoked) {
             throw new UnauthorizedException('Phiên đăng nhập này đã bị thu hồi');
         }
 
-        const payload = await this.jwtService.verifyAsync<IAuthPayload>(cleanToken, {
-            secret: this.accessTokenSecret,
-        });
+        const payload = await this.jwtService
+            .verifyAsync<IAuthPayload>(cleanToken, { secret: this.accessTokenSecret })
+            .catch((error: unknown) => {
+                if (
+                    error instanceof Error &&
+                    ['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name)
+                ) {
+                    throw new UnauthorizedException('Mã xác thực JWT không hợp lệ hoặc đã hết hạn');
+                }
+                throw error;
+            });
+        if (payload.tokenType && payload.tokenType !== TokenType.ACCESS_TOKEN) {
+            throw new UnauthorizedException('Yêu cầu cung cấp JWT Access Token');
+        }
 
         const user = await this.userAuthService.getUserProfile(payload.id);
         if (!user) {
             throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị vô hiệu hóa');
         }
 
-        return payload;
+        const permissions = await this.resolveUserPermissions(user);
+
+        return {
+            ...payload,
+            ...user,
+            permissions,
+        };
     }
 
     async generateTokens(user: IAuthPayload): Promise<ITokenResponse> {
         const [accessToken, refreshToken] = await Promise.all([
             this.jwtService.signAsync(
-                { id: user.id, role: user.role, tokenType: TokenType.ACCESS_TOKEN },
+                { id: user.id, role: user.role, permissions: user.permissions || [], tokenType: TokenType.ACCESS_TOKEN },
                 { secret: this.accessTokenSecret, expiresIn: this.accessTokenExp },
             ),
             this.jwtService.signAsync(
@@ -104,9 +139,10 @@ export class AuthService {
             throw new UnauthorizedException('Tài khoản hoặc mật khẩu không chính xác');
         }
 
-        const tokens = await this.generateTokens({ id: user.id, role: user.role });
+        const permissions = await this.resolveUserPermissions(user);
+        const tokens = await this.generateTokens({ id: user.id, role: user.role, permissions });
 
-        return { ...tokens, user };
+        return { ...tokens, user: { ...user, permissions } };
     }
 
     async signup(data: AuthSignupDto): Promise<AuthResponseDto> {
@@ -151,12 +187,14 @@ export class AuthService {
             }
         }
 
+        const permissions = await this.resolveUserPermissions(createdUser);
         const tokens = await this.generateTokens({
             id: createdUser.id,
             role: createdUser.role,
+            permissions,
         });
 
-        return { ...tokens, user: createdUser };
+        return { ...tokens, user: { ...createdUser, permissions } };
     }
 
     async revokeSession(token: string) {

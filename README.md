@@ -106,3 +106,13 @@ Sau khi khởi chạy, truy cập tài liệu Swagger của từng service:
 - **Board Service**: [http://localhost:3002/docs](http://localhost:3002/docs)
 - **Activity Service**: [http://localhost:3003/docs](http://localhost:3003/docs)
 - **Analytics Service**: [http://localhost:3004/docs](http://localhost:3004/docs)
+
+## 5. WORK – DASHBOARD TỔNG QUAN DỰ ÁN
+
+Gọi `GET /api/analytics/projects/:projectId/dashboard` qua cổng `3000` với header `Authorization: Bearer <accessToken>`. Analytics xác minh quyền qua Workspace Service trước khi đọc task. Thành viên có vai trò `OWNER`, `MEMBER` hoặc `VIEWER` được xem dashboard. API trả `401` nếu xác thực thất bại và `403` nếu người dùng không có quyền trong dự án.
+
+Workspace Service đọc collection `project_members` trong cơ sở dữ liệu `MONGO_URI`. Mỗi thành viên đang hoạt động cần một bản ghi `{ projectId, userId, role, deletedAt: null }`. `userId` là ID tài khoản từ Auth Service. Cả hai ID có thể là chuỗi hoặc `ObjectId`. Tạo và phân quyền thành viên thuộc luồng quản lý dự án.
+
+Analytics đọc collection `tasks` qua `WORK_MONGO_URI`. Mỗi task chưa bị xóa được tính một lần trong `totalTasks` và `tasksByStatus`. Trạng thái thiếu hoặc ngoài bốn nhóm được tính vào `todo`. `completionRate` là phần trăm task đã hoàn thành và bằng `0` khi dự án chưa có task.
+
+`overdueTasks` liệt kê task chưa xong có `dueDate` trước `generatedAt`. `completedLateTasks` liệt kê task `DONE` hoặc `COMPLETED` có `completedAt` sau `dueDate`. Các mốc thời gian task dùng kiểu BSON Date. Số ngày trễ làm tròn lên theo khoảng 24 giờ. `tasksByMember` đếm một lần cho mỗi người được giao trên từng task, kể cả khi ID xuất hiện trong cả `assigneeId` và `assigneeIds`.

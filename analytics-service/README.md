@@ -1,7 +1,6 @@
 # Analytics / Reports — mốc cơ bản
 
-Nhánh tính năng: feature/analytics-reports. Đây là mốc demo để review; chưa tích hợp
-nguồn task Board thật và quyền động RBAC mới nhất trên develop.
+Nhánh tính năng: feature/analytics-reports (đã merge `origin/develop`). Đây là mốc demo Báo cáo/Phân tích để review; đã giữ đầy đủ module Dashboard tổng quan dự án từ `develop`, chưa tích hợp nguồn task Board thật cho Báo cáo và API quyền hiệu lực theo từng dự án.
 
 ## Chạy thử
 
@@ -36,4 +35,4 @@ mẫu qua SMOKE_EMAIL / SMOKE_PASSWORD nếu khác cấu hình demo. Chỉ dọn
 Điểm tổng kết cuối đợt, AI, API chốt/công bố/chia sẻ và dữ liệu dự án thật.
 Các enum/permission cho các bước sau chưa đồng nghĩa endpoint đã có.
 Phân tích FE vẫn dùng seed trình duyệt, Báo cáo dùng fixture BE riêng.
-Trước khi merge develop cần đối chiếu RBAC mới của Hưng (đã fetch, chưa merge).
+RBAC mới trên `develop` hiện là quyền cấp tài khoản và danh mục vai trò ở `auth-service`; quyền hiệu lực theo dự án cho Báo cáo vẫn chờ contract riêng từ Hưng.

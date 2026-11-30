@@ -8,6 +8,9 @@ export const environmentValidationSchema = Joi.object({
     .uri({ scheme: ['http', 'https'] })
     .default('http://localhost:9101'),
   AUTH_TIMEOUT_MS: Joi.number().integer().min(100).max(10000).default(3000),
+  WORKSPACE_SERVICE_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .default('http://localhost:3001'),
   NODE_ENV: Joi.string()
     .valid('development', 'test', 'production')
     .default('development'),
@@ -24,4 +27,9 @@ export const environmentValidationSchema = Joi.object({
       'string.pattern.base':
         'MONGO_URI phải bắt đầu bằng mongodb:// hoặc mongodb+srv:// và không chứa khoảng trắng.',
     }),
+
+  WORK_MONGO_URI: Joi.string()
+    .trim()
+    .pattern(/^mongodb(?:\+srv)?:\/\/\S+$/)
+    .default('mongodb://dev:dev@localhost:27017/ptit_groupwork_work?authSource=admin'),
 });

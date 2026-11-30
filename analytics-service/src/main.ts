@@ -19,10 +19,11 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('Analytics Service')
-    .setDescription('Project Analytics & Snapshot Reports Microservice')
+    .setDescription('Project Dashboard, Analytics & Snapshot Reports Microservice')
     .setVersion('1.0')
     .addTag('Health')
     .addTag('Authentication')
+    .addTag('Dashboard')
     .addTag('Analysis')
     .addTag('Reports')
     .addBearerAuth()
