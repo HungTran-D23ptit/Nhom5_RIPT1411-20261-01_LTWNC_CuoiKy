@@ -2,103 +2,103 @@ import { ApiProperty } from '@nestjs/swagger';
 
 export class TaskStatusCounts {
   @ApiProperty()
-  todo: number;
+  todo!: number;
 
   @ApiProperty()
-  inProgress: number;
+  inProgress!: number;
 
   @ApiProperty()
-  review: number;
+  review!: number;
 
   @ApiProperty({ description: 'Tasks with status DONE or COMPLETED' })
-  done: number;
+  done!: number;
 }
 
 class TaskDeadlineSummary {
   @ApiProperty()
-  taskId: string;
+  taskId!: string;
 
   @ApiProperty()
-  title: string;
+  title!: string;
 
   @ApiProperty({ format: 'date-time' })
-  dueDate: string;
+  dueDate!: string;
 
   @ApiProperty({ type: [String] })
-  assigneeIds: string[];
+  assigneeIds!: string[];
 }
 
 export class OverdueTaskSummary extends TaskDeadlineSummary {
   @ApiProperty({ enum: ['TODO', 'IN_PROGRESS', 'REVIEW'] })
-  status: 'TODO' | 'IN_PROGRESS' | 'REVIEW';
+  status!: 'TODO' | 'IN_PROGRESS' | 'REVIEW';
 
   @ApiProperty({ description: 'Elapsed 24-hour periods rounded up' })
-  daysOverdue: number;
+  daysOverdue!: number;
 }
 
 export class CompletedLateTaskSummary extends TaskDeadlineSummary {
   @ApiProperty({ format: 'date-time' })
-  completedAt: string;
+  completedAt!: string;
 
   @ApiProperty({ description: 'Elapsed 24-hour periods rounded up' })
-  daysLate: number;
+  daysLate!: number;
 }
 
 class OverdueTaskStats {
   @ApiProperty()
-  count: number;
+  count!: number;
 
   @ApiProperty({ type: [OverdueTaskSummary] })
-  tasks: OverdueTaskSummary[];
+  tasks!: OverdueTaskSummary[];
 }
 
 class CompletedLateTaskStats {
   @ApiProperty()
-  count: number;
+  count!: number;
 
   @ApiProperty({ type: [CompletedLateTaskSummary] })
-  tasks: CompletedLateTaskSummary[];
+  tasks!: CompletedLateTaskSummary[];
 }
 
 export class MemberTaskStats {
   @ApiProperty()
-  userId: string;
+  userId!: string;
 
   @ApiProperty()
-  total: number;
+  total!: number;
 
   @ApiProperty()
-  done: number;
+  done!: number;
 
   @ApiProperty()
-  overdue: number;
+  overdue!: number;
 
   @ApiProperty()
-  completedLate: number;
+  completedLate!: number;
 }
 
 export class DashboardStats {
   @ApiProperty()
-  projectId: string;
+  projectId!: string;
 
   @ApiProperty({ format: 'date-time' })
-  generatedAt: string;
+  generatedAt!: string;
 
   @ApiProperty()
-  totalTasks: number;
+  totalTasks!: number;
 
   @ApiProperty()
-  tasksByStatus: TaskStatusCounts;
+  tasksByStatus!: TaskStatusCounts;
 
   @ApiProperty()
-  overdueTasks: OverdueTaskStats;
+  overdueTasks!: OverdueTaskStats;
 
   @ApiProperty()
-  completedLateTasks: CompletedLateTaskStats;
+  completedLateTasks!: CompletedLateTaskStats;
 
   @ApiProperty({ minimum: 0, maximum: 100 })
-  completionRate: number;
+  completionRate!: number;
 
   @ApiProperty({ type: [MemberTaskStats] })
-  tasksByMember: MemberTaskStats[];
+  tasksByMember!: MemberTaskStats[];
 }

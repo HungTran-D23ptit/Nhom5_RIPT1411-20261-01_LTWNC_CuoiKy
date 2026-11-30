@@ -35,7 +35,7 @@ interface DashboardTask {
 
 @Injectable()
 export class DashboardService {
-  constructor(@InjectConnection() private readonly connection: Connection) {}
+  constructor(@InjectConnection('work') private readonly connection: Connection) {}
 
   async getDashboard(projectId: string): Promise<DashboardStats> {
     const now = new Date();
@@ -52,6 +52,10 @@ export class DashboardService {
     const completedLateTasks: CompletedLateTaskSummary[] = [];
     const members = new Map<string, MemberTaskStats>();
     let totalTasks = 0;
+
+    if (!this.connection?.db) {
+      throw new ServiceUnavailableException('Work database is unavailable');
+    }
 
     const tasks = this.connection.db.collection('tasks').aggregate<DashboardTask>(
       [
@@ -80,24 +84,24 @@ export class DashboardService {
         const assigneeIds = this.getAssigneeIds(task);
         const dueDate = task.dueDate instanceof Date ? task.dueDate : null;
         const completedAt = task.completedAt instanceof Date ? task.completedAt : null;
-        const overdue = !done && dueDate !== null && dueDate < now;
+        const overdue = status !== 'DONE' && dueDate !== null && dueDate < now;
         const completedLate =
           done && dueDate !== null && completedAt !== null && completedAt > dueDate;
 
-        if (overdue || completedLate) {
+        if (dueDate !== null && (overdue || completedLate)) {
           const summary = {
             taskId: String(task._id),
             title: typeof task.title === 'string' ? task.title : '',
             dueDate: dueDate.toISOString(),
             assigneeIds,
           };
-          if (overdue) {
+          if (status !== 'DONE' && overdue) {
             overdueTasks.push({
               ...summary,
               status,
               daysOverdue: Math.ceil((now.getTime() - dueDate.getTime()) / DAY_MS),
             });
-          } else {
+          } else if (completedAt !== null) {
             completedLateTasks.push({
               ...summary,
               completedAt: completedAt.toISOString(),
@@ -166,7 +170,7 @@ export class DashboardService {
   private getAssigneeIds(task: DashboardTask): string[] {
     const ids = Array.isArray(task.assigneeIds) ? task.assigneeIds : [];
     const assignees = [...ids, task.assigneeId].filter(
-      (id) => typeof id === 'string' && id.length > 0,
+      (id): id is string => typeof id === 'string' && id.length > 0,
     );
     return [...new Set(assignees)];
   }
