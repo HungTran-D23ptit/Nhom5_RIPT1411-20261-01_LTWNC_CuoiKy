@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { ProjectMembershipController } from './projects/project-membership.controller';
+import { ProjectMembershipService } from './projects/project-membership.service';
 
 @Module({
   imports: [
@@ -13,7 +15,7 @@ import { AppService } from './app.service';
       }),
     }),
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [AppController, ProjectMembershipController],
+  providers: [AppService, ProjectMembershipService],
 })
 export class AppModule {}

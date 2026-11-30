@@ -82,9 +82,20 @@ export class AuthService {
             throw new UnauthorizedException('Phiên đăng nhập này đã bị thu hồi');
         }
 
-        const payload = await this.jwtService.verifyAsync<IAuthPayload>(cleanToken, {
-            secret: this.accessTokenSecret,
-        });
+        const payload = await this.jwtService
+            .verifyAsync<IAuthPayload>(cleanToken, { secret: this.accessTokenSecret })
+            .catch((error: unknown) => {
+                if (
+                    error instanceof Error &&
+                    ['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name)
+                ) {
+                    throw new UnauthorizedException('Mã xác thực JWT không hợp lệ hoặc đã hết hạn');
+                }
+                throw error;
+            });
+        if (payload.tokenType && payload.tokenType !== TokenType.ACCESS_TOKEN) {
+            throw new UnauthorizedException('Yêu cầu cung cấp JWT Access Token');
+        }
 
         const user = await this.userAuthService.getUserProfile(payload.id);
         if (!user) {

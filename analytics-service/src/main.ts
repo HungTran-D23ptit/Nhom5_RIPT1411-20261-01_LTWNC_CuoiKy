@@ -17,9 +17,11 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('Analytics Service')
-    .setDescription('Analytics & Dashboard Microservice Base')
+    .setDescription('Dashboard and analytics for Kanban projects')
     .setVersion('1.0')
     .addTag('Health')
+    .addTag('Dashboard')
+    .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('docs', app, document);
