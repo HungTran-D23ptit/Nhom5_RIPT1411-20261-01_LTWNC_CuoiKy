@@ -1,0 +1,15 @@
+import { Controller, Get } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthUser } from '../decorators/auth-user.decorator';
+import { AuthenticatedUser } from './auth.types';
+
+@ApiTags('Authentication')
+@ApiBearerAuth()
+@Controller('analytics/session')
+export class SessionController {
+  @Get()
+  @ApiOperation({ summary: 'Verify the current session through Auth (not project permissions)' })
+  getSession(@AuthUser() user: AuthenticatedUser): AuthenticatedUser {
+    return user;
+  }
+}
