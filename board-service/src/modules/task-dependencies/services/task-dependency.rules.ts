@@ -1,0 +1,121 @@
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { ProjectAccessContext } from '../../../common/access/project-access.types';
+import { WorkTask } from '../../work-shared/work-task.repository';
+import { isContributor, isManager } from '../../work-shared/work-policy';
+
+/** Owner, hoặc người phụ trách task (Member) được khai báo phụ thuộc của task đó. */
+export function assertCanEditDependencies(task: WorkTask, access: ProjectAccessContext): void {
+  if (!isContributor(access)) {
+    throw new ForbiddenException('Viewer cannot change task dependencies');
+  }
+  if (!isManager(access) && !task.assigneeIds.includes(access.userId)) {
+    throw new ForbiddenException('Only the Owner or the task assignee can change its dependencies');
+  }
+}
+
+/**
+ * Kiểm tra danh sách tiền đề mới cho `taskId`:
+ * - không tự phụ thuộc chính nó; mọi tiền đề phải tồn tại trong dự án và chưa bị xóa;
+ * - không tạo vòng phụ thuộc (A -> B -> ... -> A).
+ */
+export function validatePrerequisites(taskId: string, prerequisiteIds: string[], projectTasks: WorkTask[]): void {
+  if (prerequisiteIds.includes(taskId)) {
+    throw new BadRequestException('A task cannot depend on itself');
+  }
+  const byId = new Map(projectTasks.map((task) => [task.id, task]));
+  const invalid = prerequisiteIds.filter((id) => {
+    const task = byId.get(id);
+    return !task || task.deleted;
+  });
+  if (invalid.length) {
+    throw new BadRequestException(`Prerequisite tasks not found in this project: ${invalid.join(', ')}`);
+  }
+  const cycle = findCycleThrough(taskId, prerequisiteIds, byId);
+  if (cycle) {
+    throw new ConflictException(`Dependency cycle detected: ${cycle.join(' -> ')}`);
+  }
+}
+
+/**
+ * Tìm đường đi từ một tiền đề mới quay về `taskId` theo cạnh "phụ thuộc vào".
+ * Nếu có, thêm cạnh taskId -> prerequisite sẽ tạo vòng. Trả về vòng (để báo lỗi) hoặc null.
+ */
+export function findCycleThrough(
+  taskId: string,
+  prerequisiteIds: string[],
+  byId: Map<string, Pick<WorkTask, 'id' | 'dependsOnTaskIds'>>,
+): string[] | null {
+  for (const start of prerequisiteIds) {
+    const stack: { id: string; path: string[] }[] = [{ id: start, path: [taskId, start] }];
+    const seen = new Set<string>();
+    while (stack.length) {
+      const { id, path } = stack.pop()!;
+      if (id === taskId) return path;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const next of byId.get(id)?.dependsOnTaskIds ?? []) {
+        stack.push({ id: next, path: [...path, next] });
+      }
+    }
+  }
+  return null;
+}
+
+export type DependencyIssueType =
+  | 'MISSING_PREREQUISITE'
+  | 'DELETED_PREREQUISITE'
+  | 'CYCLE'
+  | 'STARTED_WHILE_BLOCKED'
+  | 'PREREQUISITE_REOPENED';
+
+export interface DependencyIssue {
+  type: DependencyIssueType;
+  taskId: string;
+  prerequisiteTaskId: string | null;
+  message: string;
+}
+
+/**
+ * Rà soát phụ thuộc toàn dự án (mục 43):
+ * - tiền đề không tồn tại / đã bị xóa;
+ * - vòng phụ thuộc có sẵn trong dữ liệu;
+ * - task đã bắt đầu (IN_PROGRESS) trong khi tiền đề chưa Done;
+ * - tiền đề bị mở lại (không còn Done) trong khi task phụ thuộc đã nộp/hoàn thành (REVIEW/DONE).
+ */
+export function findDependencyIssues(projectTasks: WorkTask[]): DependencyIssue[] {
+  const byId = new Map(projectTasks.map((task) => [task.id, task]));
+  const issues: DependencyIssue[] = [];
+  const reportedCycles = new Set<string>();
+
+  for (const task of projectTasks) {
+    if (task.deleted) continue;
+    for (const prereqId of task.dependsOnTaskIds) {
+      const prereq = byId.get(prereqId);
+      if (!prereq) {
+        issues.push({ type: 'MISSING_PREREQUISITE', taskId: task.id, prerequisiteTaskId: prereqId, message: 'Prerequisite task no longer exists' });
+        continue;
+      }
+      if (prereq.deleted) {
+        issues.push({ type: 'DELETED_PREREQUISITE', taskId: task.id, prerequisiteTaskId: prereqId, message: 'Prerequisite task was deleted' });
+        continue;
+      }
+      if (prereq.status !== 'DONE') {
+        if (task.status === 'IN_PROGRESS') {
+          issues.push({ type: 'STARTED_WHILE_BLOCKED', taskId: task.id, prerequisiteTaskId: prereqId, message: 'Task is in progress but its prerequisite is not done' });
+        } else if (task.status === 'REVIEW' || task.status === 'DONE') {
+          issues.push({ type: 'PREREQUISITE_REOPENED', taskId: task.id, prerequisiteTaskId: prereqId, message: 'Prerequisite is not done anymore while this task was already submitted or done' });
+        }
+      }
+    }
+    const others = task.dependsOnTaskIds.filter((id) => id !== task.id);
+    const cycle = findCycleThrough(task.id, others, byId);
+    if (cycle) {
+      const key = [...new Set(cycle)].sort().join('|');
+      if (!reportedCycles.has(key)) {
+        reportedCycles.add(key);
+        issues.push({ type: 'CYCLE', taskId: task.id, prerequisiteTaskId: null, message: `Dependency cycle: ${cycle.join(' -> ')}` });
+      }
+    }
+  }
+  return issues;
+}
