@@ -122,7 +122,7 @@ const INITIAL_ISSUES = [
     description: 'Thực hiện 2 kịch bản giả lập lỗi tắt service và chậm phản hồi để ghi số liệu.',
     columnId: 'col-todo',
     priority: 'medium',
-    assigneeId: 'usr-003',
+    assigneeId: 'usr-002',
     labels: ['Testing', 'DevOps'],
     dueDate: '2026-12-10',
     subtasks: [
