@@ -5,13 +5,7 @@ import { useProject } from './context/ProjectContext';
 import { useThemeContext } from 'app/contexts/theme/context';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import { SegmentedProgress } from './components/SegmentedProgress';
-
-function getInitials(name = '') {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
+import PlaneAvatar from './components/PlaneAvatar';
 
 export default function AnalyticsPage() {
   const {
@@ -584,20 +578,7 @@ export default function AnalyticsPage() {
                       className="w-full text-left cursor-pointer p-2 rounded-lg border border-[#f1f5f9] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] hover:border-[#3f76ff]/40 flex items-center justify-between gap-3 text-xs transition-colors"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        {m.avatar ? (
-                          <img
-                            src={m.avatar}
-                            alt={m.name}
-                            className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
-                          />
-                        ) : (
-                          <span
-                            className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0"
-                            style={{ backgroundColor: color }}
-                          >
-                            {getInitials(m.name)}
-                          </span>
-                        )}
+                        <PlaneAvatar user={m} size="w-6 h-6" textSize="text-xs" />
                         <div className="min-w-0 truncate">
                           <p className="font-semibold text-[#0f172a] dark:text-[#f8fafc] truncate">
                             {m.name}
@@ -751,17 +732,7 @@ export default function AnalyticsPage() {
                     className="flex items-center justify-between border-b border-[#f1f5f9] pb-2.5 text-xs dark:border-[#1e293b] last:border-0"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      {act.userAvatar ? (
-                        <img
-                          src={act.userAvatar}
-                          alt={actorDisplay}
-                          className="h-6 w-6 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b] shrink-0"
-                        />
-                      ) : (
-                        <span className="h-6 w-6 rounded-full bg-[#eef2ff] text-[#3f76ff] dark:bg-[#1e293b] dark:text-[#818cf8] flex items-center justify-center text-[10px] font-bold shrink-0">
-                          {getInitials(actorDisplay)}
-                        </span>
-                      )}
+                      <PlaneAvatar name={actorDisplay} avatar={act.userAvatar} size="h-6 w-6" textSize="text-xs" />
                       <div className="truncate">
                         <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
                           {actorDisplay}

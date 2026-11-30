@@ -30,7 +30,7 @@ const _html = document?.documentElement;
 export function ThemeProvider({ children }) {
   const isDarkOS = useMediaQuery(COLOR_SCHEME_QUERY);
 
-  const [settings, setSettings] = useLocalStorage("settings", {
+  const [settings, setSettings] = useLocalStorage("groupwork-settings", {
     themeMode: initialState.themeMode,
     themeLayout: initialState.themeLayout,
     cardSkin: initialState.cardSkin,

@@ -8,8 +8,13 @@ import { PlaneShortcutsModal } from '../components/PlaneShortcutsModal';
 import { PlaneDisplayPopover, PlaneFiltersPopover } from '../components/PlaneDisplayFiltersPopover';
 import { PlaneDropdown } from '../components/PlaneDropdown';
 import { PlaneLogo } from '../components/PlaneLogo';
+import PlaneAvatar from '../components/PlaneAvatar';
 import { useThemeContext } from 'app/contexts/theme/context';
 import { useAuthContext } from 'app/contexts/auth/context';
+import { hasPermission } from 'utils/helper';
+import { PERMISSION } from 'utils/constains';
+import { APP_NAME } from 'constants/app.constant';
+import { useDocumentTitle } from 'hooks';
 
 const WORKSPACE_OPTIONS = [
   {
@@ -58,9 +63,14 @@ function PlaneSidebar() {
     features,
   } = useProject();
   const { isDark, setThemeMode } = useThemeContext();
-  const { logout } = useAuthContext();
+  const { user: authUser, logout } = useAuthContext();
   const [currentWorkspace, setCurrentWorkspace] = useState('ws-ptit');
   const location = useLocation();
+
+  const canCreateTask = hasPermission(authUser, [PERMISSION.CREATE_TASK]);
+  const canReadAnalytics = hasPermission(authUser, [PERMISSION.READ_ANALYTICS]);
+  const canListRole = hasPermission(authUser, [PERMISSION.LIST_ROLE]);
+  const canListUser = hasPermission(authUser, [PERMISSION.LIST_USER]);
 
   const myIssuesCount = issues.filter((i) => i.assigneeId === currentUser.id).length;
   const isWorkItemsActive =
@@ -113,19 +123,21 @@ function PlaneSidebar() {
             )}
           />
 
-          <button
-            onClick={() => setIsCreateModalOpen(true)}
-            className="h-6 w-6 rounded-md bg-[#e2e8f0] dark:bg-[#1e293b] flex items-center justify-center text-[#475569] dark:text-[#cbd5e1] hover:bg-[#cbd5e1] dark:hover:bg-[#334155] cursor-pointer transition-colors"
-            title="Tạo nhanh thẻ mới (C)"
-          >
-            <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
-              <path
-                fillRule="evenodd"
-                d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
-                clipRule="evenodd"
-              />
-            </svg>
-          </button>
+          {canCreateTask && (
+            <button
+              onClick={() => setIsCreateModalOpen(true)}
+              className="h-6 w-6 rounded-md bg-[#e2e8f0] dark:bg-[#1e293b] flex items-center justify-center text-[#475569] dark:text-[#cbd5e1] hover:bg-[#cbd5e1] dark:hover:bg-[#334155] cursor-pointer transition-colors"
+              title="Tạo nhanh thẻ mới (C)"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
+          )}
         </div>
 
         <div className="p-3">
@@ -198,12 +210,14 @@ function PlaneSidebar() {
         <div className="mt-4 px-3">
           <div className="flex items-center justify-between px-2 mb-1.5 text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider">
             <span>Dự án</span>
-            <span
-              onClick={() => setIsCreateModalOpen(true)}
-              className="cursor-pointer hover:text-[#0f172a] dark:hover:text-white"
-            >
-              +
-            </span>
+            {canCreateTask && (
+              <span
+                onClick={() => setIsCreateModalOpen(true)}
+                className="cursor-pointer hover:text-[#0f172a] dark:hover:text-white"
+              >
+                +
+              </span>
+            )}
           </div>
 
           <div className="space-y-0.5">
@@ -306,7 +320,7 @@ function PlaneSidebar() {
                 </NavLink>
               )}
 
-              {features.analytics && (
+              {features.analytics && canReadAnalytics && (
                 <NavLink
                   to="/projects/analytics"
                   className={({ isActive }) =>
@@ -361,6 +375,55 @@ function PlaneSidebar() {
             </div>
           </div>
         </div>
+
+        {(canListRole || canListUser) && (
+          <div className="mt-4 px-3 pb-3">
+            <div className="px-2 mb-1.5 text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider">
+              Quản trị & Phân quyền
+            </div>
+            <div className="space-y-0.5">
+              {canListRole && (
+                <NavLink
+                  to="/projects/roles"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path
+                      fillRule="evenodd"
+                      d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  <span>Vai trò & Phân quyền</span>
+                </NavLink>
+              )}
+
+              {canListUser && (
+                <NavLink
+                  to="/projects/users"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" />
+                  </svg>
+                  <span>Người dùng & Gán quyền</span>
+                </NavLink>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="p-3 border-t border-[#e2e8f0] dark:border-[#1e293b]">
@@ -371,17 +434,11 @@ function PlaneSidebar() {
             className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1"
           >
             <div className="relative shrink-0">
-              {currentUser.avatar && !currentUser.avatar.includes('unsplash') ? (
-                <img
-                  src={currentUser.avatar}
-                  alt={currentUser.name}
-                  className="h-8 w-8 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
-                />
-              ) : (
-                <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-[#3b82f6] to-[#6366f1] text-white flex items-center justify-center font-bold text-xs uppercase shadow-xs ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]">
-                  {(currentUser.name || currentUser.email || "U").trim()[0]}
-                </div>
-              )}
+              <PlaneAvatar
+                user={currentUser}
+                size="h-8 w-8"
+                textSize="text-xs"
+              />
               <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#10b981] ring-1 ring-white dark:ring-[#0c111d]" />
             </div>
             <div className="flex flex-col min-w-0">
@@ -452,6 +509,7 @@ function PlaneTopBar() {
   } = useProject();
 
   const { isDark, setThemeMode } = useThemeContext();
+  const { user: authUser } = useAuthContext();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -472,13 +530,19 @@ function PlaneTopBar() {
     if (p.includes('/pages')) return 'Tài liệu (Pages)';
     if (p.includes('/reports')) return 'Báo cáo';
     if (p.includes('/analytics')) return 'Phân tích';
+    if (p.includes('/roles')) return 'Vai trò & Phân quyền';
+    if (p.includes('/users')) return 'Người dùng & Gán quyền';
     if (p.includes('/settings')) return 'Cài đặt dự án';
+    if (p.includes('/profile')) return 'Hồ sơ cá nhân';
     if (p.includes('/my-issues')) return 'Việc của tôi';
     return 'Công việc';
   };
 
+  const currentTitle = getSubpathTitle();
+  useDocumentTitle(`${currentTitle} - ${APP_NAME}`);
+
   const getPrimaryButtonConfig = () => {
-    if (isWorkItems || p.includes('/my-issues')) {
+    if ((isWorkItems || p.includes('/my-issues')) && hasPermission(authUser, [PERMISSION.CREATE_TASK])) {
       return {
         label: 'Thêm thẻ mới',
         action: () => setIsCreateModalOpen(true),

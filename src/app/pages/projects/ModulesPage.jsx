@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useProject } from './context/ProjectContext';
 import { SegmentedProgress } from './components/SegmentedProgress';
+import PlaneAvatar from './components/PlaneAvatar';
 
 export default function ModulesPage() {
   const { modules, setModules, members, issues } = useProject();
@@ -157,11 +158,7 @@ export default function ModulesPage() {
                   <span>Trưởng phân hệ:</span>
                   {lead && (
                     <div className="flex items-center gap-1.5 text-[#0f172a] dark:text-[#f8fafc] font-medium">
-                      <img
-                        src={lead.avatar}
-                        alt={lead.name}
-                        className="w-5 h-5 rounded-full object-cover ring-1 ring-[#e2e8f0] dark:ring-[#1e293b]"
-                      />
+                      <PlaneAvatar user={lead} size="w-5 h-5" />
                       <span>{lead.name}</span>
                     </div>
                   )}
