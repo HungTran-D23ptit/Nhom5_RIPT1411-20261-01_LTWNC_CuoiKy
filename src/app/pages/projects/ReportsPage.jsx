@@ -2,6 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'utils/axios';
 import { SegmentedProgress } from './components/SegmentedProgress';
 
+const SOURCE_EXCLUSION_LABELS = {
+  MULTIPLE_ASSIGNEES: 'Có nhiều hơn 1 người phụ trách',
+  UNASSIGNED: 'Chưa có người phụ trách',
+  MISSING_DUE_DATE: 'Chưa có hạn chót',
+  UNSUPPORTED_STATUS: 'Trạng thái không hợp lệ',
+  INVALID_RECORD: 'Dữ liệu công việc lỗi',
+};
+
 // Explicit local integration project. Never infer a real project ID from a display name.
 const DEFAULT_PROJECT_ID = 'demo-analytics';
 const PAGE_LIMIT = 20;
@@ -1252,6 +1260,43 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 >
                   Lưu ý độ đầy đủ dữ liệu: Có{' '}
                   <strong>{selected.snapshot.dataQuality.excludedByMissingBasisCount}</strong> công việc không có mốc thời gian tương ứng trong nguồn dữ liệu nên không đưa vào khoảng ngày này (hệ thống không tự gán ngày giả).
+                </div>
+              )}
+
+              {/* Board Source Data Quality Notice (task bị loại khi đọc dữ liệu thật) */}
+              {(selected.snapshot?.dataQuality?.sourceExcludedCount > 0 ||
+                selected.snapshot?.dataQuality?.dueHistoryUnavailable) && (
+                <div
+                  role="status"
+                  className="rounded-lg border border-amber-300/80 bg-amber-50/90 dark:border-amber-500/30 dark:bg-amber-950/30 p-3 text-xs text-amber-950 dark:text-amber-200 space-y-1.5"
+                >
+                  {selected.snapshot.dataQuality.sourceExcludedCount > 0 && (
+                    <div>
+                      <p>
+                        Lưu ý dữ liệu nguồn: Có{' '}
+                        <strong>{selected.snapshot.dataQuality.sourceExcludedCount}</strong> công việc không đưa vào
+                        báo cáo vì chưa đủ điều kiện tính:
+                      </p>
+                      <ul className="mt-1 list-disc pl-5">
+                        {Object.entries(
+                          (selected.snapshot.dataQuality.sourceExcludedTasks || []).reduce((acc, item) => {
+                            acc[item.reason] = (acc[item.reason] || 0) + 1;
+                            return acc;
+                          }, {}),
+                        ).map(([reason, count]) => (
+                          <li key={reason}>
+                            {SOURCE_EXCLUSION_LABELS[reason] || reason}: <strong>{count}</strong>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {selected.snapshot.dataQuality.dueHistoryUnavailable && (
+                    <p>
+                      Hạn nộp được tính theo hạn hiện tại của công việc (Board chưa lưu lịch sử gia hạn), nên nếu công
+                      việc đã được gia hạn thì kết quả đúng hạn/trễ hạn có thể thay đổi.
+                    </p>
+                  )}
                 </div>
               )}
 
