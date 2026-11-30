@@ -1,0 +1,11 @@
+import { Request } from 'express';
+
+export interface AuthenticatedUser {
+  readonly id: string;
+  // Account role from Auth, never a project role.
+  readonly accountRole: string;
+}
+
+export interface AuthenticatedRequest extends Request {
+  user?: AuthenticatedUser;
+}

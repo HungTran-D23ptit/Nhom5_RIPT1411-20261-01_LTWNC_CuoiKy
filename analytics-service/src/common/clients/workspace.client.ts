@@ -3,9 +3,11 @@ import {
   ForbiddenException,
   GatewayTimeoutException,
   Injectable,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { isAxiosError } from 'axios';
 import { firstValueFrom } from 'rxjs';
 import { withRetry } from '../http/resilient-request';
@@ -19,11 +21,18 @@ type WorkspaceResponse = MembershipResponse & { data?: MembershipResponse };
 
 @Injectable()
 export class WorkspaceClient {
-  private readonly baseUrl = (
-    process.env.WORKSPACE_SERVICE_URL || 'http://localhost:3001'
-  ).replace(/\/+$/, '');
+  private readonly baseUrl: string;
 
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly httpService: HttpService,
+    @Optional() configService?: ConfigService,
+  ) {
+    const rawUrl =
+      configService?.get<string>('WORKSPACE_SERVICE_URL') ||
+      process.env.WORKSPACE_SERVICE_URL ||
+      'http://localhost:3001';
+    this.baseUrl = rawUrl.replace(/\/+$/, '');
+  }
 
   async requireProjectMembership(
     projectId: string,
