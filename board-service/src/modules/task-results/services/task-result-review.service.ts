@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
@@ -10,6 +10,7 @@ import {
   TaskResultEntity,
   TaskResultStatus,
 } from '../schemas/task-result.schema';
+import { TaskUnblockNotifier } from '../../work-shared/task-unblock.notifier';
 import { TaskReferenceService } from './task-reference.service';
 import {
   TaskResultRecordService,
@@ -28,6 +29,7 @@ export class TaskResultReviewService {
     private readonly recordService: TaskResultRecordService,
     private readonly taskReferenceService: TaskReferenceService,
     private readonly evidenceRecordService: EvidenceRecordService,
+    @Optional() private readonly unblockNotifier?: TaskUnblockNotifier,
   ) {}
 
   async review(
@@ -107,6 +109,11 @@ export class TaskResultReviewService {
         )
         .exec();
       throw error;
+    }
+
+    if (dto.decision === TaskResultDecision.APPROVED) {
+      // Mục 42: báo người phụ trách các task vừa được gỡ chặn (không làm hỏng thao tác duyệt nếu lỗi).
+      await this.unblockNotifier?.notifyUnblocked(projectId, taskId, access);
     }
 
     return this.recordService.toResponse(reviewed);

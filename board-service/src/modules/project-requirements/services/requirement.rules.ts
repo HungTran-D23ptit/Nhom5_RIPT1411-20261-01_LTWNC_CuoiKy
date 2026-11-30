@@ -16,9 +16,9 @@ export function assertCanEditRequirement(requirement: { acceptance?: { status?: 
   }
 }
 
-/** Không xóa yêu cầu đã có minh chứng liên kết (giữ lịch sử minh chứng/nghiệm thu). */
+/** Không xóa yêu cầu còn minh chứng liên kết: gỡ liên kết trước (DELETE .../evidence-links/:linkId). */
 export function assertCanDeleteRequirement(evidenceLinkCount: number): void {
   if (evidenceLinkCount > 0) {
-    throw new ConflictException('Requirement already has linked evidence and cannot be deleted');
+    throw new ConflictException('Requirement still has linked evidence; remove the links first');
   }
 }

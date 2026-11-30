@@ -9,6 +9,8 @@ interface ProjectResourceRecord extends Document {
   status?: string;
   completedAt?: Date | null;
   approvedAt?: Date | null;
+  deletedAt?: Date | null;
+  acceptance?: { status?: unknown; [field: string]: unknown } | null;
 }
 
 export interface ProjectTaskReference {
@@ -30,11 +32,27 @@ export class ProjectResourceService {
       projectId,
       requirementId,
     );
-    if (!requirement) {
+    // Yêu cầu đã xóa mềm (deletedAt) coi như không còn trong dự án.
+    if (!requirement || requirement.deletedAt) {
       throw new NotFoundException(
         'Requirement was not found in this project',
       );
     }
+  }
+
+  async isRequirementAccepted(
+    projectId: string,
+    requirementId: string,
+  ): Promise<boolean> {
+    const requirement = await this.findInProject(
+      'requirements',
+      projectId,
+      requirementId,
+    );
+    return (
+      typeof requirement?.acceptance?.status === 'string' &&
+      requirement.acceptance.status.toUpperCase() === 'ACCEPTED'
+    );
   }
 
   async getTaskInProject(
@@ -62,6 +80,7 @@ export class ProjectResourceService {
     const filter: Filter<ProjectResourceRecord> = {
       _id: this.idFilter(requirementId),
       projectId: this.idFilter(projectId),
+      deletedAt: null,
     };
     const result = await collection.updateOne(filter, {
       $set: {
