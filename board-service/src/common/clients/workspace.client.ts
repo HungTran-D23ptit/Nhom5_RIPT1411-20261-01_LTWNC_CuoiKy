@@ -59,9 +59,12 @@ export class WorkspaceClient {
     userId: string,
     authorization: string,
     includeProjectStatus = false,
+    requireExistingProject = false,
   ): Promise<{ userId: string; role: ProjectRole; projectStatus?: string | null }> {
-    const query = includeProjectStatus ? '?includeProjectStatus=true' : '';
-    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me${query}`;
+    const query = new URLSearchParams();
+    if (includeProjectStatus) query.set('includeProjectStatus', 'true');
+    if (requireExistingProject) query.set('requireExistingProject', 'true');
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me${query.size ? `?${query}` : ''}`;
     const response = await this.get<MembershipResponse>(url, authorization, true);
     const membership = this.readEnvelope(response);
     if (typeof membership?.userId !== 'string') {
@@ -142,8 +145,9 @@ export class WorkspaceClient {
     return membership.role;
   }
 
-  async getMyProjects(workspaceId: string, authorization: string): Promise<{ userId: string; projectIds: string[] }> {
-    const url = `${this.baseUrl}/workspaces/${encodeURIComponent(workspaceId)}/projects/mine`;
+  async getMyProjects(authorization: string, workspaceId?: string): Promise<{ userId: string; projectIds: string[] }> {
+    const workspacePath = workspaceId === undefined ? '' : `/${encodeURIComponent(workspaceId)}`;
+    const url = `${this.baseUrl}/workspaces${workspacePath}/projects/mine`;
     const projects = this.readEnvelope(await this.get<WorkspaceProjectsResponse>(url, authorization, 'projects'));
     if (typeof projects?.userId !== 'string' || !projects.userId ||
         !Array.isArray(projects.projectIds) ||

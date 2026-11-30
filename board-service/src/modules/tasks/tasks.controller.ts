@@ -11,12 +11,22 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiGatewayTimeoutResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import {
   ProjectAccessContext,
   ProjectRole,
 } from '../../common/access/project-access.types';
-import { ProjectAccess } from '../../common/decorators/project-access.decorator';
+import { ProjectAccess, RequireExistingProject } from '../../common/decorators/project-access.decorator';
 import { RequireActiveProject } from '../../common/decorators/active-project.decorator';
 import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
 import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
@@ -24,14 +34,17 @@ import {
   AssignTaskDto,
   CreateTaskDto,
   DeleteTaskQueryDto,
+  ProjectMyTasksDto,
   ReopenTaskDto,
   TaskCalendarDto,
   TaskFilterDto,
   TaskPageDto,
+  TaskTimelineDto,
   UpdateTaskDto,
 } from './task.dto';
 import { TasksService } from './tasks.service';
 import { TaskQueryService } from './task-query.service';
+import { MyTasksResponseDto, TaskTimelineResponseDto } from './task-view.dto';
 
 @ApiTags('Work - Tasks')
 @ApiBearerAuth()
@@ -96,6 +109,44 @@ export class TasksController {
     @Query() dto: TaskCalendarDto,
   ) {
     return this.query.calendar(projectId, dto);
+  }
+
+  @Get('my-tasks')
+  @RequireExistingProject()
+  @ApiTags('Work - My Tasks')
+  @ApiOperation({
+    summary: 'List tasks assigned to the current user in this project',
+    description: 'Sort by due date with undated tasks last.',
+  })
+  @ApiOkResponse({ type: MyTasksResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid filter or date range' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
+  @ApiForbiddenResponse({ description: 'The caller cannot view the project' })
+  @ApiServiceUnavailableResponse({ description: 'A required service is unavailable' })
+  @ApiGatewayTimeoutResponse({ description: 'A required service timed out' })
+  myTasks(
+    @Param('projectId') projectId: string,
+    @Query() dto: ProjectMyTasksDto,
+    @ProjectAccess() access: ProjectAccessContext,
+  ) {
+    return this.query.projectMyTasks(projectId, access.userId, dto);
+  }
+
+  @Get('timeline')
+  @RequireExistingProject()
+  @ApiTags('Work - Timeline')
+  @ApiOperation({
+    summary: 'Read a project task timeline and its unscheduled tasks',
+    description: 'Send view and anchor, or send from and to. Dates are inclusive Vietnam calendar days.',
+  })
+  @ApiOkResponse({ type: TaskTimelineResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid or ambiguous dates, view, or pagination' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
+  @ApiForbiddenResponse({ description: 'The caller cannot view the project' })
+  @ApiServiceUnavailableResponse({ description: 'A required service is unavailable' })
+  @ApiGatewayTimeoutResponse({ description: 'A required service timed out' })
+  timeline(@Param('projectId') projectId: string, @Query() dto: TaskTimelineDto) {
+    return this.query.timeline(projectId, dto);
   }
 
   @Get('tasks/:taskId/history')

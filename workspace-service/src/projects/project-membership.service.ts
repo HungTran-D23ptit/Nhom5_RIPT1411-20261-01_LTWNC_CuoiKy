@@ -38,14 +38,24 @@ export class ProjectMembershipService {
     projectId: string,
     authorization: string | undefined,
     includeProjectStatus = false,
+    requireExistingProject = false,
   ) {
     const userId = await this.getAuthenticatedUserId(authorization);
     const role = await this.getActiveRole(projectId, userId);
+    if (!includeProjectStatus && !requireExistingProject) return { userId, role };
+
+    const project = await this.getProject(projectId);
+    if (requireExistingProject && !project) {
+      throw new ForbiddenException('You cannot access this project');
+    }
     if (!includeProjectStatus) return { userId, role };
-    return { userId, role, projectStatus: await this.getProjectStatus(projectId) };
+    if (project && (typeof project.status !== 'string' || !project.status.trim())) {
+      throw new ServiceUnavailableException('Project status has not been configured');
+    }
+    return { userId, role, projectStatus: project?.status ?? null };
   }
 
-  async getMyProjects(workspaceId: string, authorization: string | undefined) {
+  async getMyProjects(authorization: string | undefined, workspaceId?: string) {
     const userId = await this.getAuthenticatedUserId(authorization);
     const projects = await this.connection.db.collection<ProjectMembership>('project_members')
       .aggregate<{ projectId: string }>([
@@ -66,7 +76,10 @@ export class ProjectMembershipService {
           localField: 'projectKeys',
           foreignField: '_id',
           pipeline: [
-            { $match: { workspaceId: this.idFilter(workspaceId), deletedAt: null } },
+            { $match: {
+              deletedAt: null,
+              ...(workspaceId !== undefined && { workspaceId: this.idFilter(workspaceId) }),
+            } },
             { $project: { _id: 1 } },
           ],
           as: 'projects',
@@ -74,29 +87,23 @@ export class ProjectMembershipService {
         { $unwind: '$projects' },
         { $group: { _id: '$projects._id' } },
         { $project: { _id: 0, projectId: { $toString: '$_id' } } },
-      ], { maxTimeMS: 500 }).toArray();
+      ], { maxTimeMS: 500 }).toArray().catch((error: unknown) => this.throwProjectLookupError(error));
     return { userId, projectIds: projects.map(({ projectId }) => projectId) };
   }
 
-  private async getProjectStatus(projectId: string): Promise<string | null> {
-    let project: ProjectRecord | null;
-    try {
-      project = await this.connection.db.collection<ProjectRecord>('projects').findOne(
-        { _id: this.idFilter(projectId), deletedAt: null },
-        { projection: { status: 1 }, maxTimeMS: 500 },
-      );
-    } catch (error) {
-      if (error instanceof mongo.MongoOperationTimeoutError ||
-          (error instanceof mongo.MongoServerError && [50, 262].includes(Number(error.code)))) {
-        throw new GatewayTimeoutException('Project status lookup timed out');
-      }
-      throw new ServiceUnavailableException('Project status lookup is unavailable');
+  private getProject(projectId: string) {
+    return this.connection.db.collection<ProjectRecord>('projects').findOne(
+      { _id: this.idFilter(projectId), deletedAt: null },
+      { projection: { status: 1 }, maxTimeMS: 500 },
+    ).catch((error: unknown) => this.throwProjectLookupError(error));
+  }
+
+  private throwProjectLookupError(error: unknown): never {
+    if (error instanceof mongo.MongoOperationTimeoutError ||
+        (error instanceof mongo.MongoServerError && [50, 262].includes(Number(error.code)))) {
+      throw new GatewayTimeoutException('Project lookup timed out');
     }
-    if (!project) return null;
-    if (typeof project.status !== 'string' || !project.status.trim()) {
-      throw new ServiceUnavailableException('Project status has not been configured');
-    }
-    return project.status;
+    throw new ServiceUnavailableException('Project lookup is unavailable');
   }
 
   async getMember(projectId: string, targetUserId: string, authorization: string | undefined) {

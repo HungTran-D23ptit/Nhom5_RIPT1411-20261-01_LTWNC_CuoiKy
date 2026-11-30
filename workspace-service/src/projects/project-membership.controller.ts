@@ -11,12 +11,19 @@ export class ProjectMembershipController {
   @Get('members/me')
   @ApiOperation({ summary: 'Get the authenticated user’s membership in a project' })
   @ApiQuery({ name: 'includeProjectStatus', required: false, type: Boolean })
+  @ApiQuery({ name: 'requireExistingProject', required: false, type: Boolean })
   getMyMembership(
     @Param('projectId') projectId: string,
     @Headers('authorization') authorization: string | undefined,
     @Query('includeProjectStatus') includeProjectStatus?: string,
+    @Query('requireExistingProject') requireExistingProject?: string,
   ) {
-    return this.memberships.getMyMembership(projectId, authorization, includeProjectStatus === 'true');
+    return this.memberships.getMyMembership(
+      projectId,
+      authorization,
+      includeProjectStatus === 'true',
+      requireExistingProject === 'true',
+    );
   }
 
   @Get('members/by-user/:userId')

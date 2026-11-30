@@ -11,6 +11,7 @@ import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { WorkspaceClient } from '../clients/workspace.client';
 import { ACTIVE_PROJECT_KEY } from '../decorators/active-project.decorator';
+import { EXISTING_PROJECT_KEY } from '../decorators/project-access.decorator';
 import { PROJECT_ROLES_KEY } from '../decorators/project-roles.decorator';
 import {
   ProjectAccessContext,
@@ -46,11 +47,16 @@ export class ProjectMembershipGuard implements CanActivate {
       ACTIVE_PROJECT_KEY,
       [context.getHandler(), context.getClass()],
     );
+    const requiresExistingProject = this.reflector.getAllAndOverride<boolean>(
+      EXISTING_PROJECT_KEY,
+      [context.getHandler(), context.getClass()],
+    );
     const membership = await this.workspaceClient.getProjectMembership(
       projectId,
       userId,
       authorization,
       requiresActiveProject,
+      requiresExistingProject,
     );
     const { role, projectStatus } = membership;
     const allowedRoles = this.reflector.getAllAndOverride<ProjectRole[]>(

@@ -78,7 +78,7 @@ is open. [Full Work Task contract](../kế_hoạch_work_task_api.md)
 
 Kanban, List, Timeline and My Tasks read the same MongoDB `tasks` collection.
 Project routes check membership in Workspace. My Tasks uses the verified
-session and current project memberships in the selected workspace.
+session and current project memberships.
 
 | Method | Gateway route | Body or query |
 |---|---|---|
@@ -91,7 +91,9 @@ session and current project memberships in the selected workspace.
 | PATCH | `/api/work/projects/:projectId/tasks/:taskId/placement` | `version`, `targetColumnId`, `beforeTaskId` |
 | GET | `/api/work/projects/:projectId/tasks?view=list` | Existing filters plus `sortBy`, `sortDir`, `groupBy`, `page` and `limit` |
 | GET | `/api/work/projects/:projectId/task-calendar` | `from`, `to`, `page` and `limit` |
-| GET | `/api/work/my-tasks` | `workspaceId`, `page` and `limit` |
+| GET | `/api/work/my-tasks` | Optional `workspaceId`, My Tasks filters, `page` and `limit` |
+| GET | `/api/work/projects/:projectId/my-tasks` | My Tasks filters, `page` and `limit` |
+| GET | `/api/work/projects/:projectId/timeline` | `view` with `anchor` or `from` with `to`, plus independent pagination |
 
 Only Owners manage columns. A column name is editable and its workflow
 group is fixed. Empty columns can be deleted while the group retains a
@@ -107,9 +109,25 @@ conflict returns a `code` and, when applicable, `currentVersion` or
 
 List supports sorting or grouping by `dueDate`, `priority`, `status` or
 `assignee`. Dated rows precede undated rows in either sort direction.
-Group offsets are zero-based within the returned page. Timeline dates use
-the existing Vietnam calendar format. Set `projects.workspaceId` in the
-Workspace database to include a project in My Tasks. [Vietnamese API contract and test guide](../kế_hoạch_work_kanban_list_api.md)
+Group offsets are zero-based within the returned page.
+[Kanban and List API contract](../kế_hoạch_work_kanban_list_api.md)
+
+My Tasks returns `items`, `meta` and `stats` for the authenticated user's
+assignments. Optional filters are `q`, `status`, `priority`, `labelId`,
+`dueFrom`, `dueTo` and `overdue`. Repeat a key for multiple statuses,
+priorities or labels. The default `sortDir=asc` applies to the due date.
+Undated tasks sort last in both directions, with ties broken by code and ID.
+`meta.total` counts the filtered results. `stats` counts all My Tasks in the
+selected scope and excludes Done tasks from `overdueTasks`.
+
+Timeline uses each task's stored `startDate` and `dueDate` in the Vietnam
+calendar. Use `view=week|month&anchor=YYYY-MM-DD` or send inclusive
+`from` and `to` dates. `scheduled` contains tasks overlapping the range.
+`unscheduled` contains project tasks with missing or reversed dates, with
+each missing date returned as `null`. Use `page/limit` for the first group
+and `unscheduledPage/unscheduledLimit` for the second. `dependsOnTaskIds`
+includes current prerequisites in the same project, including those outside
+the range. [My Tasks and Timeline API contract and Docker instructions](../kế_hoạch_work_my_tasks_timeline_api.md)
 
 ## Checklist, labels, comments and filters
 

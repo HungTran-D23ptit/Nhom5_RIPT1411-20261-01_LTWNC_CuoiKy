@@ -671,7 +671,7 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     assert.equal(cal.items.find(({ id }) => id === 'kan-target').columnId, progress.id);
     const myPath = `/api/work/my-tasks?workspaceId=${workspaceId}`;
     const mine = (await api('GET', myPath, { user: 'alice', headers: { 'x-user-id': 'owner' }, status: 200 })).body;
-    assert.deepEqual(mine.items.map(({ id }) => id), [legacyId.toHexString(), 'kan-target', 'kan-no-due', 'kan-blocked']);
+    assert.deepEqual(mine.items.map(({ id }) => id), [legacyId.toHexString(), 'kan-target', 'kan-blocked', 'kan-no-due']);
     assert.equal(mine.items[1].columnId, progress.id);
     assert.equal((await api('GET', myPath, { user: 'outsider', status: 200 })).body.meta.total, 0);
 
@@ -716,5 +716,178 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
       'PROJECT_NOT_ACTIVE');
     assert.equal((await rename(review.id, 'Revised name', closed.boardVersion, { status: 409 })).body.code,
       'PROJECT_NOT_ACTIVE');
+  });
+
+  await t.test('My Tasks and Timeline use current permissions and stored task dates', async (t) => {
+    const workspaceId = new ObjectId();
+    const currentProject = new ObjectId();
+    const user = new ObjectId();
+    const userId = user.toHexString();
+    const projectId = currentProject.toHexString();
+    const closedProject = 'views-closed-project';
+    const deletedProject = 'views-deleted-project';
+    const orphanedProject = 'views-missing-project';
+    const leapDay = new Date('2000-02-28T17:00:00Z');
+    const leapDayEnd = new Date('2000-02-29T16:59:59.999Z');
+    const marchDue = new Date('2000-03-01T16:59:59.999Z');
+    const future = new Date('2099-02-20T17:00:00Z');
+    const deletedAt = new Date();
+    const prerequisite = new ObjectId();
+    const projects = workspace.collection('projects');
+    const members = workspace.collection('project_members');
+    const tasks = work.collection('tasks');
+
+    await projects.insertMany([
+      { _id: currentProject, workspaceId, status: 'ACTIVE', startDate: future, dueDate: future },
+      { _id: closedProject, workspaceId: 'views-other-workspace', status: 'CLOSED' },
+      { _id: deletedProject, workspaceId, status: 'ACTIVE', deletedAt },
+    ]);
+    await members.insertMany([
+      { projectId, userId: user, role: 'MEMBER' },
+      { projectId: currentProject, userId: 'viewer', role: 'VIEWER' },
+      ...[closedProject, deletedProject, orphanedProject].map((id) => ({ projectId: id, userId, role: 'MEMBER' })),
+    ]);
+    const seeds = [
+      { _id: 'views-cross', title: 'Ship [UI]', status: 'TODO', assigneeId: user,
+        priority: 'HIGH', labelIds: ['views-label'], startDate: new Date('2000-02-26T17:00:00Z'),
+        dueDate: marchDue, dependsOnTaskIds: [prerequisite, prerequisite.toHexString(),
+          'views-closed-task', 'views-deleted-task', 'views-missing-task'] },
+      { _id: 'views-review', title: 'Ship [UI] review', status: 'in_review', assigneeIds: [userId],
+        labelIds: ['views-label'], startDate: leapDay, dueDate: marchDue },
+      { _id: 'views-done', status: 'DONE', assigneeId: userId, startDate: leapDay, dueDate: marchDue },
+      { _id: 'views-completed', status: 'COMPLETED', assigneeId: userId, startDate: leapDay, dueDate: leapDayEnd },
+      { _id: 'views-future', status: 'LEGACY', assigneeId: userId, assigneeIds: [user],
+        startDate: future, dueDate: future },
+      { _id: 'views-no-start', assigneeId: userId, dueDate: leapDayEnd },
+      { _id: 'views-no-due', assigneeId: userId, startDate: leapDay, dueDate: null },
+      { _id: 'views-bad-type', assigneeIds: [userId], startDate: leapDay, dueDate: '2000-02-29' },
+      { _id: 'views-no-dates', assigneeId: 'another-user' },
+      { _id: 'views-reversed', startDate: future, dueDate: marchDue },
+      { _id: prerequisite, status: 'DONE', startDate: new Date('2000-02-22T17:00:00Z'),
+        dueDate: new Date('2000-02-26T16:59:59.999Z') },
+      { _id: 'views-next-week', startDate: new Date('2000-03-05T17:00:00Z'),
+        dueDate: new Date('2000-03-06T16:59:59.999Z') },
+      { _id: 'views-deleted-task', assigneeId: userId, startDate: leapDay, dueDate: marchDue, deletedAt },
+    ];
+    await tasks.insertMany([
+      ...seeds.map((seed, index) => ({
+        code: `VIEW-${String(index + 1).padStart(2, '0')}`,
+        projectId: index === 1 ? projectId : currentProject,
+        ...seed,
+      })),
+      { _id: 'views-closed-task', projectId: closedProject, assigneeId: userId },
+      { _id: 'views-private-task', projectId: deletedProject, assigneeId: userId },
+      { _id: 'views-orphaned-task', projectId: orphanedProject, assigneeId: userId },
+    ]);
+
+    const get = async (path, options = {}) =>
+      (await api('GET', path, { user: userId, projectId, status: 200, ...options })).body;
+    const ids = ({ items }) => items.map(({ id }) => id);
+    const globalPath = '/api/work/my-tasks';
+    const projectPath = '/my-tasks';
+    const timelinePath = '/timeline?view=week&anchor=2000-02-29';
+
+    await t.test('filters, stats, due ordering and all three My Tasks scopes', async () => {
+      const main = await get(projectPath);
+      const ascending = ['views-completed', 'views-no-start', 'views-cross', 'views-review',
+        'views-done', 'views-future', 'views-no-due', 'views-bad-type'];
+      assert.deepEqual(ids(main), ascending);
+      assert.deepEqual(main.stats.tasksByStatus, { todo: 5, inProgress: 0, review: 1, done: 2 });
+      assert.equal(main.stats.totalTasks, 8);
+      assert.equal(main.stats.overdueTasks, 3);
+      assert.equal(main.stats.completionRate, 25);
+      assert.ok(!Number.isNaN(Date.parse(main.stats.generatedAt)));
+      const findTask = (id) => main.items.find((task) => task.id === id);
+      assert.equal(findTask('views-done').isOverdue, false);
+      assert.equal(findTask('views-completed').status, 'DONE');
+      assert.equal(findTask('views-completed').isOverdue, false);
+      assert.equal(findTask('views-no-start').isOverdue, true);
+      assert.equal(findTask('views-future').status, 'TODO');
+      assert.equal(findTask('views-future').isOverdue, false);
+      assert.equal(findTask('views-bad-type').dueDate, null);
+
+      const across = await get(globalPath, { headers: { 'x-user-id': 'owner' } });
+      assert.deepEqual(new Set(ids(across)), new Set([...ascending, 'views-closed-task']));
+      assert.equal(across.stats.totalTasks, 9);
+      assert.deepEqual(ids(await get(`${globalPath}?workspaceId=${workspaceId}`)), ascending);
+      assert.deepEqual(ids(await get(projectPath, { projectId: closedProject })), ['views-closed-task']);
+      const empty = await get(globalPath, { user: 'views-no-projects' });
+      assert.deepEqual(ids(empty), []);
+      assert.equal(empty.stats.totalTasks, 0);
+      assert.equal(empty.stats.completionRate, 0);
+
+      const filtered = await get(`${projectPath}?q=ship%20%5BUI%5D&status=TODO&status=REVIEW` +
+        '&priority=LOW&priority=MEDIUM&labelId=unused&labelId=views-label' +
+        '&dueFrom=2000-03-01&dueTo=2000-03-01&overdue=true');
+      assert.deepEqual(ids(filtered), ['views-review']);
+      assert.equal(filtered.meta.total, 1);
+      assert.deepEqual(filtered.stats.tasksByStatus, main.stats.tasksByStatus);
+      assert.equal(filtered.stats.overdueTasks, main.stats.overdueTasks);
+      const notOverdue = await get(`${projectPath}?overdue=false`);
+      assert.deepEqual(ids(notOverdue), ['views-completed', 'views-done', 'views-future', 'views-no-due', 'views-bad-type']);
+      const descending = ['views-future', 'views-cross', 'views-review', 'views-done',
+        'views-completed', 'views-no-start', 'views-no-due', 'views-bad-type'];
+      for (const [direction, expected] of [['asc', ascending], ['desc', descending]]) {
+        const collected = [];
+        for (let page = 1; page <= 4; page++) {
+          const result = await get(`${projectPath}?sortDir=${direction}&page=${page}&limit=2`);
+          collected.push(...ids(result));
+          assert.deepEqual(result.meta, { total: 8, page, limit: 2, totalPages: 4 });
+        }
+        assert.deepEqual(collected, expected);
+      }
+      await get(`${globalPath}?dueFrom=2000-02-30`, { user: 'views-no-projects', status: 400 });
+      await get(`${projectPath}?dueFrom=2000-03-01&dueTo=2000-02-29`, { status: 400 });
+      await get(`${projectPath}?assigneeId=another-user`, { status: 400 });
+      await get(globalPath, { headers: { Authorization: '' }, status: 401 });
+    });
+
+    await t.test('Timeline range boundaries, independent pages and valid prerequisites', async () => {
+      const week = await get(timelinePath, { user: 'viewer' });
+      assert.deepEqual(week.range, { from: '2000-02-28', to: '2000-03-05', timeZone: 'Asia/Ho_Chi_Minh' });
+      assert.deepEqual(ids(week.scheduled), ['views-cross', 'views-completed', 'views-review', 'views-done']);
+      const cross = week.scheduled.items[0];
+      assert.equal(cross.startDate, '2000-02-27');
+      assert.equal(cross.dueDate, '2000-03-01');
+      assert.deepEqual(cross.scheduleIssues, []);
+      assert.deepEqual(cross.dependsOnTaskIds, [prerequisite.toHexString()]);
+      const backlog = week.unscheduled.items.map(({ id, startDate, dueDate, scheduleIssues }) =>
+        [id, startDate, dueDate, scheduleIssues]);
+      assert.deepEqual(backlog, [
+        ['views-no-start', null, '2000-02-29', ['MISSING_START_DATE']],
+        ['views-no-due', '2000-02-29', null, ['MISSING_DUE_DATE']],
+        ['views-bad-type', '2000-02-29', null, ['MISSING_DUE_DATE']],
+        ['views-no-dates', null, null, ['MISSING_START_DATE', 'MISSING_DUE_DATE']],
+        ['views-reversed', '2099-02-21', '2000-03-01', ['INVALID_DATE_ORDER']],
+      ]);
+      const month = await get('/timeline?view=month&anchor=2000-02-29&page=2&limit=2&unscheduledPage=3&unscheduledLimit=2');
+      assert.deepEqual(month.range, { ...week.range, from: '2000-02-01', to: '2000-02-29' });
+      assert.deepEqual(ids(month.scheduled), ['views-completed', 'views-review']);
+      assert.deepEqual(month.scheduled.meta, { total: 5, page: 2, limit: 2, totalPages: 3 });
+      assert.deepEqual(ids(month.unscheduled), ['views-reversed']);
+      assert.deepEqual(month.unscheduled.meta, { total: 5, page: 3, limit: 2, totalPages: 3 });
+      const day = await get('/timeline?from=2000-03-06&to=2000-03-06');
+      assert.deepEqual(ids(day.scheduled), ['views-next-week']);
+      assert.deepEqual(ids(day.unscheduled), ids(week.unscheduled));
+      const oldCalendar = await get('/task-calendar?from=2000-02-29&to=2000-02-29');
+      assert.equal(oldCalendar.items.find(({ id }) => id === 'views-no-start').startDate, '2000-02-29');
+      await projects.updateOne({ _id: currentProject }, { $set: { startDate: leapDay, dueDate: marchDue } });
+      assert.deepEqual(await get(timelinePath), week);
+      for (const suffix of ['view=week', 'anchor=2000-02-29', 'from=2000-02-29', 'view=year&anchor=2000-02-29',
+        'view=week&anchor=2000-02-30', 'from=2000-03-01&to=2000-02-29',
+        'view=week&anchor=2000-02-29&from=2000-02-01&to=2000-02-29', 'view=week&anchor=2000-02-29&unscheduledLimit=101']) {
+        await get(`/timeline?${suffix}`, { status: 400 });
+      }
+    });
+
+    for (const path of [projectPath, timelinePath]) {
+      await get(path, { user: 'outsider', status: 403 });
+      await get(path, { projectId: deletedProject, status: 403 });
+      await get(path, { projectId: orphanedProject, status: 403 });
+    }
+    await members.updateOne({ projectId, userId: user }, { $set: { deletedAt } });
+    assert.deepEqual(ids(await get(globalPath)), ['views-closed-task']);
+    await get(projectPath, { status: 403 });
+    await get(timelinePath, { status: 403 });
   });
 });

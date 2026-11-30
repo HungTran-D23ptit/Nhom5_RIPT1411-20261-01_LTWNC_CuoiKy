@@ -4,25 +4,57 @@ import { WorkspaceClient } from '../../common/clients/workspace.client';
 import { canonicalId, idFilter, idToString, projectIdFilter } from '../../common/utils/id-filter';
 import { escapeRegex, resolvePage, toPage } from '../../common/utils/pagination';
 import { KanbanStore } from '../kanban/kanban.store';
-import { calendarDay, taskDay } from './task-dates';
-import { MyTasksDto, TaskCalendarDto, TaskFilterDto, TaskListField } from './task.dto';
+import { calendarDay, storedTaskDate, taskDay, taskTimelineRange, TASK_TIME_ZONE } from './task-dates';
+import {
+  MyTasksDto,
+  ProjectMyTasksDto,
+  TaskCalendarDto,
+  TaskFilterDto,
+  TaskListField,
+  TaskSearchDto,
+  TaskTimelineDto,
+} from './task.dto';
 import {
   LEGACY_TASK_STATUSES,
   TASK_STATUS_GROUPS,
   taskAssignees,
+  taskDependencies,
   TaskPriority,
   TaskRecord,
+  TaskStatusGroup,
   taskStatus,
   taskStatusFilter,
   taskVersion,
 } from './task.model';
 import { TASK_ROW_FIELDS, toTaskRow } from './task-row';
 import { TaskStore } from './task-store.service';
+import type {
+  MyTasksResponseDto,
+  PersonalTaskStatsDto,
+  TaskTimelineResponseDto,
+  TimelineScheduleIssue,
+} from './task-view.dto';
 
 type ListRow = TaskRecord & { groupKey?: string | null; noDue?: number };
-type TaskPage = { items: ListRow[]; count: { total: number }[] };
+type PersonalTaskRow = TaskRecord & { status: TaskStatusGroup; isOverdue: boolean };
+type TaskPage<T> = { items: T[]; count: { total: number }[] };
+type PersonalStatusCount = { _id: TaskStatusGroup; count: number; overdue: number };
 
 const TASK_CODE_ORDER = { code: 1, _id: 1 } as const;
+const STATUS_BUCKETS = { TODO: 'todo', IN_PROGRESS: 'inProgress', REVIEW: 'review', DONE: 'done' } as const;
+const HAS_START_DATE = { $eq: [{ $type: '$startDate' }, 'date'] };
+const HAS_DUE_DATE = { $eq: [{ $type: '$dueDate' }, 'date'] };
+const NO_DUE_DATE = { $cond: [HAS_DUE_DATE, 0, 1] };
+const HAS_SCHEDULE = {
+  $cond: [
+    { $and: [HAS_START_DATE, HAS_DUE_DATE] },
+    { $lte: [
+      { $dateTrunc: { date: '$startDate', unit: 'day', timezone: '+07:00' } },
+      { $dateTrunc: { date: '$dueDate', unit: 'day', timezone: '+07:00' } },
+    ] },
+    false,
+  ],
+};
 const PRIORITY_ORDER = ['NONE', 'LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 const SORT_KEY: Record<TaskListField, string> = {
   dueDate: 'dueDate',
@@ -39,7 +71,9 @@ const GROUP_KEY: Record<TaskListField, string> = {
 
 const NORMALIZED_STATUS = {
   $let: {
-    vars: { status: { $toUpper: { $ifNull: ['$status', ''] } } },
+    vars: { status: {
+      $cond: [{ $eq: [{ $type: '$status' }, 'string'] }, { $toUpper: '$status' }, ''],
+    } },
     in: {
       $switch: {
         branches: TASK_STATUS_GROUPS.filter((status) => LEGACY_TASK_STATUSES[status].length)
@@ -52,45 +86,58 @@ const NORMALIZED_STATUS = {
     },
   },
 };
+const PERSONAL_STATUS = {
+  $let: {
+    vars: { status: NORMALIZED_STATUS },
+    in: { $cond: [{ $in: ['$$status', TASK_STATUS_GROUPS] }, '$$status', 'TODO'] },
+  },
+};
 
 function assigneeScope(ids: string[]): Filter<TaskRecord> {
   const values = [...new Set(ids)].flatMap((id) => idFilter(id).$in);
   return { $or: [{ assigneeId: { $in: values } }, { assigneeIds: { $in: values } }] };
 }
 
-function listFilter(projectId: string, query: TaskFilterDto): Filter<TaskRecord> {
-  const filter: Filter<TaskRecord> = { projectId: projectIdFilter(projectId), deletedAt: null };
-  const clauses: Filter<TaskRecord>[] = [];
+function searchFilter(query: TaskSearchDto): Filter<TaskRecord> {
+  const filter: Filter<TaskRecord> = {};
   if (query.q) {
     const term = new RegExp(escapeRegex(query.q), 'i');
-    clauses.push({ $or: [{ code: term }, { title: term }] });
+    filter.$or = [{ code: term }, { title: term }];
   }
-  if (query.assigneeId?.length) clauses.push(assigneeScope(query.assigneeId));
   if (query.labelId?.length) filter.labelIds = { $in: query.labelId.map(canonicalId) };
-  if (query.status?.length) {
-    filter.status = { $in: query.status.flatMap((status) => taskStatusFilter(status, query.view === 'list')) };
-  }
   if (query.dueFrom !== undefined || query.dueTo !== undefined) {
     const from = query.dueFrom === undefined ? null : taskDay(query.dueFrom, 'dueFrom');
     const to = query.dueTo === undefined ? null : taskDay(query.dueTo, 'dueTo', true);
     if (from && to && from > to) throw new BadRequestException('dueTo must be on or after dueFrom');
     filter.dueDate = { $type: 'date', ...(from && { $gte: from }), ...(to && { $lte: to }) };
   }
-  if (clauses.length) filter.$and = clauses;
+  return filter;
+}
+
+function listFilter(projectId: string, query: TaskFilterDto): Filter<TaskRecord> {
+  const filter: Filter<TaskRecord> = {
+    projectId: projectIdFilter(projectId),
+    deletedAt: null,
+    ...searchFilter(query),
+  };
+  if (query.assigneeId?.length) filter.$and = [assigneeScope(query.assigneeId)];
+  if (query.status?.length) {
+    filter.status = { $in: query.status.flatMap((status) => taskStatusFilter(status, query.view === 'list')) };
+  }
   return filter;
 }
 
 function listOrdering(query: TaskFilterDto, groupBy: TaskListField | undefined): Document[] {
   const sortBy = query.sortBy ?? 'dueDate';
   const fields = new Set([sortBy, groupBy]);
-  const keys: Document = { noDue: { $cond: [{ $eq: [{ $type: '$dueDate' }, 'date'] }, 0, 1] } };
+  const keys: Document = { noDue: NO_DUE_DATE };
   if (fields.has('priority')) keys.effectivePriority = { $ifNull: ['$priority', TaskPriority.MEDIUM] };
   if (fields.has('status')) keys.effectiveStatus = NORMALIZED_STATUS;
   if (groupBy === 'dueDate') {
     keys.dueDay = {
       $cond: [
-        { $eq: [{ $type: '$dueDate' }, 'date'] },
-        { $dateToString: { format: '%Y-%m-%d', date: '$dueDate', timezone: 'Asia/Ho_Chi_Minh' } },
+        HAS_DUE_DATE,
+        { $dateToString: { format: '%Y-%m-%d', date: '$dueDate', timezone: TASK_TIME_ZONE } },
         null,
       ],
     };
@@ -148,6 +195,24 @@ function pageGroups(items: ListRow[]) {
     }
   }
   return groups;
+}
+
+function personalStats(now: Date, counts: PersonalStatusCount[]): PersonalTaskStatsDto {
+  const tasksByStatus = { todo: 0, inProgress: 0, review: 0, done: 0 };
+  let totalTasks = 0;
+  let overdueTasks = 0;
+  for (const { _id, count, overdue } of counts) {
+    tasksByStatus[STATUS_BUCKETS[_id]] = count;
+    totalTasks += count;
+    overdueTasks += overdue;
+  }
+  return {
+    generatedAt: now.toISOString(),
+    totalTasks,
+    tasksByStatus,
+    overdueTasks,
+    completionRate: totalTasks === 0 ? 0 : (tasksByStatus.done / totalTasks) * 100,
+  };
 }
 
 @Injectable()
@@ -209,33 +274,150 @@ export class TaskQueryService {
 
   async myTasks(query: MyTasksDto, authorization?: string) {
     if (!authorization) throw new UnauthorizedException('A bearer access token is required');
-    const { userId, projectIds } = await this.workspace.getMyProjects(query.workspaceId, authorization);
+    const { userId, projectIds } = await this.workspace.getMyProjects(authorization, query.workspaceId);
+    return this.readMyTasks(projectIds, userId, query);
+  }
+
+  projectMyTasks(projectId: string, userId: string, query: ProjectMyTasksDto) {
+    return this.readMyTasks([projectId], userId, query);
+  }
+
+  async timeline(projectId: string, query: TaskTimelineDto): Promise<TaskTimelineResponseDto> {
+    const { start, endExclusive, range } = taskTimelineRange(query);
     const page = resolvePage(query);
-    if (!projectIds.length) return toPage([], 0, page, toTaskRow);
-    const filter = {
-      projectId: { $in: projectIds.flatMap((id) => projectIdFilter(id).$in) },
-      deletedAt: null,
-      ...assigneeScope([userId]),
+    const unscheduledPage = resolvePage({ page: query.unscheduledPage, limit: query.unscheduledLimit });
+    const scope = { projectId: projectIdFilter(projectId), deletedAt: null };
+    const fields = { ...TASK_ROW_FIELDS, dependsOnTaskIds: 1 };
+    const overlaps = {
+      ...scope,
+      startDate: { $lt: endExclusive, $type: 'date' },
+      dueDate: { $gte: start, $type: 'date' },
+      $expr: HAS_SCHEDULE,
     };
+
     return this.store.snapshot(async (session) => {
-      const result = await this.readPage([{ $match: filter }], page, [{ $sort: TASK_CODE_ORDER }], session);
-      const boards = await this.kanban.boardsFor(result.items.map((item) => idToString(item.projectId)), session);
-      return toPage(result.items, result.count[0]?.total ?? 0, page, (task) =>
-        toTaskRow(task, boards.get(canonicalId(idToString(task.projectId)))),
+      const scheduled = await this.readPage(
+        [{ $match: overlaps }],
+        page, [{ $sort: { startDate: 1, dueDate: 1, ...TASK_CODE_ORDER } }], session, fields,
       );
+      const unscheduled = await this.readPage(
+        [{ $match: { ...scope, $expr: { $not: [HAS_SCHEDULE] } } }],
+        unscheduledPage, [{ $sort: TASK_CODE_ORDER }], session, fields,
+      );
+
+      const referencedIds = new Set([...scheduled.items, ...unscheduled.items].flatMap(taskDependencies));
+      const prerequisites = referencedIds.size ? await this.store.tasks.find({
+        ...scope,
+        _id: { $in: [...referencedIds].flatMap((id) => idFilter(id).$in) },
+      }, { projection: { _id: 1 }, session }).toArray() : [];
+      const validIds = new Map(prerequisites.map(({ _id }) => [canonicalId(idToString(_id)), idToString(_id)]));
+      const board = await this.kanban.getBoard(projectId, session);
+
+      const toTimelineRow = (task: TaskRecord) => {
+        const startDate = calendarDay(storedTaskDate(task.startDate));
+        const dueDate = calendarDay(storedTaskDate(task.dueDate));
+        const scheduleIssues: TimelineScheduleIssue[] = [];
+        if (startDate === null) scheduleIssues.push('MISSING_START_DATE');
+        if (dueDate === null) scheduleIssues.push('MISSING_DUE_DATE');
+        if (startDate && dueDate && startDate > dueDate) scheduleIssues.push('INVALID_DATE_ORDER');
+        const dependsOnTaskIds = taskDependencies(task).flatMap((id) => {
+          const validId = validIds.get(canonicalId(id));
+          return validId === undefined ? [] : [validId];
+        });
+        return {
+          ...toTaskRow(task, board),
+          startDate,
+          dueDate,
+          scheduleIssues,
+          dependsOnTaskIds: [...new Set(dependsOnTaskIds)],
+        };
+      };
+
+      return {
+        projectId: canonicalId(projectId),
+        range,
+        scheduled: toPage(scheduled.items, scheduled.count[0]?.total ?? 0, page, toTimelineRow),
+        unscheduled: toPage(unscheduled.items, unscheduled.count[0]?.total ?? 0, unscheduledPage, toTimelineRow),
+      };
     });
   }
 
-  private async readPage(
-    match: Document[], page: ReturnType<typeof resolvePage>, ordering: Document[], session?: ClientSession,
-  ): Promise<TaskPage> {
-    const [result] = await this.store.tasks.aggregate<TaskPage>([
+  private async readMyTasks(
+    projectIds: string[], userId: string, query: ProjectMyTasksDto,
+  ): Promise<MyTasksResponseDto> {
+    const now = new Date();
+    const page = resolvePage(query);
+    const filter = searchFilter(query);
+    if (query.status?.length) filter.status = { $in: query.status };
+    if (query.priority?.length) filter.priority = { $in: query.priority };
+    if (query.overdue !== undefined) filter.isOverdue = query.overdue === 'true';
+    if (!projectIds.length) {
+      return { ...toPage([], 0, page, (task) => task), stats: personalStats(now, []) };
+    }
+
+    const scope = {
+      projectId: { $in: [...new Set(projectIds)].flatMap((id) => projectIdFilter(id).$in) },
+      deletedAt: null,
+      ...assigneeScope([userId]),
+    };
+    const personalTaskStages: Document[] = [
+      { $match: scope },
+      { $set: {
+        status: PERSONAL_STATUS,
+        priority: { $ifNull: ['$priority', TaskPriority.MEDIUM] },
+        dueDate: { $cond: [HAS_DUE_DATE, '$dueDate', null] },
+      } },
+      { $set: {
+        isOverdue: { $and: [
+          { $ne: ['$status', 'DONE'] },
+          { $ne: ['$dueDate', null] },
+          { $lt: ['$dueDate', now] },
+        ] },
+      } },
+    ];
+    return this.store.snapshot(async (session) => {
+      const result = await this.readPage<PersonalTaskRow>(
+        [...personalTaskStages, { $match: filter }],
+        page,
+        [
+          { $set: { noDue: NO_DUE_DATE } },
+          { $sort: { noDue: 1, dueDate: query.sortDir === 'desc' ? -1 : 1, ...TASK_CODE_ORDER } },
+        ],
+        session,
+        { ...TASK_ROW_FIELDS, isOverdue: 1 },
+      );
+      const counts = await this.store.tasks.aggregate<PersonalStatusCount>([
+        ...personalTaskStages,
+        { $group: { _id: '$status', count: { $sum: 1 }, overdue: { $sum: { $cond: ['$isOverdue', 1, 0] } } } },
+      ], { session }).toArray();
+      const boards = await this.kanban.boardsFor(result.items.map((item) => idToString(item.projectId)), session);
+      return {
+        ...toPage(result.items, result.count[0]?.total ?? 0, page, (task) => ({
+          ...toTaskRow(task, boards.get(canonicalId(idToString(task.projectId)))),
+          status: task.status,
+          startDate: storedTaskDate(task.startDate),
+          dueDate: storedTaskDate(task.dueDate),
+          isOverdue: task.isOverdue,
+        })),
+        stats: personalStats(now, counts),
+      };
+    });
+  }
+
+  private async readPage<T extends TaskRecord = ListRow>(
+    match: Document[],
+    page: ReturnType<typeof resolvePage>,
+    ordering: Document[],
+    session?: ClientSession,
+    fields: Document = TASK_ROW_FIELDS,
+  ): Promise<TaskPage<T>> {
+    const [result] = await this.store.tasks.aggregate<TaskPage<T>>([
       ...match,
-      { $project: { ...TASK_ROW_FIELDS, calendarStart: 1 } },
+      { $project: { ...fields, calendarStart: 1 } },
       ...ordering,
       { $facet: {
         items: [{ $skip: page.skip }, { $limit: page.limit },
-          { $project: { ...TASK_ROW_FIELDS, groupKey: 1, noDue: 1 } }],
+          { $project: { ...fields, groupKey: 1, noDue: 1 } }],
         count: [{ $count: 'total' }],
       } },
     ], { session, allowDiskUse: true }).toArray();

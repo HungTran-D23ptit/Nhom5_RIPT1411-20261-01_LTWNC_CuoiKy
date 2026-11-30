@@ -2768,10 +2768,327 @@
         ]
       }
     },
+    "/work/projects/{projectId}/my-tasks": {
+      "get": {
+        "operationId": "TasksController_myTasks",
+        "summary": "List tasks assigned to the current user in this project",
+        "description": "Sort by due date with undated tasks last.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Substring of the task code or title",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "labelId",
+            "required": false,
+            "in": "query",
+            "description": "Repeat this query key for multiple labels",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Repeat this query key for multiple statuses",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "TODO",
+                  "IN_PROGRESS",
+                  "REVIEW",
+                  "DONE"
+                ]
+              }
+            }
+          },
+          {
+            "name": "dueFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dueTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortDir",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "description": "Repeat this query key for multiple priorities",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "LOW",
+                  "MEDIUM",
+                  "HIGH",
+                  "URGENT",
+                  "NONE"
+                ]
+              }
+            }
+          },
+          {
+            "name": "overdue",
+            "required": false,
+            "in": "query",
+            "description": "Filter by whether a task is currently overdue",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyTasksResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or date range"
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "The caller cannot view the project"
+          },
+          "503": {
+            "description": "A required service is unavailable"
+          },
+          "504": {
+            "description": "A required service timed out"
+          }
+        },
+        "tags": [
+          "Work - Tasks",
+          "Work - My Tasks"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/work/projects/{projectId}/timeline": {
+      "get": {
+        "operationId": "TasksController_timeline",
+        "summary": "Read a project task timeline and its unscheduled tasks",
+        "description": "Send view and anchor, or send from and to. Dates are inclusive Vietnam calendar days.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "week",
+                "month"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "anchor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-02",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "unscheduledPage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "unscheduledLimit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskTimelineResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or ambiguous dates, view, or pagination"
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "The caller cannot view the project"
+          },
+          "503": {
+            "description": "A required service is unavailable"
+          },
+          "504": {
+            "description": "A required service timed out"
+          }
+        },
+        "tags": [
+          "Work - Tasks",
+          "Work - Timeline"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/work/my-tasks": {
       "get": {
         "operationId": "MyTasksController_list",
-        "summary": "List tasks assigned to the current user in accessible workspace projects",
+        "summary": "List tasks assigned to the current user across accessible projects",
+        "description": "Optionally limit scope to one workspace. Sort by due date with undated tasks last.",
         "parameters": [
           {
             "name": "page",
@@ -2795,9 +3112,115 @@
             }
           },
           {
-            "name": "workspaceId",
-            "required": true,
+            "name": "q",
+            "required": false,
             "in": "query",
+            "description": "Substring of the task code or title",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "labelId",
+            "required": false,
+            "in": "query",
+            "description": "Repeat this query key for multiple labels",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Repeat this query key for multiple statuses",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "TODO",
+                  "IN_PROGRESS",
+                  "REVIEW",
+                  "DONE"
+                ]
+              }
+            }
+          },
+          {
+            "name": "dueFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dueTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortDir",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "description": "Repeat this query key for multiple priorities",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "LOW",
+                  "MEDIUM",
+                  "HIGH",
+                  "URGENT",
+                  "NONE"
+                ]
+              }
+            }
+          },
+          {
+            "name": "overdue",
+            "required": false,
+            "in": "query",
+            "description": "Filter by whether a task is currently overdue",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "required": false,
+            "in": "query",
+            "description": "Limit the results to accessible projects in this workspace",
             "schema": {
               "type": "string"
             }
@@ -2813,11 +3236,30 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyTasksResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or date range"
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "503": {
+            "description": "A required service is unavailable"
+          },
+          "504": {
+            "description": "A required service timed out"
           }
         },
         "tags": [
-          "Work - Tasks"
+          "Work - My Tasks"
         ],
         "security": [
           {
@@ -2829,7 +3271,7 @@
   },
   "info": {
     "title": "Board Service (Work)",
-    "description": "Tasks, checklist, labels, comments, requirements, evidence, task result review, and document library APIs",
+    "description": "Kanban, tasks, My Tasks, Timeline, checklist, labels, comments, requirements, evidence, task result review, and document library APIs",
     "version": "1.0",
     "contact": {}
   },
@@ -2840,6 +3282,18 @@
     },
     {
       "name": "Work - Tasks",
+      "description": ""
+    },
+    {
+      "name": "Work - My Tasks",
+      "description": ""
+    },
+    {
+      "name": "Work - Timeline",
+      "description": ""
+    },
+    {
+      "name": "Work - Kanban",
       "description": ""
     },
     {
@@ -2868,10 +3322,6 @@
     },
     {
       "name": "Internal - Work Objects",
-      "description": ""
-    },
-    {
-      "name": "Work - Kanban",
       "description": ""
     }
   ],
@@ -3320,6 +3770,379 @@
         "required": [
           "targetColumnId",
           "beforeTaskId"
+        ]
+      },
+      "MyTasksResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyTaskRowDto"
+            }
+          },
+          "meta": {
+            "description": "Pagination after the requested filters",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskViewPageMetaDto"
+              }
+            ]
+          },
+          "stats": {
+            "description": "Personal counts for the selected scope before filtering",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonalTaskStatsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "meta",
+          "stats"
+        ]
+      },
+      "MyTaskRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TODO",
+              "IN_PROGRESS",
+              "REVIEW",
+              "DONE"
+            ]
+          },
+          "columnId": {
+            "type": "string",
+            "nullable": true
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "URGENT",
+              "NONE"
+            ]
+          },
+          "assigneeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "assigneeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "labelIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "version": {
+            "type": "number"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "code",
+          "title",
+          "status",
+          "columnId",
+          "priority",
+          "assigneeId",
+          "assigneeIds",
+          "labelIds",
+          "startDate",
+          "dueDate",
+          "version",
+          "isOverdue"
+        ]
+      },
+      "TaskViewPageMetaDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "totalPages"
+        ]
+      },
+      "PersonalTaskStatsDto": {
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totalTasks": {
+            "type": "number"
+          },
+          "tasksByStatus": {
+            "$ref": "#/components/schemas/PersonalTaskStatusCountsDto"
+          },
+          "overdueTasks": {
+            "type": "number"
+          },
+          "completionRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "generatedAt",
+          "totalTasks",
+          "tasksByStatus",
+          "overdueTasks",
+          "completionRate"
+        ]
+      },
+      "PersonalTaskStatusCountsDto": {
+        "type": "object",
+        "properties": {
+          "todo": {
+            "type": "number"
+          },
+          "inProgress": {
+            "type": "number"
+          },
+          "review": {
+            "type": "number"
+          },
+          "done": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "todo",
+          "inProgress",
+          "review",
+          "done"
+        ]
+      },
+      "TaskTimelineResponseDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/TimelineRangeDto"
+          },
+          "scheduled": {
+            "description": "Tasks with valid dates overlapping the range",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TimelineTaskPageDto"
+              }
+            ]
+          },
+          "unscheduled": {
+            "description": "Separately paginated project tasks with schedule issues",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TimelineTaskPageDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "range",
+          "scheduled",
+          "unscheduled"
+        ]
+      },
+      "TimelineRangeDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "First included day in the project view"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Last included day in the project view"
+          },
+          "timeZone": {
+            "type": "string",
+            "example": "Asia/Ho_Chi_Minh"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timeZone"
+        ]
+      },
+      "TimelineTaskPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineTaskRowDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/TaskViewPageMetaDto"
+          }
+        },
+        "required": [
+          "items",
+          "meta"
+        ]
+      },
+      "TimelineTaskRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "columnId": {
+            "type": "string",
+            "nullable": true
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "URGENT",
+              "NONE"
+            ]
+          },
+          "assigneeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "assigneeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "labelIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "number"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dependsOnTaskIds": {
+            "description": "IDs of current prerequisites in the same project",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scheduleIssues": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "MISSING_START_DATE",
+                "MISSING_DUE_DATE",
+                "INVALID_DATE_ORDER"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "code",
+          "title",
+          "status",
+          "columnId",
+          "priority",
+          "assigneeId",
+          "assigneeIds",
+          "labelIds",
+          "version",
+          "startDate",
+          "dueDate",
+          "dependsOnTaskIds",
+          "scheduleIssues"
         ]
       }
     }

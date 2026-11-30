@@ -85,15 +85,16 @@ Tất cả các API dưới đây được gọi qua **API Gateway** (`http://lo
 
 ## 3. HƯỚNG DẪN KHỞI CHẠY BẰNG DOCKER
 
-Để khởi chạy toàn bộ 5 service bằng Docker Compose:
+Khởi chạy backend bằng Docker Compose với overlay Work để MongoDB chạy replica set.
 
-```bash
-docker compose up --build
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.work.yml up -d --build
 ```
 
-Để dừng các service:
-```bash
-docker compose down
+Dừng các service và giữ dữ liệu trong volume.
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.work.yml down
 ```
 
 ---
@@ -127,3 +128,12 @@ Các API dùng tiền tố `/api/work/projects/:projectId`. Workspace xác thự
 - `GET /tasks` lọc theo mã hoặc tên, người phụ trách, nhãn, trạng thái và hạn chót.
 
 [Hợp đồng API Work](kế_hoạch_work_checklist_nhãn_bình_luận_lọc_task_api.md) · [Hướng dẫn kiểm thử Postman](huong_dan_test_be_postman.md)
+
+## 7. WORK – MY TASKS VÀ TIMELINE
+
+- `GET /api/work/my-tasks` trả task giao cho người gọi trong các dự án còn quyền, có thể thu hẹp bằng `workspaceId`. `GET /api/work/projects/:projectId/my-tasks` giới hạn trong một dự án. Cả hai hỗ trợ lọc kết hợp, sắp xếp theo hạn và trả chỉ số cá nhân theo phạm vi.
+- `GET /api/work/projects/:projectId/timeline` trả lịch dự kiến và tiền đề của task theo tuần, tháng hoặc khoảng ngày. Task chưa có lịch có nhóm phân trang riêng. Hai route theo dự án kiểm tra membership và dự án chưa xóa.
+
+Chạy stack theo mục Docker ở trên và gửi request qua Gateway ở cổng `3000` với Bearer token.
+
+[Hợp đồng API, lệnh Docker và ca kiểm thử](kế_hoạch_work_my_tasks_timeline_api.md)
