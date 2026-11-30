@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { idToString } from '../../../common/utils/id-filter';
+import { TaskStore } from '../../tasks/task-store.service';
 import { RequirementAcceptanceDto } from '../dtos/requirement-acceptance.dto';
 import { RequirementEvidenceLinkDto } from '../dtos/requirement-evidence-link.dto';
 import {
@@ -23,6 +25,7 @@ export class RequirementEvidenceService {
     private readonly linkModel: Model<RequirementEvidenceLinkEntity>,
     private readonly projectResourceService: ProjectResourceService,
     private readonly evidenceRecordService: EvidenceRecordService,
+    private readonly store: TaskStore,
   ) {}
 
   async linkRequirementTaskEvidence(
@@ -38,58 +41,30 @@ export class RequirementEvidenceService {
     evidenceId: string;
   }> {
     this.evidenceRecordService.assertOwnerOrMember(access);
-    await Promise.all([
-      this.projectResourceService.assertRequirementInProject(
-        projectId,
-        requirementId,
-      ),
-      this.projectResourceService.getTaskInProject(projectId, dto.taskId),
-    ]);
-    const evidence = await this.evidenceRecordService.getEvidence(
-      projectId,
-      dto.evidenceId,
-    );
-    if (evidence.taskId && evidence.taskId !== dto.taskId) {
-      throw new BadRequestException(
-        'Evidence is already attached to a different task',
-      );
-    }
-    if (
-      evidence.requirementIds.length > 0 &&
-      !evidence.requirementIds.includes(requirementId)
-    ) {
-      throw new BadRequestException(
-        'Evidence is already attached to a different requirement',
-      );
-    }
-
     try {
-      const link = await this.linkModel.create({
-        projectId,
-        requirementId,
-        taskId: dto.taskId,
-        evidenceId: dto.evidenceId,
-        createdBy: access.userId,
+      return await this.store.transaction(projectId, async (session) => {
+        await this.projectResourceService.assertRequirementInProject(projectId, requirementId, session);
+        const task = await this.store.get(projectId, dto.taskId, session);
+        const taskId = idToString(task._id);
+        const evidence = await this.evidenceRecordService.getEvidence(projectId, dto.evidenceId, session);
+        if (evidence.taskId && evidence.taskId !== taskId) {
+          throw new BadRequestException('Evidence is already attached to a different task');
+        }
+        if (evidence.requirementIds.length && !evidence.requirementIds.includes(requirementId)) {
+          throw new BadRequestException('Evidence is already attached to a different requirement');
+        }
+        const [link] = await this.linkModel.create([{
+          projectId, requirementId, taskId, evidenceId: evidence.id, createdBy: access.userId,
+        }], { session });
+        evidence.taskId = taskId;
+        if (!evidence.requirementIds.includes(requirementId)) evidence.requirementIds.push(requirementId);
+        await evidence.save({ session });
+        await this.store.change(projectId, task, {
+          action: 'REQUIREMENT_LINKED', actorId: access.userId,
+          references: { requirementEvidenceLink: { before: null, after: { id: link.id, requirementId, evidenceId: evidence.id } } },
+        }, session);
+        return { id: link.id, projectId, requirementId, taskId, evidenceId: evidence.id };
       });
-      if (!evidence.taskId) {
-        evidence.taskId = dto.taskId;
-      }
-      if (!evidence.requirementIds.includes(requirementId)) {
-        evidence.requirementIds.push(requirementId);
-      }
-      try {
-        await evidence.save();
-      } catch (error: unknown) {
-        await this.linkModel.deleteOne({ _id: link._id }).exec();
-        throw error;
-      }
-      return {
-        id: link.id,
-        projectId,
-        requirementId,
-        taskId: dto.taskId,
-        evidenceId: dto.evidenceId,
-      };
     } catch (error: unknown) {
       if (this.evidenceRecordService.isDuplicateKeyError(error)) {
         throw new ConflictException(

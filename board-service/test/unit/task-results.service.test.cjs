@@ -4,7 +4,6 @@ const {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  NotFoundException,
 } = require('@nestjs/common');
 const {
   ProjectRole,
@@ -41,7 +40,7 @@ function submissionInput(overrides = {}) {
     },
     access: member,
     hasPendingSubmission: false,
-    dependencies: [],
+    blockedByTaskIds: [],
     policyMode: 'OPTIONAL',
     requestedEvidenceIds: [],
     evidence: [],
@@ -71,10 +70,7 @@ test('all prerequisite tasks must be done before submitting', () => {
     () =>
       assertSubmissionAllowed(
         submissionInput({
-          dependencies: [
-            { taskId: 'task-0', status: 'DONE' },
-            { taskId: 'task-2', status: 'IN_PROGRESS' },
-          ],
+          blockedByTaskIds: ['task-2'],
         }),
       ),
     (error) =>
@@ -155,7 +151,7 @@ test('approval under the before-approval policy needs every evidence approved', 
     () =>
       assertApprovalAllowed({
         policyMode: 'BEFORE_APPROVAL',
-        dependencies: [],
+        blockedByTaskIds: [],
         evidenceStatuses: ['APPROVED', 'SUBMITTED'],
       }),
     ConflictException,
@@ -163,13 +159,13 @@ test('approval under the before-approval policy needs every evidence approved', 
   assert.doesNotThrow(() =>
     assertApprovalAllowed({
       policyMode: 'SUPPLEMENT_AFTER_APPROVAL',
-      dependencies: [],
+      blockedByTaskIds: [],
       evidenceStatuses: [],
     }),
   );
 });
 
-test('a failed task status update reverts the review back to pending', async () => {
+test('review status and completion credit are saved in one task transaction', async () => {
   const result = {
     _id: 'result-1',
     id: 'result-1',
@@ -178,46 +174,29 @@ test('a failed task status update reverts the review back to pending', async () 
     evidencePolicy: 'OPTIONAL',
     evidence: [],
   };
-  const updates = [];
+  const session = {};
   const resultModel = {
-    findOneAndUpdate: () => ({
-      exec: async () => ({ ...result, status: TaskResultStatus.APPROVED }),
-    }),
-    updateOne: (filter, update) => {
-      updates.push(update);
-      return { exec: async () => ({}) };
+    findOneAndUpdate: (_filter, update, options) => {
+      assert.equal(options.session, session);
+      assert.equal(update.$set.status, TaskResultStatus.APPROVED);
+      return { exec: async () => ({ ...result, status: TaskResultStatus.APPROVED }) };
     },
   };
-  const recordService = {
-    getResult: async () => result,
-    toResponse: (value) => value,
-  };
-  const taskReferenceService = {
-    getTask: async () => ({ id: 'task-1', status: 'REVIEW', dependsOnTaskIds: [] }),
-    getDependencyStates: async () => [],
-    setStatus: async () => {
-      throw new NotFoundException('Task was not found in this project');
+  const recordService = { getResult: async () => result, toResponse: (value) => value };
+  const store = {
+    transaction: async (_projectId, run) => run(session),
+    get: async () => ({ _id: 'task-1', projectId: 'project-1', status: 'REVIEW' }),
+    blockedBy: async () => [],
+    change: async (_project, _task, change, currentSession) => {
+      assert.equal(currentSession, session);
+      assert.equal(change.action, 'RESULT_APPROVED');
+      assert.equal(change.fields.completedByUserId, 'member-1');
     },
   };
-  const evidenceRecordService = { findByIds: async () => [] };
-  const service = new TaskResultReviewService(
-    resultModel,
-    recordService,
-    taskReferenceService,
-    evidenceRecordService,
-  );
+  const service = new TaskResultReviewService(resultModel, recordService, store, { findByIds: async () => [] });
 
-  await assert.rejects(
-    service.review(
-      'project-1',
-      'task-1',
-      'result-1',
-      { decision: TaskResultDecision.APPROVED },
-      owner,
-    ),
-    NotFoundException,
+  const reviewed = await service.review(
+    'project-1', 'task-1', 'result-1', { decision: TaskResultDecision.APPROVED }, owner,
   );
-  assert.deepEqual(updates, [
-    { $set: { status: TaskResultStatus.PENDING, review: null } },
-  ]);
+  assert.equal(reviewed.status, TaskResultStatus.APPROVED);
 });

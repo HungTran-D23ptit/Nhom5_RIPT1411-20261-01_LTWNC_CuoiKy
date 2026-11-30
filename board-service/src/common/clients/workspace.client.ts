@@ -1,5 +1,6 @@
 import {
   ForbiddenException,
+  GatewayTimeoutException,
   Injectable,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -10,6 +11,7 @@ import { firstValueFrom } from 'rxjs';
 import { isProjectRole, ProjectRole } from '../access/project-access.types';
 import {
   isAxiosError,
+  isTransientError,
   toInfrastructureException,
   withRetry,
 } from '../http/resilient-request';
@@ -117,22 +119,36 @@ export class WorkspaceClient {
     };
   }
 
+  async getAssigneeRole(projectId: string, assigneeId: string, authorization: string): Promise<ProjectRole> {
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/by-user/${encodeURIComponent(assigneeId)}`;
+    const membership = this.readEnvelope(await this.get<MembershipResponse>(url, authorization, 'assignee'));
+    if (membership.userId !== assigneeId || !isProjectRole(membership.role)) {
+      throw new ServiceUnavailableException('Workspace returned an invalid assignee membership');
+    }
+    return membership.role;
+  }
+
   private async get<T>(
     url: string,
     authorization: string,
-    membershipRequest: boolean,
+    membershipRequest: boolean | 'assignee',
   ): Promise<T> {
+    const signal = AbortSignal.timeout(1500);
     const config: AxiosRequestConfig = {
       headers: { Authorization: authorization },
-      timeout: 3000,
+      timeout: 1500,
+      signal,
     };
 
     try {
-      const response = await withRetry(() =>
-        firstValueFrom(this.httpService.get<T>(url, config)),
+      const response = await withRetry(
+        () => firstValueFrom(this.httpService.get<T>(url, config)),
+        undefined,
+        (error) => !signal.aborted && isTransientError(error),
       );
       return response.data;
     } catch (error: unknown) {
+      if (signal.aborted) throw new GatewayTimeoutException('Workspace timed out');
       this.throwWorkspaceError(error, membershipRequest);
     }
   }
@@ -151,7 +167,7 @@ export class WorkspaceClient {
 
   private throwWorkspaceError(
     error: unknown,
-    membershipRequest: boolean,
+    membershipRequest: boolean | 'assignee',
   ): never {
     if (!isAxiosError(error)) {
       throw new ServiceUnavailableException(
@@ -163,6 +179,12 @@ export class WorkspaceClient {
     if (status === 401) {
       throw new UnauthorizedException('Workspace rejected the access token');
     }
+    if (membershipRequest === 'assignee' && status === 403) {
+      throw new ForbiddenException('The assignee must be an active member of this project');
+    }
+    if (membershipRequest === 'assignee' && status === 404) {
+      throw new ServiceUnavailableException('Workspace assignee lookup is unavailable');
+    }
     if (status === 403 || (status === 404 && membershipRequest)) {
       throw new ForbiddenException('You are not a member of this project');
     }
@@ -171,6 +193,7 @@ export class WorkspaceClient {
         'Workspace evidence policy endpoint is not available',
       );
     }
+    if (status === 504) throw new GatewayTimeoutException('Workspace timed out');
     throw toInfrastructureException(error, 'Workspace service');
   }
 }

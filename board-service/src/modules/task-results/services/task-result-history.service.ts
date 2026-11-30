@@ -25,8 +25,8 @@ export class TaskResultHistoryService {
     taskId: string,
     query: TaskResultQueryDto,
   ): Promise<Paginated<TaskResultResponse>> {
-    await this.taskReferenceService.getTask(projectId, taskId);
-    const filter: FilterQuery<TaskResultEntity> = { projectId, taskId };
+    const task = await this.taskReferenceService.getTask(projectId, taskId);
+    const filter: FilterQuery<TaskResultEntity> = { projectId: task.projectId, taskId: task.id };
     if (query.status) filter.status = query.status;
 
     const page = resolvePage(query);
@@ -49,8 +49,9 @@ export class TaskResultHistoryService {
     taskId: string,
     resultId: string,
   ): Promise<TaskResultResponse> {
+    const task = await this.taskReferenceService.getTask(projectId, taskId);
     return this.recordService.toResponse(
-      await this.recordService.getResult(projectId, taskId, resultId),
+      await this.recordService.getResult(task.projectId, task.id, resultId),
     );
   }
 }

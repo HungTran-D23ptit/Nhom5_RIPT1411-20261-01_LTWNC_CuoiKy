@@ -70,6 +70,16 @@
       "key": "notification_id",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "task_version",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "assignee_id",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -1518,6 +1528,413 @@
               "raw": "{\n  \"eventId\": \"postman-demo-event-1\",\n  \"source\": \"WORKSPACE\",\n  \"projectId\": \"{{project_id}}\",\n  \"actorId\": \"owner-demo\",\n  \"actorName\": \"Owner Demo\",\n  \"action\": \"MEMBER_ADDED\",\n  \"entityType\": \"MEMBER\",\n  \"entityId\": \"member-demo\",\n  \"summary\": \"Owner Demo đã thêm một thành viên\",\n  \"metadata\": {\n    \"role\": \"MEMBER\"\n  },\n  \"occurredAt\": \"2026-11-26T08:00:00.000Z\"\n}"
             },
             "description": "Gọi lần 2 cùng eventId → 200 created=false (idempotent). Sai token → 401."
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Work - Task và lịch sử qua Gateway",
+      "item": [
+        {
+          "name": "7.1 Tạo task",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/work/projects/{{project_id}}/tasks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "work",
+                "projects",
+                "{{project_id}}",
+                "tasks"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Kiểm thử Work Task\",\n  \"priority\": \"MEDIUM\",\n  \"startDate\": \"2026-12-01\",\n  \"dueDate\": \"2026-12-05\"\n}"
+            },
+            "description": "Owner hoặc Member tạo task chưa giao."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const task = pm.response.json();",
+                  "  if (task.id) pm.collectionVariables.set('task_id', task.id);",
+                  "  if (task.version) pm.collectionVariables.set('task_version', String(task.version));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.2 Xem task",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/work/projects/{{project_id}}/tasks/{{task_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "work",
+                "projects",
+                "{{project_id}}",
+                "tasks",
+                "{{task_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Đọc phiên bản hiện tại và các task tiền đề còn chặn."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const task = pm.response.json();",
+                  "  if (task.id) pm.collectionVariables.set('task_id', task.id);",
+                  "  if (task.version) pm.collectionVariables.set('task_version', String(task.version));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.3 Cập nhật task",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/work/projects/{{project_id}}/tasks/{{task_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "work",
+                "projects",
+                "{{project_id}}",
+                "tasks",
+                "{{task_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": {{task_version}},\n  \"title\": \"Tiêu đề mới\"\n}"
+            },
+            "description": "Dùng phiên bản hiện tại. Phiên bản cũ trả 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const task = pm.response.json();",
+                  "  if (task.id) pm.collectionVariables.set('task_id', task.id);",
+                  "  if (task.version) pm.collectionVariables.set('task_version', String(task.version));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.4 Lịch dự án",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/work/projects/{{project_id}}/task-calendar?from=2026-12-01&to=2026-12-31&page=1&limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "work",
+                "projects",
+                "{{project_id}}",
+                "task-calendar"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lịch chỉ gồm task cùng dự án có ngày giao với khoảng lọc."
+          }
+        },
+        {
+          "name": "7.5 Xem lịch sử",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/work/projects/{{project_id}}/tasks/{{task_id}}/history?page=1&limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "work",
+                "projects",
+                "{{project_id}}",
+                "tasks",
+                "{{task_id}}",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lịch sử mới nhất trước. Owner có thể đọc lịch sử task đã xóa."
+          }
+        },
+        {
+          "name": "7.6 Giao hoặc chuyển task",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/work/projects/{{project_id}}/tasks/{{task_id}}/assignee",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "work",
+                "projects",
+                "{{project_id}}",
+                "tasks",
+                "{{task_id}}",
+                "assignee"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": {{task_version}},\n  \"assigneeId\": \"{{assignee_id}}\",\n  \"reason\": \"Bàn giao\"\n}"
+            },
+            "description": "Điền ID người nhận. Member chỉ được tự nhận task mình tạo còn chưa giao."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const task = pm.response.json();",
+                  "  if (task.id) pm.collectionVariables.set('task_id', task.id);",
+                  "  if (task.version) pm.collectionVariables.set('task_version', String(task.version));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.7 Mở lại task",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/work/projects/{{project_id}}/tasks/{{task_id}}/reopen",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "work",
+                "projects",
+                "{{project_id}}",
+                "tasks",
+                "{{task_id}}",
+                "reopen"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": {{task_version}},\n  \"reason\": \"Cần xử lý bổ sung\"\n}"
+            },
+            "description": "Owner mở lại task đã hoàn thành khi đủ điều kiện tiền đề và phụ thuộc."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const task = pm.response.json();",
+                  "  if (task.id) pm.collectionVariables.set('task_id', task.id);",
+                  "  if (task.version) pm.collectionVariables.set('task_version', String(task.version));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7.8 Xóa mềm task",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/work/projects/{{project_id}}/tasks/{{task_id}}?version={{task_version}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "work",
+                "projects",
+                "{{project_id}}",
+                "tasks",
+                "{{task_id}}"
+              ],
+              "query": [
+                {
+                  "key": "version",
+                  "value": "{{task_version}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Dùng task kiểm thử. Owner xóa khi không còn tham chiếu, thành công trả 204."
           }
         }
       ]

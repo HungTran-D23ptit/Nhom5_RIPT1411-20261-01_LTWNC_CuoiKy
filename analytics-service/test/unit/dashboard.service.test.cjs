@@ -9,11 +9,11 @@ test('dashboard counts each task once while tracking the two kinds of lateness',
   const dueNow = new Date();
   const tasks = [
     { _id: 'overdue', status: 'REVIEW', dueDate: deadline, assigneeIds: ['a', 'a', 'b'], assigneeId: 'a' },
-    { _id: 'late', status: 'COMPLETED', dueDate: deadline, completedAt: dueNow, assigneeId: 'a' },
-    { _id: 'on-time', status: 'DONE', dueDate: deadline, completedAt: deadline, assigneeId: 'b' },
+    { _id: 'late', status: 'COMPLETED', dueDate: deadline, completedAt: dueNow, assigneeId: 'replacement', completedByUserId: 'a' },
+    { _id: 'on-time', status: 'DONE', dueDate: deadline, completedAt: deadline, completedResult: { submittedBy: 'b' } },
     { _id: 'due-now', status: 'IN_PROGRESS', dueDate: dueNow },
     { _id: 'no-deadline' },
-    { _id: 'no-completion-date', status: 'DONE', dueDate: deadline },
+    { _id: 'no-completion-date', status: 'DONE', dueDate: deadline, assigneeId: 'unverified' },
   ];
   const service = new DashboardService({
     db: {

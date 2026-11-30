@@ -4,7 +4,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import { Connection, mongo, Types } from 'mongoose';
+import { Connection, mongo } from 'mongoose';
+import { completionUser, taskResultLookup, workAssignees, workIds, WorkTask } from '../../analysis/work-task-data';
 import {
   CompletedLateTaskSummary,
   DashboardStats,
@@ -23,25 +24,12 @@ const STATUS_BUCKETS = {
 
 type TaskStatus = keyof typeof STATUS_BUCKETS;
 
-interface DashboardTask {
-  _id: string | Types.ObjectId;
-  title?: string;
-  status?: string;
-  dueDate?: Date | null;
-  completedAt?: Date | null;
-  assigneeId?: string | null;
-  assigneeIds?: string[];
-}
-
 @Injectable()
 export class DashboardService {
   constructor(@InjectConnection('work') private readonly connection: Connection) {}
 
   async getDashboard(projectId: string): Promise<DashboardStats> {
     const now = new Date();
-    const projectIds = Types.ObjectId.isValid(projectId)
-      ? [projectId, new Types.ObjectId(projectId)]
-      : [projectId];
     const tasksByStatus: TaskStatusCounts = {
       todo: 0,
       inProgress: 0,
@@ -57,9 +45,10 @@ export class DashboardService {
       throw new ServiceUnavailableException('Work database is unavailable');
     }
 
-    const tasks = this.connection.db.collection('tasks').aggregate<DashboardTask>(
+    const tasks = this.connection.db.collection('tasks').aggregate<WorkTask>(
       [
-        { $match: { projectId: { $in: projectIds }, deletedAt: null } },
+        { $match: { projectId: { $in: workIds(projectId) }, deletedAt: null } },
+        ...taskResultLookup('APPROVED'),
         {
           $project: {
             title: 1,
@@ -68,6 +57,8 @@ export class DashboardService {
             completedAt: 1,
             assigneeId: 1,
             assigneeIds: 1,
+            completedByUserId: 1,
+            completedResult: 1,
           },
         },
       ],
@@ -81,7 +72,8 @@ export class DashboardService {
         totalTasks += 1;
         tasksByStatus[STATUS_BUCKETS[status]] += 1;
 
-        const assigneeIds = this.getAssigneeIds(task);
+        const completedBy = done ? completionUser(task) : null;
+        const assigneeIds = done ? (completedBy ? [completedBy] : []) : workAssignees(task);
         const dueDate = task.dueDate instanceof Date ? task.dueDate : null;
         const completedAt = task.completedAt instanceof Date ? task.completedAt : null;
         const overdue = status !== 'DONE' && dueDate !== null && dueDate < now;
@@ -167,11 +159,4 @@ export class DashboardService {
     }
   }
 
-  private getAssigneeIds(task: DashboardTask): string[] {
-    const ids = Array.isArray(task.assigneeIds) ? task.assigneeIds : [];
-    const assignees = [...ids, task.assigneeId].filter(
-      (id): id is string => typeof id === 'string' && id.length > 0,
-    );
-    return [...new Set(assignees)];
-  }
 }

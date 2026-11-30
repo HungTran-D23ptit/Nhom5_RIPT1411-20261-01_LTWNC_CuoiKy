@@ -88,6 +88,12 @@ export class TaskResultEntity {
   @Prop({ required: true, index: true, immutable: true })
   submittedBy!: string;
 
+  @Prop({ type: String, default: null, immutable: true })
+  assigneeIdAtSubmission!: string | null;
+
+  @Prop({ type: Date, default: null, immutable: true })
+  dueDateAtSubmission!: Date | null;
+
   @Prop({
     enum: TaskResultStatus,
     default: TaskResultStatus.PENDING,

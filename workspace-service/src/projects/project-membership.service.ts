@@ -30,6 +30,27 @@ export class ProjectMembershipService {
 
   async getMyMembership(projectId: string, authorization: string | undefined) {
     const userId = await this.getAuthenticatedUserId(authorization);
+    return { userId, role: await this.getActiveRole(projectId, userId) };
+  }
+
+  async getMember(projectId: string, targetUserId: string, authorization: string | undefined) {
+    const caller = await this.getMyMembership(projectId, authorization);
+    if (caller.role !== 'OWNER') {
+      throw new ForbiddenException('Only a project Owner can look up another member');
+    }
+    return { userId: targetUserId, role: await this.getActiveRole(projectId, targetUserId) };
+  }
+
+  async getEvidencePolicy(projectId: string, authorization: string | undefined) {
+    await this.getMyMembership(projectId, authorization);
+    const policy = await this.connection.db.collection('project_evidence_policies').findOne(
+      { projectId: this.idFilter(projectId) },
+      { projection: { _id: 0, mode: 1, supplementDeadlineHours: 1 }, maxTimeMS: 500 },
+    );
+    return policy ?? { mode: 'OPTIONAL' };
+  }
+
+  private async getActiveRole(projectId: string, userId: string) {
     const membership = await this.connection.db
       .collection<ProjectMembership>('project_members')
       .findOne(
@@ -45,7 +66,7 @@ export class ProjectMembershipService {
     if (role !== 'OWNER' && role !== 'MEMBER' && role !== 'VIEWER') {
       throw new ForbiddenException('You are not a member of this project');
     }
-    return { userId, role };
+    return role;
   }
 
   private async getAuthenticatedUserId(authorization: string | undefined): Promise<string> {

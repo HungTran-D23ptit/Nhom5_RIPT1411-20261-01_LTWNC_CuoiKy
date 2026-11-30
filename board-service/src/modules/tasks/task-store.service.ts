@@ -1,0 +1,308 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import { ClientSession, Filter, MongoServerError, ObjectId } from 'mongodb';
+import { Connection } from 'mongoose';
+import { isDeepStrictEqual } from 'node:util';
+import { idFilter, idToString } from '../../common/utils/id-filter';
+import {
+  isDoneStatus,
+  TaskAction,
+  TaskChanges,
+  taskDependencies,
+  TaskHistoryRecord,
+  TaskRecord,
+  taskVersion,
+} from './task.model';
+
+const CODE_MISSING: Filter<TaskRecord> = { code: { $in: [null, ''] } };
+
+@Injectable()
+export class TaskStore implements OnModuleInit {
+  constructor(@InjectConnection() private readonly connection: Connection) {}
+
+  get tasks() {
+    return this.connection.db!.collection<TaskRecord>('tasks');
+  }
+  get history() {
+    return this.connection.db!.collection<TaskHistoryRecord>('task_history');
+  }
+  get database() {
+    return this.connection.db!;
+  }
+  get reports() {
+    return this.connection
+      .getClient()
+      .db(process.env.TASK_REPORTS_DB || 'groupwork_analytics')
+      .collection('reports');
+  }
+
+  private get counters() {
+    return this.database.collection<{ _id: string; value: number }>(
+      'task_counters',
+    );
+  }
+
+  private get locks() {
+    return this.database.collection<{ _id: string; revision: number }>(
+      'task_project_locks',
+    );
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.tasks.createIndex(
+      { code: 1 },
+      {
+        name: 'unique_task_code',
+        unique: true,
+        partialFilterExpression: { code: { $gt: '' } },
+      },
+    );
+    await this.tasks.createIndex({ projectId: 1, deletedAt: 1, dueDate: 1 });
+    await this.tasks.createIndex({
+      projectId: 1,
+      deletedAt: 1,
+      dependsOnTaskIds: 1,
+    });
+    await this.history.createIndex(
+      { projectId: 1, taskId: 1, version: -1 },
+      { unique: true },
+    );
+
+    let highestCode = 0;
+    const codedTasks = this.tasks.find(
+      { code: /^TASK-[0-9]+$/ },
+      { projection: { code: 1 } },
+    );
+    for await (const task of codedTasks) {
+      const sequence = Number(task.code!.slice(5));
+      if (!Number.isSafeInteger(sequence))
+        throw new Error(`Invalid task code ${task.code}`);
+      highestCode = Math.max(highestCode, sequence);
+    }
+    await this.counters.updateOne(
+      { _id: 'task-code' },
+      { $max: { value: highestCode } },
+      { upsert: true },
+    );
+    for await (const task of this.tasks.find(CODE_MISSING, {
+      projection: { _id: 1 },
+    })) {
+      const code = await this.nextCode();
+      await this.tasks.updateOne(
+        { _id: task._id, ...CODE_MISSING },
+        { $set: { code } },
+      );
+    }
+    await this.tasks.updateMany({ version: null }, { $set: { version: 1 } });
+  }
+
+  async nextCode(): Promise<string> {
+    const counter = await this.counters.findOneAndUpdate(
+      { _id: 'task-code', value: { $lt: Number.MAX_SAFE_INTEGER } },
+      { $inc: { value: 1 } },
+      { returnDocument: 'after' },
+    );
+    if (!counter)
+      throw new ServiceUnavailableException(
+        'Task code sequence is unavailable',
+      );
+    return `TASK-${String(counter.value).padStart(6, '0')}`;
+  }
+
+  async transaction<T>(
+    projectId: string,
+    run: (session: ClientSession) => Promise<T>,
+  ): Promise<T> {
+    const lockId = ObjectId.isValid(projectId)
+      ? new ObjectId(projectId).toHexString()
+      : projectId;
+    try {
+      await this.locks.updateOne(
+        { _id: lockId },
+        { $setOnInsert: { revision: 0 } },
+        { upsert: true, timeoutMS: 400 },
+      );
+    } catch (error) {
+      if (!(error instanceof MongoServerError && error.code === 11000))
+        this.throwDatabaseError(error);
+    }
+    try {
+      return await this.connection.getClient().withSession((session) =>
+        session.withTransaction(
+          async () => {
+            // Acquire the project lock before reading dependencies, results or external references.
+            await this.locks.updateOne(
+              { _id: lockId },
+              { $inc: { revision: 1 } },
+              { session },
+            );
+            return run(session);
+          },
+          {
+            readConcern: { level: 'snapshot' },
+            writeConcern: { w: 'majority' },
+            timeoutMS: 1300,
+          },
+        ),
+      );
+    } catch (error) {
+      this.throwDatabaseError(error);
+    }
+  }
+
+  private throwDatabaseError(error: unknown): never {
+    if (
+      error instanceof MongoServerError &&
+      [13, 20].includes(Number(error.code))
+    ) {
+      throw new ServiceUnavailableException(
+        'The task database transaction is unavailable',
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+
+  async get(
+    projectId: string,
+    taskId: string,
+    session?: ClientSession,
+    includeDeleted = false,
+  ): Promise<TaskRecord> {
+    const filter: Filter<TaskRecord> = {
+      _id: idFilter(taskId),
+      projectId: idFilter(projectId),
+    };
+    if (!includeDeleted) filter.deletedAt = null;
+    const task = await this.tasks.findOne(filter, { session, maxTimeMS: 1200 });
+    if (!task)
+      throw new NotFoundException('Task was not found in this project');
+    return task;
+  }
+
+  async blockedBy(
+    projectId: string,
+    task: TaskRecord,
+    session?: ClientSession,
+  ): Promise<string[]> {
+    const dependencyIds = taskDependencies(task);
+    if (!dependencyIds.length) return [];
+    const completed = await this.tasks
+      .find(
+        {
+          projectId: idFilter(projectId),
+          deletedAt: null,
+          _id: { $in: dependencyIds.flatMap((id) => idFilter(id).$in) },
+        },
+        { projection: { status: 1 }, session },
+      )
+      .toArray();
+    const done = new Set(
+      completed
+        .filter((record) => isDoneStatus(record.status))
+        .map((record) => idToString(record._id)),
+    );
+    return dependencyIds.filter((id) => !done.has(id));
+  }
+
+  assertVersion(task: TaskRecord, expected: number): void {
+    if (taskVersion(task) !== expected) {
+      throw new ConflictException({
+        code: 'TASK_VERSION_CONFLICT',
+        message: 'The task has changed. Reload it and retry.',
+        currentVersion: taskVersion(task),
+      });
+    }
+  }
+
+  async record(
+    task: TaskRecord,
+    action: TaskAction,
+    actorId: string,
+    occurredAt: Date,
+    changes: TaskChanges,
+    session: ClientSession,
+    reason: string | null = null,
+  ): Promise<void> {
+    await this.history.insertOne(
+      {
+        projectId: idToString(task.projectId),
+        taskId: idToString(task._id),
+        version: taskVersion(task),
+        action,
+        actorId,
+        occurredAt,
+        changes,
+        reason,
+      },
+      { session },
+    );
+  }
+
+  async change(
+    projectId: string,
+    task: TaskRecord,
+    event: {
+      action: TaskAction;
+      actorId: string;
+      reason?: string | null;
+      occurredAt?: Date;
+      fields?: Partial<TaskRecord>;
+      references?: TaskChanges;
+      removeLegacyAssignees?: boolean;
+    },
+    session: ClientSession,
+  ): Promise<TaskRecord> {
+    const fields = event.fields ?? {};
+    const changes: TaskChanges = { ...event.references };
+    for (const [key, after] of Object.entries(fields)) {
+      const before = task[key] ?? null;
+      if (!isDeepStrictEqual(before, after)) changes[key] = { before, after };
+    }
+    if (event.removeLegacyAssignees && task.assigneeIds !== undefined) {
+      changes.assigneeIds = { before: task.assigneeIds, after: null };
+    }
+    if (!Object.keys(changes).length) return task;
+    const occurredAt = event.occurredAt ?? new Date();
+    const filter: Filter<TaskRecord> = {
+      _id: task._id,
+      projectId: idFilter(projectId),
+      deletedAt: null,
+      version: task.version ?? null,
+    };
+    const updated = await this.tasks.findOneAndUpdate(
+      filter,
+      {
+        $set: {
+          ...fields,
+          updatedAt: occurredAt,
+          ...(task.version == null ? { version: 2 } : {}),
+        },
+        ...(task.version == null ? {} : { $inc: { version: 1 } }),
+        ...(event.removeLegacyAssignees ? { $unset: { assigneeIds: '' } } : {}),
+      },
+      { session, returnDocument: 'after' },
+    );
+    if (!updated) {
+      const current = await this.get(projectId, idToString(task._id), session);
+      this.assertVersion(current, taskVersion(task));
+      throw new ConflictException('The task changed while saving');
+    }
+    await this.record(
+      updated,
+      event.action,
+      event.actorId,
+      occurredAt,
+      changes,
+      session,
+      event.reason,
+    );
+    return updated;
+  }
+}

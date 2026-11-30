@@ -22,11 +22,53 @@ src/
     storage/                  FileStorageService, MIME whitelist, upload interceptor
     utils/                    pagination, id filters
   modules/
+    tasks/                    task CRUD, calendar, assignment and audit history
     requirements-evidence/    #47–51 requirements, evidence, Owner review
     task-results/             #52–53 result submission, review and history
     documents/                #54–56 project document library
     object-lookup/            internal existence check used by notifications
 ```
+
+## Tasks and task history
+
+All routes below use the gateway prefix `/api/work/projects/:projectId`.
+
+| Method | Route | Body or query |
+|---|---|---|
+| POST | `/tasks` | `title`, `startDate`, `dueDate`, optional `description` and `priority` |
+| GET | `/tasks/:taskId` | Returns `version` and `blockedByTaskIds` |
+| PATCH | `/tasks/:taskId` | `version` and allowed fields |
+| GET | `/task-calendar` | `from`, `to`, optional `page` and `limit` |
+| GET | `/tasks/:taskId/history` | Optional `page` and `limit` |
+| PATCH | `/tasks/:taskId/assignee` | `version`, `assigneeId`, optional `reason` |
+| DELETE | `/tasks/:taskId` | `?version=1`, returns 204 |
+| POST | `/tasks/:taskId/reopen` | `version`, nonblank `reason` |
+
+Create a task with dates in `YYYY-MM-DD`. The calendar includes both ends of
+the interval in Vietnam time and returns date-only values. Detail returns
+timestamps. Use the task's `id` in URLs and its `code` for display. Task codes
+are globally unique. The counter can have gaps when creates abort.
+
+Owner and Member can create an unassigned task. Viewer can read active
+tasks, the calendar and history. For a `TODO` or `IN_PROGRESS` task, Owner can
+edit title, description, priority and start date, and assign any active Owner
+or Member. Member can edit only title and description when assigned to the
+task or when they created it and it remains unassigned. Member can claim
+only an unassigned task they created. The due date after creation belongs to
+the extension workflow.
+
+The four task mutation endpoints for existing tasks require the current
+version. A stale request returns `409 TASK_VERSION_CONFLICT` with
+`currentVersion`. History lists new versions first and includes actor,
+timestamp, reason and before/after values. Owner can read history after soft
+deletion. The history API is read-only.
+
+Owner can delete a task once its dependency, requirement, evidence, result
+and report references are clear. To reopen a completed task, all direct
+prerequisites must be active and completed, and no downstream task may be
+completed. Reopen returns `affectedTaskIds` for direct dependents. A task in
+review keeps its pending result and approval is blocked while a prerequisite
+is open. [Full Work Task contract](../kế_hoạch_work_task_api.md)
 
 ## Task results (#52–53)
 
@@ -43,9 +85,11 @@ submission per task can be `PENDING`. Approval requires every dependency in
 `dependsOnTaskIds` to be done and, under `BEFORE_APPROVAL`, all attached
 evidence to be approved. `CHANGES_REQUESTED` requires a `reason`.
 
-Submitting moves the task to `REVIEW`; approving moves it to `DONE`, requesting
-changes moves it back to `IN_PROGRESS`. If the task update fails, the result
-write is compensated (deleted or reverted to `PENDING`).
+Submitting moves the task to `REVIEW`. Approving moves it to `DONE` and
+records the submitter as `completedByUserId`. Requesting changes moves it to
+`IN_PROGRESS`. The result write, task version and history event commit in one
+MongoDB transaction. Each result captures the assignee and due date at
+submission.
 
 ## Document library (#54–56)
 
@@ -107,6 +151,10 @@ Results are newest-first and capped at 100 items per page.
 See `.env.example`. Uploaded files live in `EVIDENCE_STORAGE_DIR` and
 `DOCUMENT_STORAGE_DIR`; mount them on durable storage (docker-compose uses the
 `work_uploads` volume). `INTERNAL_SERVICE_TOKEN` must match activity-service.
+Task writes require a writable MongoDB replica set. In development, use the
+`docker-compose.work.yml` override. Board and Analytics share the MongoDB
+deployment and agree on `TASK_REPORTS_DB`. At startup Board indexes task
+codes and fills missing legacy codes and versions.
 
 ## Workspace integration contract
 
@@ -122,6 +170,8 @@ expected to expose:
   `{ "mode": "OPTIONAL" | "BEFORE_APPROVAL" | "SUPPLEMENT_AFTER_APPROVAL",
   "supplementDeadlineHours": 72 }`. The deadline is required for the
   supplementary-after-approval policy.
+- `GET /projects/:projectId/members/by-user/:userId` returning the target
+  member's current project role to an authenticated project Owner.
 
 Both calls forward the user's Bearer token, use a timeout, retry transient
 failures once, and fail closed if Workspace is unavailable (`503`, or `504` on

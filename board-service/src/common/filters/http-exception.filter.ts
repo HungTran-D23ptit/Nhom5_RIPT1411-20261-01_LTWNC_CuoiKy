@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { MongoNetworkError, MongoOperationTimeoutError, MongoServerError, MongoServerSelectionError } from 'mongodb';
 import { ApiErrorResponse } from '../interfaces/api-response.interface';
 
 interface ResolvedError {
@@ -54,6 +55,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       path: request.originalUrl,
       method: request.method,
     };
+    if (exception instanceof HttpException) {
+      const details = exception.getResponse() as Partial<ApiErrorResponse>;
+      for (const key of ['code', 'currentVersion', 'blockers', 'blockedByTaskIds', 'completedDependentTaskIds'] as const) {
+        if (details[key] !== undefined) Object.assign(body, { [key]: details[key] });
+      }
+    }
     response.status(statusCode).json(body);
   }
 
@@ -63,6 +70,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
         statusCode: exception.getStatus(),
         message: this.readHttpMessage(exception),
       };
+    }
+    if (exception instanceof MongoOperationTimeoutError ||
+        (exception instanceof MongoServerError && [50, 262].includes(Number(exception.code)))) {
+      return { statusCode: HttpStatus.GATEWAY_TIMEOUT, message: 'The database operation timed out' };
+    }
+    if (exception instanceof MongoNetworkError || exception instanceof MongoServerSelectionError) {
+      return { statusCode: HttpStatus.SERVICE_UNAVAILABLE, message: 'The database is unavailable' };
     }
     if (hasStringProperty(exception, 'name') && exception.name === 'CastError') {
       return {
