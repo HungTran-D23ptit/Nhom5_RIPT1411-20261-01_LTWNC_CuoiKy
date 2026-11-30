@@ -4,7 +4,9 @@ import { Model } from 'mongoose';
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
 import { idToString } from '../../../common/utils/id-filter';
 import { EvidenceRecordService } from '../../requirements-evidence/services/evidence-record.service';
+import { KanbanStore } from '../../kanban/kanban.store';
 import { taskStatus } from '../../tasks/task.model';
+import { toKanbanCard } from '../../tasks/task-row';
 import { TaskStore } from '../../tasks/task-store.service';
 import { TaskResultReviewDto } from '../dtos/task-result-review.dto';
 import {
@@ -32,6 +34,7 @@ export class TaskResultReviewService {
     private readonly recordService: TaskResultRecordService,
     private readonly store: TaskStore,
     private readonly evidenceRecords: EvidenceRecordService,
+    private readonly kanban: KanbanStore,
   ) {}
 
   async review(
@@ -45,6 +48,7 @@ export class TaskResultReviewService {
     const approved = dto.decision === TaskResultDecision.APPROVED;
     return this.store.transaction(projectId, async (session) => {
       const task = await this.store.get(projectId, taskId, session);
+      if (dto.placement) this.store.assertVersion(task, dto.placement.version);
       const project = idToString(task.projectId);
       const result = await this.recordService.getResult(
         project,
@@ -62,14 +66,12 @@ export class TaskResultReviewService {
       if (!['REVIEW', 'IN_REVIEW'].includes(taskStatus(task.status))) {
         throw new ConflictException('This task is no longer in review');
       }
+      const blockedByTaskIds = approved || dto.placement
+        ? await this.store.blockedBy(projectId, task, session)
+        : [];
       if (approved) {
         const evidenceIds = result.evidence.map(
           (snapshot) => snapshot.evidenceId,
-        );
-        const blockedByTaskIds = await this.store.blockedBy(
-          projectId,
-          task,
-          session,
         );
         const evidence = await this.evidenceRecords.findByIds(
           project,
@@ -86,8 +88,16 @@ export class TaskResultReviewService {
             (id) => statuses.get(id) ?? 'MISSING',
           ),
         });
+      } else if (blockedByTaskIds.length) {
+        throw new ConflictException({
+          code: 'TASK_DEPENDENCIES_UNMET',
+          message: 'Complete the prerequisite tasks before moving this card',
+          blockedByTaskIds,
+        });
       }
 
+      const taskStatusAfterReview = approved ? TASK_STATUS_DONE : TASK_STATUS_CHANGES_REQUESTED;
+      const placement = await this.kanban.forStatus(projectId, taskStatusAfterReview, session, task, dto.placement);
       const reviewedAt = new Date();
       const status = approved
         ? TaskResultStatus.APPROVED
@@ -112,7 +122,7 @@ export class TaskResultReviewService {
       if (!reviewed)
         throw new ConflictException('This result has already been reviewed');
 
-      await this.store.change(
+      const updatedTask = await this.store.change(
         projectId,
         task,
         {
@@ -122,13 +132,14 @@ export class TaskResultReviewService {
           reason,
           fields: approved
             ? {
-                status: TASK_STATUS_DONE,
+                status: taskStatusAfterReview,
+                ...placement,
                 completedAt: reviewedAt,
                 approvedAt: reviewedAt,
                 approvedBy: access.userId,
                 completedByUserId: result.submittedBy,
               }
-            : { status: TASK_STATUS_CHANGES_REQUESTED },
+            : { status: taskStatusAfterReview, ...placement },
           references: {
             resultId: { before: null, after: reviewed.id },
             resultStatus: { before: TaskResultStatus.PENDING, after: status },
@@ -136,7 +147,7 @@ export class TaskResultReviewService {
         },
         session,
       );
-      return this.recordService.toResponse(reviewed);
+      return { ...this.recordService.toResponse(reviewed), task: toKanbanCard(updatedTask) };
     });
   }
 }

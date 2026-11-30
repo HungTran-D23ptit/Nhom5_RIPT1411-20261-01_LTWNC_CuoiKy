@@ -23,6 +23,7 @@ src/
     utils/                    pagination, id filters
   modules/
     tasks/                    task CRUD, filters, checklist, calendar and history
+    kanban/                   project columns, card pagination and placement
     labels/                   project label catalog and task label selection
     comments/                 task discussion and author-owned changes
     requirements-evidence/    #47–51 requirements, evidence, Owner review
@@ -60,7 +61,7 @@ task or when they created it and it remains unassigned. Member can claim
 only an unassigned task they created. The due date after creation belongs to
 the extension workflow.
 
-The four task mutation endpoints for existing tasks require the current
+Task mutation endpoints for existing tasks require the current
 version. A stale request returns `409 TASK_VERSION_CONFLICT` with
 `currentVersion`. History lists new versions first and includes actor,
 timestamp, reason and before/after values. Owner can read history after soft
@@ -72,6 +73,43 @@ prerequisites must be active and completed, and no downstream task may be
 completed. Reopen returns `affectedTaskIds` for direct dependents. A task in
 review keeps its pending result and approval is blocked while a prerequisite
 is open. [Full Work Task contract](../kế_hoạch_work_task_api.md)
+
+## Kanban, List, Timeline and My Tasks
+
+Kanban, List, Timeline and My Tasks read the same MongoDB `tasks` collection.
+Project routes check membership in Workspace. My Tasks uses the verified
+session and current project memberships in the selected workspace.
+
+| Method | Gateway route | Body or query |
+|---|---|---|
+| GET | `/api/work/projects/:projectId/kanban` | `cardsPerColumn`, defaults to 30 |
+| GET | `/api/work/projects/:projectId/kanban/columns/:columnId/tasks` | `cursor` from the previous response, optional `limit` |
+| POST | `/api/work/projects/:projectId/kanban/columns` | `name`, `statusGroup`, `boardVersion` |
+| PATCH | `/api/work/projects/:projectId/kanban/columns/:columnId` | `name`, `boardVersion` |
+| PUT | `/api/work/projects/:projectId/kanban/columns/order` | `columnIds` in the desired order, `boardVersion` |
+| DELETE | `/api/work/projects/:projectId/kanban/columns/:columnId` | Query `boardVersion`, returns `204` |
+| PATCH | `/api/work/projects/:projectId/tasks/:taskId/placement` | `version`, `targetColumnId`, `beforeTaskId` |
+| GET | `/api/work/projects/:projectId/tasks?view=list` | Existing filters plus `sortBy`, `sortDir`, `groupBy`, `page` and `limit` |
+| GET | `/api/work/projects/:projectId/task-calendar` | `from`, `to`, `page` and `limit` |
+| GET | `/api/work/my-tasks` | `workspaceId`, `page` and `limit` |
+
+Only Owners manage columns. A column name is editable and its workflow
+group is fixed. Empty columns can be deleted while the group retains a
+column. Kanban writes, task creation, submission, review and reopening
+require an `ACTIVE` project. To append a card, send `beforeTaskId: null`.
+To insert it earlier, send the ID of the card that should immediately follow.
+
+The placement response is the updated card. When a move requires submission,
+review or reopening, use the existing workflow endpoint with `placement`.
+Submission and review return the updated card under `task`. A direct placement
+conflict returns a `code` and, when applicable, `currentVersion` or
+`blockedByTaskIds` so the client can restore the card and reload.
+
+List supports sorting or grouping by `dueDate`, `priority`, `status` or
+`assignee`. Dated rows precede undated rows in either sort direction.
+Group offsets are zero-based within the returned page. Timeline dates use
+the existing Vietnam calendar format. Set `projects.workspaceId` in the
+Workspace database to include a project in My Tasks. [Vietnamese API contract and test guide](../kế_hoạch_work_kanban_list_api.md)
 
 ## Checklist, labels, comments and filters
 

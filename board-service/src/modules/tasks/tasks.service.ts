@@ -4,15 +4,17 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { ClientSession, Filter, ObjectId } from 'mongodb';
+import { ClientSession, ObjectId } from 'mongodb';
 import {
   canWrite,
   ProjectAccessContext,
   ProjectRole,
 } from '../../common/access/project-access.types';
 import { WorkspaceClient } from '../../common/clients/workspace.client';
-import { canonicalId, idFilter, idToString } from '../../common/utils/id-filter';
-import { escapeRegex, resolvePage, toPage } from '../../common/utils/pagination';
+import { canonicalId, idFilter, idToString, projectIdFilter } from '../../common/utils/id-filter';
+import { resolvePage, toPage } from '../../common/utils/pagination';
+import { taskColumnId } from '../kanban/kanban.model';
+import { KanbanStore } from '../kanban/kanban.store';
 import { assertDateOrder, calendarDay, taskDay } from './task-dates';
 import {
   assertEditableTaskState,
@@ -23,8 +25,6 @@ import {
   AssignTaskDto,
   CreateTaskDto,
   ReopenTaskDto,
-  TaskCalendarDto,
-  TaskFilterDto,
   TaskPageDto,
   UpdateTaskDto,
 } from './task.dto';
@@ -44,6 +44,7 @@ export class TasksService {
   constructor(
     private readonly store: TaskStore,
     private readonly workspace: WorkspaceClient,
+    private readonly kanban: KanbanStore,
   ) {}
 
   async create(
@@ -56,9 +57,9 @@ export class TasksService {
     const dueDate = taskDay(dto.dueDate, 'dueDate', true);
     assertDateOrder(startDate, dueDate);
     const now = new Date();
-    const task = {
+    const draft = {
       _id: new ObjectId(),
-      projectId,
+      projectId: canonicalId(projectId),
       code: await this.store.nextCode(),
       title: dto.title,
       description: dto.description ?? '',
@@ -76,7 +77,9 @@ export class TasksService {
       completedAt: null,
       deletedAt: null,
     };
-    await this.store.transaction(projectId, async (session) => {
+    const task = await this.store.transaction(projectId, async (session) => {
+      const placement = await this.kanban.forStatus(projectId, 'TODO', session);
+      const task = { ...draft, ...placement };
       await this.store.tasks.insertOne(task, { session });
       const fields = {
         code: task.code,
@@ -84,6 +87,7 @@ export class TasksService {
         description: task.description,
         priority: task.priority,
         status: task.status,
+        ...placement,
         startDate,
         dueDate,
         createdBy: task.createdBy,
@@ -102,13 +106,18 @@ export class TasksService {
         changes,
         session,
       );
+      return task;
     });
     return this.toResponse(task, []);
   }
 
   async detail(projectId: string, taskId: string) {
-    const task = await this.store.get(projectId, taskId);
-    return this.toResponse(task, await this.store.blockedBy(projectId, task));
+    return this.store.snapshot(async (session) => {
+      const task = await this.store.get(projectId, taskId, session);
+      const board = await this.kanban.getBoard(projectId, session);
+      const blockers = await this.store.blockedBy(projectId, task, session);
+      return { ...this.toResponse(task, blockers), columnId: taskColumnId(task, board) };
+    });
   }
 
   async update(
@@ -242,143 +251,6 @@ export class TasksService {
     return toPage(entries, total, page, ({ _id, ...entry }) => entry);
   }
 
-  async list(projectId: string, query: TaskFilterDto) {
-    const filter: Filter<TaskRecord> = { projectId: idFilter(projectId), deletedAt: null };
-    const clauses: Filter<TaskRecord>[] = [];
-
-    if (query.q) {
-      const term = new RegExp(escapeRegex(query.q), 'i');
-      clauses.push({ $or: [{ code: term }, { title: term }] });
-    }
-    if (query.assigneeId?.length) {
-      const ids = [...new Set(query.assigneeId)].flatMap((id) => idFilter(id).$in);
-      clauses.push({ $or: [{ assigneeId: { $in: ids } }, { assigneeIds: { $in: ids } }] });
-    }
-    if (query.labelId?.length) {
-      filter.labelIds = { $in: query.labelId.map(canonicalId) };
-    }
-    if (query.status?.length) {
-      const statuses = new Set<string>(query.status);
-      if (statuses.has('DONE')) statuses.add('COMPLETED');
-      if (statuses.has('TODO')) statuses.add('');
-      filter.status = {
-        $in: [
-          ...Array.from(statuses, (status) => new RegExp(`^${status}$`, 'i')),
-          ...(statuses.has('TODO') ? [null] : []),
-        ],
-      };
-    }
-    if (query.dueFrom !== undefined || query.dueTo !== undefined) {
-      const from = query.dueFrom === undefined ? null : taskDay(query.dueFrom, 'dueFrom');
-      const to = query.dueTo === undefined ? null : taskDay(query.dueTo, 'dueTo', true);
-      if (from && to && from > to) {
-        throw new BadRequestException('dueTo must be on or after dueFrom');
-      }
-      filter.dueDate = { $type: 'date', ...(from && { $gte: from }), ...(to && { $lte: to }) };
-    }
-    if (clauses.length) filter.$and = clauses;
-
-    const page = resolvePage(query);
-    const [result] = await this.store.tasks
-      .aggregate<{ items: TaskRecord[]; count: { total: number }[] }>([
-        { $match: filter },
-        { $sort: { code: 1, _id: 1 } },
-        {
-          $project: {
-            code: 1,
-            title: 1,
-            status: 1,
-            assigneeId: 1,
-            assigneeIds: 1,
-            labelIds: 1,
-            dueDate: 1,
-            version: 1,
-          },
-        },
-        {
-          $facet: {
-            items: [{ $skip: page.skip }, { $limit: page.limit }],
-            count: [{ $count: 'total' }],
-          },
-        },
-      ])
-      .toArray();
-    return toPage(result.items, result.count[0]?.total ?? 0, page, (task) => ({
-      id: idToString(task._id),
-      code: task.code ?? null,
-      title: task.title ?? null,
-      status: taskStatus(task.status),
-      assigneeId: task.assigneeId ? idToString(task.assigneeId) : null,
-      assigneeIds: taskAssignees(task),
-      labelIds: task.labelIds ?? [],
-      dueDate: task.dueDate ?? null,
-      version: taskVersion(task),
-    }));
-  }
-
-  async calendar(projectId: string, query: TaskCalendarDto) {
-    const from = taskDay(query.from, 'from');
-    const to = taskDay(query.to, 'to', true);
-    if (from > to) throw new BadRequestException('to must be on or after from');
-    const page = resolvePage(query);
-    const [result] = await this.store.tasks
-      .aggregate<{ items: TaskRecord[]; count: { total: number }[] }>([
-        {
-          $match: {
-            projectId: idFilter(projectId),
-            deletedAt: null,
-            dueDate: { $gte: from, $type: 'date' },
-          },
-        },
-        { $set: { calendarStart: { $ifNull: ['$startDate', '$dueDate'] } } },
-        { $match: { calendarStart: { $lte: to } } },
-        {
-          $project: {
-            projectId: 1,
-            code: 1,
-            title: 1,
-            status: 1,
-            priority: 1,
-            assigneeId: 1,
-            assigneeIds: 1,
-            startDate: 1,
-            dueDate: 1,
-            calendarStart: 1,
-            version: 1,
-          },
-        },
-        {
-          $facet: {
-            items: [
-              { $sort: { calendarStart: 1, _id: 1 } },
-              { $skip: page.skip },
-              { $limit: page.limit },
-            ],
-            count: [{ $count: 'total' }],
-          },
-        },
-      ])
-      .toArray();
-    return toPage(
-      result?.items ?? [],
-      result?.count[0]?.total ?? 0,
-      page,
-      (task) => ({
-        id: idToString(task._id),
-        projectId: idToString(task.projectId),
-        code: task.code ?? null,
-        title: task.title ?? null,
-        status: taskStatus(task.status),
-        priority: task.priority ?? TaskPriority.MEDIUM,
-        assigneeId: task.assigneeId ? idToString(task.assigneeId) : null,
-        assigneeIds: taskAssignees(task),
-        startDate: calendarDay(task.startDate ?? task.dueDate),
-        dueDate: calendarDay(task.dueDate),
-        version: taskVersion(task),
-      }),
-    );
-  }
-
   async remove(
     projectId: string,
     taskId: string,
@@ -389,7 +261,7 @@ export class TasksService {
     await this.store.transaction(projectId, async (session) => {
       const task = await this.store.get(projectId, taskId, session);
       this.store.assertVersion(task, version);
-      const project = idFilter(projectId);
+      const project = projectIdFilter(projectId);
       const target = idFilter(idToString(task._id));
       const reference = { projectId: project, taskId: target };
       const dependencies = await this.dependents(
@@ -517,6 +389,7 @@ export class TasksService {
           message: 'Reopen completed dependent tasks first',
           completedDependentTaskIds,
         });
+      const placement = await this.kanban.forStatus(projectId, 'IN_PROGRESS', session, task, dto.placement);
       const updated = await this.store.change(
         projectId,
         task,
@@ -526,6 +399,7 @@ export class TasksService {
           reason: dto.reason,
           fields: {
             status: 'IN_PROGRESS',
+            ...placement,
             completedAt: null,
             approvedAt: null,
             approvedBy: null,
@@ -545,7 +419,7 @@ export class TasksService {
     return this.store.tasks
       .find(
         {
-          projectId: idFilter(projectId),
+          projectId: projectIdFilter(projectId),
           deletedAt: null,
           dependsOnTaskIds: { $in: ids.flatMap((id) => idFilter(id).$in) },
         },
@@ -595,6 +469,8 @@ export class TasksService {
       description: task.description ?? '',
       priority: task.priority ?? TaskPriority.MEDIUM,
       status: taskStatus(task.status),
+      columnId: task.columnId ?? null,
+      position: task.position ?? null,
       version: taskVersion(task),
       assigneeId: task.assigneeId ? idToString(task.assigneeId) : null,
       assigneeIds: taskAssignees(task),

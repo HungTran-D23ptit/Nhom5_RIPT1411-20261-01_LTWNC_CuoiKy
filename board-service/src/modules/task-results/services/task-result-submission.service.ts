@@ -5,6 +5,8 @@ import { ProjectAccessContext } from '../../../common/access/project-access.type
 import { WorkspaceClient } from '../../../common/clients/workspace.client';
 import { idToString } from '../../../common/utils/id-filter';
 import { EvidenceRecordService } from '../../requirements-evidence/services/evidence-record.service';
+import { KanbanStore } from '../../kanban/kanban.store';
+import { toKanbanCard } from '../../tasks/task-row';
 import { TaskStore } from '../../tasks/task-store.service';
 import { TaskResultSubmitDto } from '../dtos/task-result-submit.dto';
 import { TaskResultEntity } from '../schemas/task-result.schema';
@@ -26,6 +28,7 @@ export class TaskResultSubmissionService {
     private readonly store: TaskStore,
     private readonly evidenceRecords: EvidenceRecordService,
     private readonly workspaceClient: WorkspaceClient,
+    private readonly kanban: KanbanStore,
   ) {}
 
   async submit(
@@ -43,6 +46,7 @@ export class TaskResultSubmissionService {
     try {
       return await this.store.transaction(projectId, async (session) => {
         const taskRecord = await this.store.get(projectId, taskId, session);
+        if (dto.placement) this.store.assertVersion(taskRecord, dto.placement.version);
         const task = toTaskSnapshot(taskRecord);
         const project = idToString(taskRecord.projectId);
         const hasPendingSubmission = await this.recordService.hasPending(
@@ -73,6 +77,9 @@ export class TaskResultSubmissionService {
             status: item.status,
           })),
         });
+        const placement = await this.kanban.forStatus(
+          projectId, TASK_STATUS_IN_REVIEW, session, taskRecord, dto.placement,
+        );
 
         const [result] = await this.resultModel.create(
           [
@@ -106,18 +113,18 @@ export class TaskResultSubmissionService {
           ],
           { session },
         );
-        await this.store.change(
+        const updatedTask = await this.store.change(
           projectId,
           taskRecord,
           {
             action: 'RESULT_SUBMITTED',
             actorId: access.userId,
-            fields: { status: TASK_STATUS_IN_REVIEW },
+            fields: { status: TASK_STATUS_IN_REVIEW, ...placement },
             references: { resultId: { before: null, after: result.id } },
           },
           session,
         );
-        return this.recordService.toResponse(result);
+        return { ...this.recordService.toResponse(result), task: toKanbanCard(updatedTask) };
       });
     } catch (error) {
       if (this.evidenceRecords.isDuplicateKeyError(error)) {

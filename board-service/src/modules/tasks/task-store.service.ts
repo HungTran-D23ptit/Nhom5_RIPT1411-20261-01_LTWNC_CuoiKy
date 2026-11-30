@@ -6,10 +6,10 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import { ClientSession, Filter, MongoServerError, ObjectId } from 'mongodb';
+import { ClientSession, Filter, MongoServerError } from 'mongodb';
 import { Connection } from 'mongoose';
 import { isDeepStrictEqual } from 'node:util';
-import { canonicalId, idFilter, idToString } from '../../common/utils/id-filter';
+import { canonicalId, idFilter, idToString, projectIdFilter } from '../../common/utils/id-filter';
 import {
   isDoneStatus,
   TaskAction,
@@ -67,6 +67,7 @@ export class TaskStore implements OnModuleInit {
     await this.tasks.createIndex({ projectId: 1, deletedAt: 1, dueDate: 1 });
     await this.tasks.createIndex({ projectId: 1, deletedAt: 1, code: 1, _id: 1 });
     await this.tasks.createIndex({ projectId: 1, deletedAt: 1, labelIds: 1 });
+    await this.tasks.createIndex({ projectId: 1, deletedAt: 1, columnId: 1, position: 1, _id: 1 });
     await this.tasks.createIndex({
       projectId: 1,
       deletedAt: 1,
@@ -148,13 +149,17 @@ export class TaskStore implements OnModuleInit {
           {
             readConcern: { level: 'snapshot' },
             writeConcern: { w: 'majority' },
-            timeoutMS: 1300,
+            timeoutMS: 2500,
           },
         ),
       );
     } catch (error) {
       this.throwDatabaseError(error);
     }
+  }
+
+  snapshot<T>(read: (session: ClientSession) => Promise<T>): Promise<T> {
+    return this.connection.getClient().withSession({ snapshot: true }, read);
   }
 
   private throwDatabaseError(error: unknown): never {
@@ -178,7 +183,7 @@ export class TaskStore implements OnModuleInit {
   ): Promise<TaskRecord> {
     const filter: Filter<TaskRecord> = {
       _id: idFilter(taskId),
-      projectId: idFilter(projectId),
+      projectId: projectIdFilter(projectId),
     };
     if (!includeDeleted) filter.deletedAt = null;
     const task = await this.tasks.findOne(filter, { session, maxTimeMS: 1200 });
@@ -197,7 +202,7 @@ export class TaskStore implements OnModuleInit {
     const completed = await this.tasks
       .find(
         {
-          projectId: idFilter(projectId),
+          projectId: projectIdFilter(projectId),
           deletedAt: null,
           _id: { $in: dependencyIds.flatMap((id) => idFilter(id).$in) },
         },
@@ -244,13 +249,8 @@ export class TaskStore implements OnModuleInit {
     session: ClientSession,
   ): Promise<void> {
     // The label catalog uses a canonical project ID. Older tasks can store a hex ID as a string.
-    const projectIds = idFilter(projectId).$in;
     const scope: Filter<TaskRecord> = {
-      projectId: {
-        $in: ObjectId.isValid(projectId)
-          ? [...projectIds, new RegExp(`^${canonicalId(projectId)}$`, 'i')]
-          : projectIds,
-      },
+      projectId: projectIdFilter(projectId),
       deletedAt: null,
     };
     const now = new Date();
@@ -344,7 +344,7 @@ export class TaskStore implements OnModuleInit {
     const occurredAt = event.occurredAt ?? new Date();
     const filter: Filter<TaskRecord> = {
       _id: task._id,
-      projectId: idFilter(projectId),
+      projectId: projectIdFilter(projectId),
       deletedAt: null,
       version: task.version ?? null,
     };

@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, IntersectionType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -12,9 +12,11 @@ import {
   Max,
   MaxLength,
   Min,
+  IsObject,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
-import { TaskPriority } from './task.model';
+import { TASK_STATUS_GROUPS, TaskPriority, TaskStatusGroup } from './task.model';
 
 export const Trim = () =>
   Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
@@ -55,6 +57,25 @@ export class TaskVersionDto {
   @Max(Number.MAX_SAFE_INTEGER)
   version!: number;
 }
+
+export class KanbanTargetDto {
+  @ApiProperty()
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  targetColumnId!: string;
+
+  @ApiProperty({ type: String, nullable: true, description: 'ID of the next card, or null to append' })
+  @ValidateIf((_object, value) => value !== null)
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  beforeTaskId!: string | null;
+}
+
+export class TaskPlacementDto extends IntersectionType(TaskVersionDto, KanbanTargetDto) {}
 
 export class DeleteTaskQueryDto extends TaskVersionDto {
   @Transform(({ value }) =>
@@ -112,6 +133,13 @@ export class ReopenTaskDto extends TaskVersionDto {
   @IsNotEmpty()
   @MaxLength(1000)
   reason!: string;
+
+  @ApiPropertyOptional({ type: KanbanTargetDto })
+  @WhenProvided()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => KanbanTargetDto)
+  placement?: KanbanTargetDto;
 }
 
 export class TaskPageDto {
@@ -142,8 +170,9 @@ export class TaskCalendarDto extends TaskPageDto {
   to!: string;
 }
 
-const TASK_FILTER_STATUSES = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const;
-type TaskFilterStatus = (typeof TASK_FILTER_STATUSES)[number];
+export const TASK_LIST_FIELDS = ['dueDate', 'priority', 'status', 'assignee'] as const;
+export type TaskListField = (typeof TASK_LIST_FIELDS)[number];
+const TASK_LIST_GROUPS = ['none', ...TASK_LIST_FIELDS] as const;
 
 const QueryList = () => Transform(({ value }) => {
   if (typeof value === 'string') return [value.trim()];
@@ -183,14 +212,14 @@ export class TaskFilterDto extends TaskPageDto {
   @MaxLength(128, { each: true })
   labelId?: string[];
 
-  @ApiPropertyOptional({ enum: [...TASK_FILTER_STATUSES], isArray: true, description: 'Repeat this query key for multiple statuses' })
+  @ApiPropertyOptional({ enum: [...TASK_STATUS_GROUPS], isArray: true, description: 'Repeat this query key for multiple statuses' })
   @WhenProvided()
   @QueryList()
   @IsArray()
   @ArrayNotEmpty()
   @ArrayMaxSize(100)
-  @IsIn(TASK_FILTER_STATUSES, { each: true })
-  status?: TaskFilterStatus[];
+  @IsIn(TASK_STATUS_GROUPS, { each: true })
+  status?: TaskStatusGroup[];
 
   @ApiPropertyOptional({ format: 'date', example: '2026-12-01' })
   @WhenProvided()
@@ -201,4 +230,33 @@ export class TaskFilterDto extends TaskPageDto {
   @WhenProvided()
   @IsString()
   dueTo?: string;
+
+  @ApiPropertyOptional({ enum: ['list'] })
+  @WhenProvided()
+  @IsIn(['list'])
+  view?: 'list';
+
+  @ApiPropertyOptional({ enum: [...TASK_LIST_FIELDS], default: 'dueDate' })
+  @WhenProvided()
+  @IsIn(TASK_LIST_FIELDS)
+  sortBy?: TaskListField;
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'asc' })
+  @WhenProvided()
+  @IsIn(['asc', 'desc'])
+  sortDir?: 'asc' | 'desc';
+
+  @ApiPropertyOptional({ enum: [...TASK_LIST_GROUPS], default: 'none' })
+  @WhenProvided()
+  @IsIn(TASK_LIST_GROUPS)
+  groupBy?: (typeof TASK_LIST_GROUPS)[number];
+}
+
+export class MyTasksDto extends TaskPageDto {
+  @ApiProperty()
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  workspaceId!: string;
 }

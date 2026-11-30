@@ -27,6 +27,8 @@ export interface TaskRecord extends Document {
   description?: string;
   priority?: TaskPriority;
   status?: string | null;
+  columnId?: string | null;
+  position?: number | null;
   assigneeId?: string | ObjectId | null;
   assigneeIds?: (string | ObjectId)[];
   checklistItems?: ChecklistItem[];
@@ -56,6 +58,7 @@ export type TaskAction =
   | 'REASSIGNED'
   | 'DELETED'
   | 'REOPENED'
+  | 'KANBAN_MOVED'
   | 'RESULT_SUBMITTED'
   | 'RESULT_APPROVED'
   | 'RESULT_CHANGES_REQUESTED'
@@ -84,6 +87,33 @@ export interface TaskHistoryRecord {
 
 export function taskStatus(status?: string | null): string {
   return status?.toUpperCase() || 'TODO';
+}
+
+export const TASK_STATUS_GROUPS = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const;
+export type TaskStatusGroup = (typeof TASK_STATUS_GROUPS)[number];
+
+export const LEGACY_TASK_STATUSES: Record<TaskStatusGroup, string[]> = {
+  TODO: ['', 'BACKLOG'],
+  IN_PROGRESS: [],
+  REVIEW: ['IN_REVIEW'],
+  DONE: ['COMPLETED'],
+};
+
+export function taskViewStatus(value?: string | null): string {
+  const status = taskStatus(value);
+  return TASK_STATUS_GROUPS.find((group) =>
+    LEGACY_TASK_STATUSES[group].includes(status),
+  ) ?? status;
+}
+
+export function taskStatusFilter(group: TaskStatusGroup, includeLegacyAliases = true) {
+  const aliases = includeLegacyAliases
+    ? LEGACY_TASK_STATUSES[group]
+    : LEGACY_TASK_STATUSES[group].filter((status) => status !== 'IN_REVIEW' && status !== 'BACKLOG');
+  return [
+    ...[group, ...aliases].map((status) => new RegExp(`^${status}$`, 'i')),
+    ...(group === 'TODO' ? [null] : []),
+  ];
 }
 
 export function isDoneStatus(status?: string | null): boolean {

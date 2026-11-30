@@ -74,6 +74,9 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     { projectId: otherProject, userId: 'outsider', role: 'MEMBER' },
     { projectId: reportProject, userId: 'owner', role: 'OWNER' },
   ]);
+  await workspace.collection('projects').insertMany(
+    [project, otherProject, reportProject].map((_id) => ({ _id, status: 'ACTIVE' })),
+  );
   await work.collection('tasks').insertMany([
     { _id: 'legacy', projectId: project, code: 'TASK-000041', title: 'Legacy',
       status: 'TODO', assigneeIds: ['alice', 'bob'], dueDate: new Date('2026-12-01T01:00:00Z') },
@@ -279,9 +282,10 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     const task = await create('Checklist acceptance', { user: 'alice' });
     const path = `/tasks/${task.id}/checklist`;
     const add = (version, options = {}) => api('POST', path, { body: { version, title: 'Verify output' }, ...options });
+    await workspace.collection('projects').updateOne({ _id: project }, { $set: { deletedAt: new Date() } });
     const missingProject = await add(1, { status: 404 });
     assert.match(missingProject.body.message, /Project was not found/);
-    await workspace.collection('projects').insertOne({ _id: project });
+    await workspace.collection('projects').updateOne({ _id: project }, { $unset: { status: '', deletedAt: '' } });
     await add(1, { status: 503 });
     await workspace.collection('projects').updateOne({ _id: project }, { $set: { status: 'ARCHIVED' } });
     assert.equal((await add(1, { status: 409 })).body.code, 'PROJECT_NOT_ACTIVE');
@@ -374,6 +378,7 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
 
     const newObjectId = new ObjectId();
     await workspace.collection('project_members').insertOne({ projectId: newObjectId, userId: 'owner', role: 'OWNER' });
+    await workspace.collection('projects').insertOne({ _id: newObjectId, status: 'ACTIVE' });
     const canonicalProject = newObjectId.toHexString();
     const uppercaseProject = canonicalProject.toUpperCase();
     const canonicalLabel = await api('POST', '/labels', {
@@ -503,5 +508,213 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     assert.deepEqual((await detail(task.id)).labelIds, [label.body.id]);
     const comments = (await api('GET', `${path}/comments`, { status: 200 })).body;
     assert.equal(comments.items[0].id, comment.body.id);
+  });
+
+  await t.test('Kanban columns, placement, and Work views share authorized tasks', async () => {
+    const kanbanProject = new ObjectId();
+    const workspaceId = new ObjectId();
+    const offWorkspace = 'kanban-off-workspace';
+    const noMembership = 'kanban-no-membership';
+    const deletedProject = 'kanban-deleted-project';
+    const projectId = kanbanProject.toHexString();
+    const col = (board, group) => board.columns.find((column) => column.statusGroup === group);
+    const inProject = (method, path, options) => api(method, path, { projectId, ...options });
+    const getBoard = async (path = '/kanban') => (await inProject('GET', path, { user: 'viewer', status: 200 })).body;
+    const place = (id, version, targetColumnId, beforeTaskId, options = {}) =>
+      inProject('PATCH', `/tasks/${id}/placement`, { body: { version, targetColumnId, beforeTaskId }, ...options });
+    const tasks = work.collection('tasks');
+    await workspace.collection('projects').insertMany([
+      { _id: kanbanProject, workspaceId, status: 'ACTIVE' },
+      { _id: offWorkspace, workspaceId: 'somewhere-else', status: 'ACTIVE' },
+      { _id: noMembership, workspaceId, status: 'ACTIVE' },
+      { _id: deletedProject, workspaceId, status: 'ACTIVE', deletedAt: new Date() },
+    ]);
+    await workspace.collection('project_members').insertMany([
+      ...[['owner', 'OWNER'], ['alice', 'MEMBER'], ['bob', 'MEMBER'], ['viewer', 'VIEWER']]
+        .map(([userId, role]) => ({ projectId, userId, role })),
+      { projectId: offWorkspace, userId: 'alice', role: 'MEMBER' },
+      { projectId: noMembership, userId: 'alice', role: 'MEMBER', deletedAt: new Date() },
+      { projectId: deletedProject, userId: 'alice', role: 'MEMBER' },
+    ]);
+    const due = new Date('2026-11-30T18:00:00Z');
+    const legacyId = new ObjectId();
+    const seeds = [
+      { _id: legacyId, code: 'KAN-01', status: 'BACKLOG', assigneeIds: ['bob', 'alice'], priority: 'HIGH', dueDate: due },
+      { _id: 'kan-target', code: 'KAN-02', status: 'TODO', assigneeId: 'alice', priority: 'LOW', dueDate: due },
+      { _id: 'kan-no-due', code: 'KAN-03', status: 'completed', assigneeId: 'alice', priority: 'URGENT' },
+      { _id: 'kan-predecessor', code: 'KAN-04', status: 'TODO', dueDate: due },
+      { _id: 'kan-blocked', code: 'KAN-05', status: 'TODO', assigneeId: 'alice', dueDate: due, dependsOnTaskIds: ['kan-predecessor'] },
+      { _id: 'kan-deleted', code: 'KAN-06', status: 'TODO', assigneeId: 'alice', deletedAt: new Date() },
+      { _id: 'kan-unmapped', code: 'KAN-07', status: 'CHECK_LEGACY' },
+    ];
+    await tasks.insertMany([
+      ...seeds.map((seed) => ({ title: seed.code, projectId: kanbanProject, version: 1, ...seed })),
+      ...[offWorkspace, noMembership, deletedProject].map((pid) => ({ _id: pid, projectId: pid, assigneeId: 'alice' })),
+    ]);
+
+    await inProject('GET', '/kanban', { user: 'outsider', status: 403 });
+    const initial = await getBoard('/kanban?cardsPerColumn=1');
+    const todo = col(initial, 'TODO');
+    const progress = col(initial, 'IN_PROGRESS');
+    const review = col(initial, 'REVIEW');
+    const done = col(initial, 'DONE');
+    assert.equal(initial.unmappedTaskCount, 1);
+    assert.equal(todo.taskCount, 4);
+    assert.equal(todo.cards[0].id, legacyId.toHexString());
+    assert.equal(todo.cards[0].status, 'TODO');
+    assert.equal(done.cards[0].status, 'DONE');
+    assert.equal(await work.collection('project_kanban').countDocuments({ _id: projectId }), 0);
+    const next = await inProject('GET', `/kanban/columns/${todo.id}/tasks?limit=1&cursor=${todo.nextCursor}`, { status: 200 });
+    assert.equal(next.body.cards[0].id, 'kan-target');
+    await inProject('GET', `/kanban/columns/${progress.id}/tasks?cursor=${todo.nextCursor}`, { status: 400 });
+
+    const path = '/kanban/columns';
+    const add = (name, statusGroup, boardVersion, options = {}) =>
+      inProject('POST', path, { body: { name, statusGroup, boardVersion }, ...options });
+    const rename = (id, name, boardVersion, options = {}) =>
+      inProject('PATCH', `${path}/${id}`, { body: { name, boardVersion }, ...options });
+    const deleteColumn = (id, boardVersion, status) =>
+      inProject('DELETE', `${path}/${id}?boardVersion=${boardVersion}`, { status });
+    await add('Backlog', 'TODO', 1, { user: 'alice', status: 403 });
+    await add('Backlog', 'TODO', 1, { user: 'viewer', status: 403 });
+    const duplicate = await add('  to DO  ', 'TODO', 1, { status: 409 });
+    assert.equal(duplicate.body.code, 'KANBAN_COLUMN_NAME_CONFLICT');
+    const backlog = (await add('Backlog', 'TODO', 1, { status: 201 })).body.column;
+    const finalReview = (await add('Final Review', 'REVIEW', 2, { status: 201 })).body.column;
+    const approved = (await add('Approved', 'DONE', 3, { status: 201 })).body.column;
+    const stale = await rename(review.id, 'Approval Queue', 2, { status: 409 });
+    assert.equal(stale.body.currentVersion, 4);
+    const renamed = await rename(review.id, '  Approval Queue  ', 4, { status: 200 });
+    assert.equal(renamed.body.column.name, 'Approval Queue');
+    assert.equal(renamed.body.column.statusGroup, 'REVIEW');
+    const order = [backlog.id, todo.id, progress.id, review.id, finalReview.id, done.id, approved.id];
+    await inProject('PUT', `${path}/order`, { body: { boardVersion: 5, columnIds: order.slice(1) }, status: 400 });
+    const reordered = await inProject('PUT', `${path}/order`, { body: { boardVersion: 5, columnIds: order }, status: 200 });
+    assert.deepEqual(reordered.body.columns.map(({ id }) => id), order);
+    const afterReorder = await getBoard();
+    assert.equal(afterReorder.columns[0].taskCount, 0);
+    assert.equal(afterReorder.columns[1].taskCount, 4);
+    assert.equal((await deleteColumn(todo.id, 6, 409)).body.code, 'COLUMN_NOT_EMPTY');
+    assert.equal((await deleteColumn(progress.id, 6, 409)).body.code, 'LAST_COLUMN_IN_GROUP');
+
+    await place('kan-target', 1, progress.id, null, { user: 'viewer', status: 403 });
+    await place('kan-target', 1, progress.id, null, { user: 'bob', status: 403 });
+    await place('kan-target', 1, 'invalid-column', null, { status: 404 });
+    await place('other-task', 1, progress.id, null, { status: 404 });
+    const invalidAnchor = await place('kan-target', 1, backlog.id, 'other-task', { status: 409 });
+    assert.equal(invalidAnchor.body.code, 'KANBAN_ANCHOR_CONFLICT');
+    for (const id of [progress.id, review.id, done.id]) {
+      const blocked = await place('kan-blocked', 1, id, null, { user: 'alice', status: 409 });
+      assert.equal(blocked.body.code, 'TASK_DEPENDENCIES_UNMET');
+      assert.deepEqual(blocked.body.blockedByTaskIds, ['kan-predecessor']);
+    }
+    const noOp = await place('kan-target', 1, todo.id, 'kan-predecessor', { user: 'alice', status: 200 });
+    assert.equal(noOp.body.version, 1);
+    const moved = await place('kan-target', 1, progress.id, null, { user: 'alice', status: 200 });
+    assert.equal(moved.body.status, 'IN_PROGRESS');
+    assert.equal(moved.body.columnId, progress.id);
+    assert.equal(moved.body.version, 2);
+    assert.equal((await place('kan-target', 2, review.id, null, { user: 'alice', status: 409 })).body.code,
+      'TASK_RESULT_SUBMISSION_REQUIRED');
+    const submitPath = '/tasks/kan-target/results';
+    await inProject('POST', submitPath, {
+      user: 'alice', body: { summary: 'Implementation finished', placement: { version: 1, targetColumnId: finalReview.id, beforeTaskId: null } },
+      status: 409,
+    });
+    const submitted = (await inProject('POST', submitPath, {
+      user: 'alice', body: { summary: 'Implementation finished', placement: { version: 2, targetColumnId: finalReview.id, beforeTaskId: null } },
+      status: 201,
+    })).body;
+    assert.equal(submitted.task.columnId, finalReview.id);
+    assert.equal(submitted.task.version, 3);
+    assert.equal((await place('kan-target', 3, approved.id, null, { status: 409 })).body.code, 'TASK_RESULT_REVIEW_REQUIRED');
+    const reviewPath = `${submitPath}/${submitted.id}/reviews`;
+    const invalidReview = await inProject('POST', reviewPath, {
+      body: { decision: 'APPROVED', placement: { version: 3, targetColumnId: review.id, beforeTaskId: null } }, status: 409,
+    });
+    assert.equal(invalidReview.body.code, 'KANBAN_COLUMN_STATUS_CONFLICT');
+    const reviewed = (await inProject('POST', reviewPath, {
+      body: { decision: 'APPROVED', placement: { version: 3, targetColumnId: approved.id, beforeTaskId: null } }, status: 200,
+    })).body;
+    assert.equal(reviewed.task.status, 'DONE');
+    assert.equal(reviewed.task.columnId, approved.id);
+    assert.equal((await place('kan-target', 4, progress.id, null, { status: 409 })).body.code, 'TASK_REOPEN_REQUIRED');
+    const reopened = (await inProject('POST', '/tasks/kan-target/reopen', {
+      body: { version: 4, reason: 'Follow-up review', placement: { targetColumnId: progress.id, beforeTaskId: null } }, status: 200,
+    })).body;
+    assert.equal(reopened.columnId, progress.id);
+    assert.equal(reopened.version, 5);
+    const history = (await inProject('GET', '/tasks/kan-target/history', { status: 200 })).body.items;
+    assert.deepEqual(history.map(({ action }) => action), ['REOPENED', 'RESULT_APPROVED', 'RESULT_SUBMITTED', 'KANBAN_MOVED']);
+    assert.equal(history[0].changes.columnId.after, progress.id);
+
+    const beforeList = await tasks.findOne({ _id: legacyId });
+    const byDue = (await inProject('GET', '/tasks?view=list&sortBy=dueDate&sortDir=desc&groupBy=dueDate', { status: 200 })).body;
+    assert.deepEqual(byDue.groups, [
+      { key: '2026-12-01', hasDueDate: true, offset: 0, count: 4 },
+      { key: null, hasDueDate: false, offset: 4, count: 2 },
+    ]);
+    assert.equal(byDue.items.find(({ id }) => id === 'kan-target').columnId, progress.id);
+    const byPriority = (await inProject('GET', '/tasks?view=list&sortBy=priority&sortDir=desc', { status: 200 })).body;
+    assert.equal(byPriority.items[0].id, legacyId.toHexString());
+    assert.equal(byPriority.items[4].id, 'kan-no-due');
+    for (const groupBy of ['priority', 'status', 'assignee']) {
+      const group = (await inProject('GET', `/tasks?view=list&groupBy=${groupBy}&sortBy=dueDate&page=2&limit=3`, { status: 200 })).body;
+      assert.equal(group.meta.total, 6);
+      assert.equal(group.groups.reduce((sum, item) => sum + item.count, 0), 3);
+      assert.equal(group.groups[0].offset, 0);
+      assert.ok(group.groups.slice(1).every(({ hasDueDate }) => !hasDueDate));
+      if (groupBy === 'status') assert.ok(group.groups.some(({ key }) => key === 'DONE'));
+    }
+    assert.deepEqual(await tasks.findOne({ _id: legacyId }), beforeList);
+    const cal = (await inProject('GET', '/task-calendar?from=2026-12-01&to=2026-12-01', { status: 200 })).body;
+    assert.equal(cal.items.find(({ id }) => id === 'kan-target').columnId, progress.id);
+    const myPath = `/api/work/my-tasks?workspaceId=${workspaceId}`;
+    const mine = (await api('GET', myPath, { user: 'alice', headers: { 'x-user-id': 'owner' }, status: 200 })).body;
+    assert.deepEqual(mine.items.map(({ id }) => id), [legacyId.toHexString(), 'kan-target', 'kan-no-due', 'kan-blocked']);
+    assert.equal(mine.items[1].columnId, progress.id);
+    assert.equal((await api('GET', myPath, { user: 'outsider', status: 200 })).body.meta.total, 0);
+
+    await place(legacyId.toHexString(), 1, backlog.id, null, { status: 200 });
+    await place('kan-predecessor', 1, backlog.id, legacyId.toHexString(), { status: 200 });
+    await place('kan-blocked', 1, backlog.id, legacyId.toHexString(), { status: 200 });
+    assert.deepEqual((await getBoard()).columns[0].cards.map(({ id }) => id),
+      ['kan-predecessor', 'kan-blocked', legacyId.toHexString()]);
+    await deleteColumn(todo.id, 6, 204);
+    const race = await Promise.all([
+      place('kan-blocked', 2, backlog.id, 'kan-predecessor'),
+      place('kan-blocked', 2, backlog.id, null),
+    ]);
+    assert.deepEqual(race.map(({ status }) => status).sort(), [200, 409]);
+    assert.equal(race.find(({ status }) => status === 409).body.code, 'TASK_VERSION_CONFLICT');
+
+    const packed = ['kan-predecessor', 'kan-blocked', legacyId];
+    await tasks.bulkWrite(packed.map((_id, index) => ({
+      updateOne: { filter: { _id }, update: { $set: { position: index + 10 } } },
+    })));
+    const packedVersions = (await getBoard()).columns[0].cards.map(({ version }) => version);
+    await work.command({ collMod: 'task_history', validator: { $nor: [{ action: 'KANBAN_MOVED' }] } });
+    await place(legacyId.toHexString(), 2, backlog.id, 'kan-blocked', { status: 500 });
+    assert.deepEqual((await getBoard()).columns[0].cards.map(({ position }) => position), [10, 11, 12]);
+    await work.command({ collMod: 'task_history', validator: {} });
+    await place(legacyId.toHexString(), 2, backlog.id, 'kan-blocked', { status: 200 });
+    const spaced = (await getBoard()).columns[0].cards;
+    assert.deepEqual(spaced.map(({ id }) => id), ['kan-predecessor', legacyId.toHexString(), 'kan-blocked']);
+    assert.deepEqual(spaced.map(({ version }) => version), [packedVersions[0], 3, packedVersions[1]]);
+    assert.ok(spaced[1].position > spaced[0].position && spaced[1].position < spaced[2].position);
+
+    const parked = await add('Parked', 'TODO', 7, { status: 201 });
+    const [deletion, drag] = await Promise.all([
+      inProject('DELETE', `${path}/${parked.body.column.id}?boardVersion=8`),
+      place('kan-target', 5, parked.body.column.id, null),
+    ]);
+    assert.ok((deletion.status === 204 && drag.status === 404) ||
+      (deletion.body?.code === 'COLUMN_NOT_EMPTY' && drag.status === 200));
+    await workspace.collection('projects').updateOne({ _id: kanbanProject }, { $set: { status: 'CLOSED' } });
+    const closed = await getBoard();
+    assert.equal((await place('kan-target', drag.status === 200 ? 6 : 5, backlog.id, null, { status: 409 })).body.code,
+      'PROJECT_NOT_ACTIVE');
+    assert.equal((await rename(review.id, 'Revised name', closed.boardVersion, { status: 409 })).body.code,
+      'PROJECT_NOT_ACTIVE');
   });
 });

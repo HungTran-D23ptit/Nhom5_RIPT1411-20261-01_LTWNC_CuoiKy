@@ -37,6 +37,11 @@ interface EvidencePolicyResponse {
   supplementDeadlineHours?: unknown;
 }
 
+interface WorkspaceProjectsResponse {
+  userId?: unknown;
+  projectIds?: unknown;
+}
+
 interface ResponseEnvelope<T> {
   data?: T;
 }
@@ -137,10 +142,21 @@ export class WorkspaceClient {
     return membership.role;
   }
 
+  async getMyProjects(workspaceId: string, authorization: string): Promise<{ userId: string; projectIds: string[] }> {
+    const url = `${this.baseUrl}/workspaces/${encodeURIComponent(workspaceId)}/projects/mine`;
+    const projects = this.readEnvelope(await this.get<WorkspaceProjectsResponse>(url, authorization, 'projects'));
+    if (typeof projects?.userId !== 'string' || !projects.userId ||
+        !Array.isArray(projects.projectIds) ||
+        projects.projectIds.some((id) => typeof id !== 'string' || !id)) {
+      throw new ServiceUnavailableException('Workspace returned an invalid project list');
+    }
+    return { userId: projects.userId, projectIds: projects.projectIds };
+  }
+
   private async get<T>(
     url: string,
     authorization: string,
-    membershipRequest: boolean | 'assignee',
+    membershipRequest: boolean | 'assignee' | 'projects',
   ): Promise<T> {
     const signal = AbortSignal.timeout(1500);
     const config: AxiosRequestConfig = {
@@ -176,7 +192,7 @@ export class WorkspaceClient {
 
   private throwWorkspaceError(
     error: unknown,
-    membershipRequest: boolean | 'assignee',
+    membershipRequest: boolean | 'assignee' | 'projects',
   ): never {
     if (!isAxiosError(error)) {
       throw new ServiceUnavailableException(
@@ -187,6 +203,10 @@ export class WorkspaceClient {
     const status = error.response?.status;
     if (status === 401) {
       throw new UnauthorizedException('Workspace rejected the access token');
+    }
+    if (membershipRequest === 'projects') {
+      if (status === 403) throw new ForbiddenException('You cannot access this workspace');
+      if (status === 404) throw new ServiceUnavailableException('Workspace project lookup is unavailable');
     }
     if (membershipRequest === 'assignee' && status === 403) {
       throw new ForbiddenException('The assignee must be an active member of this project');

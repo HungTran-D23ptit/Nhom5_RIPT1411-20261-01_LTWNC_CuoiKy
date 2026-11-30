@@ -191,12 +191,22 @@ test('review status and completion credit are saved in one task transaction', as
       assert.equal(currentSession, session);
       assert.equal(change.action, 'RESULT_APPROVED');
       assert.equal(change.fields.completedByUserId, 'member-1');
+      assert.equal(change.fields.columnId, 'done');
+      return { ..._task, ...change.fields };
     },
   };
-  const service = new TaskResultReviewService(resultModel, recordService, store, { findByIds: async () => [] });
+  const kanban = {
+    forStatus: async (_project, status, currentSession) => {
+      assert.equal(status, 'DONE');
+      assert.equal(currentSession, session);
+      return { columnId: 'done', position: 1024 };
+    },
+  };
+  const service = new TaskResultReviewService(resultModel, recordService, store, { findByIds: async () => [] }, kanban);
 
   const reviewed = await service.review(
     'project-1', 'task-1', 'result-1', { decision: TaskResultDecision.APPROVED }, owner,
   );
   assert.equal(reviewed.status, TaskResultStatus.APPROVED);
+  assert.equal(reviewed.task.columnId, 'done');
 });

@@ -17,6 +17,7 @@ import {
   ProjectRole,
 } from '../../common/access/project-access.types';
 import { ProjectAccess } from '../../common/decorators/project-access.decorator';
+import { RequireActiveProject } from '../../common/decorators/active-project.decorator';
 import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
 import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
 import {
@@ -30,21 +31,29 @@ import {
   UpdateTaskDto,
 } from './task.dto';
 import { TasksService } from './tasks.service';
+import { TaskQueryService } from './task-query.service';
 
 @ApiTags('Work - Tasks')
 @ApiBearerAuth()
 @UseGuards(ProjectMembershipGuard)
 @Controller('work/projects/:projectId')
 export class TasksController {
-  constructor(private readonly tasks: TasksService) {}
+  constructor(
+    private readonly tasks: TasksService,
+    private readonly query: TaskQueryService,
+  ) {}
 
   @Get('tasks')
-  @ApiOperation({ summary: 'List project tasks matching the combined filters' })
+  @ApiOperation({
+    summary: 'List project tasks matching the combined filters',
+    description: 'Use view=list to sort or group rows. Undated tasks appear last.',
+  })
   list(@Param('projectId') projectId: string, @Query() dto: TaskFilterDto) {
-    return this.tasks.list(projectId, dto);
+    return this.query.list(projectId, dto);
   }
 
   @Post('tasks')
+  @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @ApiOperation({ summary: 'Create an unassigned task' })
   create(
@@ -86,7 +95,7 @@ export class TasksController {
     @Param('projectId') projectId: string,
     @Query() dto: TaskCalendarDto,
   ) {
-    return this.tasks.calendar(projectId, dto);
+    return this.query.calendar(projectId, dto);
   }
 
   @Get('tasks/:taskId/history')
@@ -128,6 +137,7 @@ export class TasksController {
   }
 
   @Post('tasks/:taskId/reopen')
+  @RequireActiveProject()
   @HttpCode(HttpStatus.OK)
   @ProjectRoles(ProjectRole.OWNER)
   @ApiOperation({ summary: 'Reopen a completed task with a reason' })

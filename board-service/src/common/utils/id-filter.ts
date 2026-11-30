@@ -12,6 +12,12 @@ export function idFilter(value: string): { $in: Array<string | ObjectId> } {
   return { $in: values };
 }
 
+export function projectIdFilter(value: string): { $in: Array<string | ObjectId | RegExp> } {
+  return ObjectId.isValid(value)
+    ? { $in: [new ObjectId(value), new RegExp(`^${canonicalId(value)}$`, 'i')] }
+    : { $in: [value] };
+}
+
 export function idToString(value: unknown): string {
   if (typeof value === 'string') {
     return value;

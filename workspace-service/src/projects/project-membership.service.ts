@@ -45,6 +45,39 @@ export class ProjectMembershipService {
     return { userId, role, projectStatus: await this.getProjectStatus(projectId) };
   }
 
+  async getMyProjects(workspaceId: string, authorization: string | undefined) {
+    const userId = await this.getAuthenticatedUserId(authorization);
+    const projects = await this.connection.db.collection<ProjectMembership>('project_members')
+      .aggregate<{ projectId: string }>([
+        { $match: {
+          userId: this.idFilter(userId),
+          deletedAt: null,
+          role: { $in: ['OWNER', 'MEMBER', 'VIEWER'] },
+        } },
+        { $set: {
+          projectKeys: { $setDifference: [[
+            '$projectId',
+            { $toString: '$projectId' },
+            { $convert: { input: '$projectId', to: 'objectId', onError: null } },
+          ], [null]] },
+        } },
+        { $lookup: {
+          from: 'projects',
+          localField: 'projectKeys',
+          foreignField: '_id',
+          pipeline: [
+            { $match: { workspaceId: this.idFilter(workspaceId), deletedAt: null } },
+            { $project: { _id: 1 } },
+          ],
+          as: 'projects',
+        } },
+        { $unwind: '$projects' },
+        { $group: { _id: '$projects._id' } },
+        { $project: { _id: 0, projectId: { $toString: '$_id' } } },
+      ], { maxTimeMS: 500 }).toArray();
+    return { userId, projectIds: projects.map(({ projectId }) => projectId) };
+  }
+
   private async getProjectStatus(projectId: string): Promise<string | null> {
     let project: ProjectRecord | null;
     try {

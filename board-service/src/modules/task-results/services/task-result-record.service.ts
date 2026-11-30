@@ -1,13 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model } from 'mongoose';
+import type { toKanbanCard } from '../../tasks/task-row';
 import {
   TaskResultDocument,
   TaskResultEntity,
   TaskResultStatus,
 } from '../schemas/task-result.schema';
 
-export type TaskResultResponse = TaskResultEntity & { id: string };
+export type TaskResultResponse = TaskResultEntity & {
+  id: string;
+  task?: ReturnType<typeof toKanbanCard>;
+};
 
 @Injectable()
 export class TaskResultRecordService {

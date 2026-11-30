@@ -76,9 +76,11 @@ export function assertSubmissionAllowed(input: SubmissionRuleInput): void {
 
   const blockedBy = input.blockedByTaskIds;
   if (blockedBy.length > 0) {
-    throw new ConflictException(
-      `All prerequisite tasks must be done first: ${blockedBy.join(', ')}`,
-    );
+    throw new ConflictException({
+      code: 'TASK_DEPENDENCIES_UNMET',
+      message: `All prerequisite tasks must be done first: ${blockedBy.join(', ')}`,
+      blockedByTaskIds: blockedBy,
+    });
   }
 
   if (
@@ -134,9 +136,11 @@ export function assertReviewAllowed(input: ReviewRuleInput): void {
 export function assertApprovalAllowed(input: ApprovalRuleInput): void {
   const blockedBy = input.blockedByTaskIds;
   if (blockedBy.length > 0) {
-    throw new ConflictException(
-      `A prerequisite task is no longer done: ${blockedBy.join(', ')}`,
-    );
+    throw new ConflictException({
+      code: 'TASK_DEPENDENCIES_UNMET',
+      message: `A prerequisite task is no longer done: ${blockedBy.join(', ')}`,
+      blockedByTaskIds: blockedBy,
+    });
   }
   if (input.policyMode !== 'BEFORE_APPROVAL') {
     return;

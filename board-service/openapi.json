@@ -1310,6 +1310,7 @@
       "get": {
         "operationId": "TasksController_list",
         "summary": "List project tasks matching the combined filters",
+        "description": "Use view=list to sort or group rows. Undated tasks appear last.",
         "parameters": [
           {
             "name": "projectId",
@@ -1409,6 +1410,61 @@
             "schema": {
               "format": "date",
               "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "list"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "dueDate",
+              "enum": [
+                "dueDate",
+                "priority",
+                "status",
+                "assignee"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortDir",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "none",
+              "enum": [
+                "none",
+                "dueDate",
+                "priority",
+                "status",
+                "assignee"
+              ],
               "type": "string"
             }
           }
@@ -2388,6 +2444,387 @@
           }
         ]
       }
+    },
+    "/work/projects/{projectId}/kanban": {
+      "get": {
+        "operationId": "KanbanController_board",
+        "summary": "Read the board and the first page of cards in each column",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cardsPerColumn",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Work - Kanban"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/work/projects/{projectId}/kanban/columns/{columnId}/tasks": {
+      "get": {
+        "operationId": "KanbanController_columnTasks",
+        "summary": "Read the next page of cards in one Kanban column",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "columnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 1024,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Column ID, cards, and the next cursor"
+          },
+          "409": {
+            "description": "The card used by the cursor has left this column"
+          }
+        },
+        "tags": [
+          "Work - Kanban"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/work/projects/{projectId}/kanban/columns": {
+      "post": {
+        "operationId": "KanbanController_create",
+        "summary": "Add a column to a workflow status group",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateColumnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Work - Kanban"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/work/projects/{projectId}/kanban/columns/{columnId}": {
+      "patch": {
+        "operationId": "KanbanController_rename",
+        "summary": "Rename a column within its workflow group",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "columnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameColumnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Work - Kanban"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "KanbanController_remove",
+        "summary": "Delete an empty column while keeping every workflow group",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "columnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "boardVersion",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Column deleted"
+          },
+          "409": {
+            "description": "Board version changed, column contains tasks, or status group would be empty"
+          }
+        },
+        "tags": [
+          "Work - Kanban"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/work/projects/{projectId}/kanban/columns/order": {
+      "put": {
+        "operationId": "KanbanController_reorder",
+        "summary": "Replace the display order of all columns",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderColumnsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Work - Kanban"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/work/projects/{projectId}/tasks/{taskId}/placement": {
+      "patch": {
+        "operationId": "KanbanController_move",
+        "summary": "Move a task to a column and position using its current version",
+        "description": "Submit, review or reopen through the corresponding task workflow when required.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskPlacementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated card with placement, status and version"
+          },
+          "409": {
+            "description": "Project, task version, prerequisites, anchor card, or workflow prevents the move. See code in the response."
+          }
+        },
+        "tags": [
+          "Work - Kanban"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/work/my-tasks": {
+      "get": {
+        "operationId": "MyTasksController_list",
+        "summary": "List tasks assigned to the current user in accessible workspace projects",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Work - Tasks"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
     }
   },
   "info": {
@@ -2431,6 +2868,10 @@
     },
     {
       "name": "Internal - Work Objects",
+      "description": ""
+    },
+    {
+      "name": "Work - Kanban",
       "description": ""
     }
   ],
@@ -2487,6 +2928,14 @@
             "items": {
               "type": "string"
             }
+          },
+          "placement": {
+            "description": "Destination selected in Kanban",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskPlacementDto"
+              }
+            ]
           }
         },
         "required": [
@@ -2507,6 +2956,14 @@
             "type": "string",
             "maxLength": 2000,
             "description": "Required when requesting changes"
+          },
+          "placement": {
+            "description": "Destination selected in Kanban",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskPlacementDto"
+              }
+            ]
           }
         },
         "required": [
@@ -2637,6 +3094,9 @@
           "reason": {
             "type": "string",
             "maxLength": 1000
+          },
+          "placement": {
+            "$ref": "#/components/schemas/KanbanTargetDto"
           }
         },
         "required": [
@@ -2757,6 +3217,109 @@
         "required": [
           "content",
           "version"
+        ]
+      },
+      "CreateColumnDto": {
+        "type": "object",
+        "properties": {
+          "boardVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "statusGroup": {
+            "type": "string",
+            "enum": [
+              "TODO",
+              "IN_PROGRESS",
+              "REVIEW",
+              "DONE"
+            ]
+          }
+        },
+        "required": [
+          "boardVersion",
+          "name",
+          "statusGroup"
+        ]
+      },
+      "RenameColumnDto": {
+        "type": "object",
+        "properties": {
+          "boardVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "boardVersion",
+          "name"
+        ]
+      },
+      "ReorderColumnsDto": {
+        "type": "object",
+        "properties": {
+          "boardVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "columnIds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "boardVersion",
+          "columnIds"
+        ]
+      },
+      "TaskPlacementDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "minimum": 1
+          },
+          "targetColumnId": {
+            "type": "string"
+          },
+          "beforeTaskId": {
+            "type": "string",
+            "nullable": true,
+            "description": "ID of the next card, or null to append"
+          }
+        },
+        "required": [
+          "version",
+          "targetColumnId",
+          "beforeTaskId"
+        ]
+      },
+      "KanbanTargetDto": {
+        "type": "object",
+        "properties": {
+          "targetColumnId": {
+            "type": "string"
+          },
+          "beforeTaskId": {
+            "type": "string",
+            "nullable": true,
+            "description": "ID of the next card, or null to append"
+          }
+        },
+        "required": [
+          "targetColumnId",
+          "beforeTaskId"
         ]
       }
     }
