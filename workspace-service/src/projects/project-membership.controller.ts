@@ -1,5 +1,5 @@
-import { Controller, Get, Headers, Param } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Headers, Param, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ProjectMembershipService } from './project-membership.service';
 
 @ApiTags('Projects')
@@ -10,11 +10,13 @@ export class ProjectMembershipController {
 
   @Get('members/me')
   @ApiOperation({ summary: 'Get the authenticated user’s membership in a project' })
+  @ApiQuery({ name: 'includeProjectStatus', required: false, type: Boolean })
   getMyMembership(
     @Param('projectId') projectId: string,
     @Headers('authorization') authorization: string | undefined,
+    @Query('includeProjectStatus') includeProjectStatus?: string,
   ) {
-    return this.memberships.getMyMembership(projectId, authorization);
+    return this.memberships.getMyMembership(projectId, authorization, includeProjectStatus === 'true');
   }
 
   @Get('members/by-user/:userId')

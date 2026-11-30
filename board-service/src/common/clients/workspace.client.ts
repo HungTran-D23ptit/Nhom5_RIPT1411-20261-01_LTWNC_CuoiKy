@@ -29,6 +29,7 @@ export interface EvidencePolicy {
 interface MembershipResponse {
   userId?: unknown;
   role?: unknown;
+  projectStatus?: unknown;
 }
 
 interface EvidencePolicyResponse {
@@ -48,15 +49,17 @@ export class WorkspaceClient {
 
   constructor(private readonly httpService: HttpService) {}
 
-  async getProjectRole(
+  async getProjectMembership(
     projectId: string,
     userId: string,
     authorization: string,
-  ): Promise<ProjectRole> {
-    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me`;
+    includeProjectStatus = false,
+  ): Promise<{ userId: string; role: ProjectRole; projectStatus?: string | null }> {
+    const query = includeProjectStatus ? '?includeProjectStatus=true' : '';
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me${query}`;
     const response = await this.get<MembershipResponse>(url, authorization, true);
     const membership = this.readEnvelope(response);
-    if (typeof membership.userId !== 'string') {
+    if (typeof membership?.userId !== 'string') {
       throw new ServiceUnavailableException(
         'Workspace response is missing the authenticated user ID',
       );
@@ -75,7 +78,13 @@ export class WorkspaceClient {
         'Workspace returned an invalid project membership role',
       );
     }
-    return normalizedRole;
+    if (!includeProjectStatus) return { userId: membership.userId, role: normalizedRole };
+    const { projectStatus } = membership;
+    if (projectStatus !== null &&
+        (typeof projectStatus !== 'string' || !projectStatus.trim())) {
+      throw new ServiceUnavailableException('Workspace returned an invalid project status');
+    }
+    return { userId: membership.userId, role: normalizedRole, projectStatus };
   }
 
   async getEvidencePolicy(

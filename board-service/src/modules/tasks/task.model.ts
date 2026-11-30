@@ -9,6 +9,16 @@ export enum TaskPriority {
   NONE = 'NONE',
 }
 
+export interface ChecklistItem {
+  id: string;
+  title: string;
+  completed: boolean;
+  createdBy: string;
+  createdAt: Date;
+  updatedBy: string;
+  updatedAt: Date;
+}
+
 export interface TaskRecord extends Document {
   _id: string | ObjectId;
   projectId: string | ObjectId;
@@ -16,9 +26,11 @@ export interface TaskRecord extends Document {
   title?: string;
   description?: string;
   priority?: TaskPriority;
-  status?: string;
+  status?: string | null;
   assigneeId?: string | ObjectId | null;
   assigneeIds?: (string | ObjectId)[];
+  checklistItems?: ChecklistItem[];
+  labelIds?: string[];
   dependsOnTaskIds?: (string | ObjectId)[];
   requirementId?: string | ObjectId | null;
   requirementIds?: (string | ObjectId)[];
@@ -49,7 +61,13 @@ export type TaskAction =
   | 'RESULT_CHANGES_REQUESTED'
   | 'EVIDENCE_ATTACHED'
   | 'EVIDENCE_REPLACED'
-  | 'REQUIREMENT_LINKED';
+  | 'REQUIREMENT_LINKED'
+  | 'CHECKLIST_ITEM_ADDED'
+  | 'CHECKLIST_ITEM_UPDATED'
+  | 'CHECKLIST_ITEM_TOGGLED'
+  | 'CHECKLIST_ITEM_DELETED'
+  | 'LABELS_UPDATED'
+  | 'LABEL_REMOVED';
 
 export type TaskChanges = Record<string, { before: unknown; after: unknown }>;
 

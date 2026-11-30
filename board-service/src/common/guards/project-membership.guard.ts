@@ -1,13 +1,16 @@
 import {
   CanActivate,
+  ConflictException,
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { WorkspaceClient } from '../clients/workspace.client';
+import { ACTIVE_PROJECT_KEY } from '../decorators/active-project.decorator';
 import { PROJECT_ROLES_KEY } from '../decorators/project-roles.decorator';
 import {
   ProjectAccessContext,
@@ -39,11 +42,17 @@ export class ProjectMembershipGuard implements CanActivate {
       );
     }
 
-    const role = await this.workspaceClient.getProjectRole(
+    const requiresActiveProject = this.reflector.getAllAndOverride<boolean>(
+      ACTIVE_PROJECT_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    const membership = await this.workspaceClient.getProjectMembership(
       projectId,
       userId,
       authorization,
+      requiresActiveProject,
     );
+    const { role, projectStatus } = membership;
     const allowedRoles = this.reflector.getAllAndOverride<ProjectRole[]>(
       PROJECT_ROLES_KEY,
       [context.getHandler(), context.getClass()],
@@ -54,9 +63,20 @@ export class ProjectMembershipGuard implements CanActivate {
         'Your project role cannot perform this action',
       );
     }
+    if (requiresActiveProject) {
+      if (projectStatus === null) {
+        throw new NotFoundException('Project was not found in Workspace');
+      }
+      if (projectStatus !== 'ACTIVE') {
+        throw new ConflictException({
+          code: 'PROJECT_NOT_ACTIVE',
+          message: 'The project must be active',
+        });
+      }
+    }
 
     const projectAccess: ProjectAccessContext = {
-      userId,
+      userId: membership.userId,
       userName: this.readUserName(request.headers['x-user-name']),
       role,
       authorization,

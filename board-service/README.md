@@ -22,7 +22,9 @@ src/
     storage/                  FileStorageService, MIME whitelist, upload interceptor
     utils/                    pagination, id filters
   modules/
-    tasks/                    task CRUD, calendar, assignment and audit history
+    tasks/                    task CRUD, filters, checklist, calendar and history
+    labels/                   project label catalog and task label selection
+    comments/                 task discussion and author-owned changes
     requirements-evidence/    #47–51 requirements, evidence, Owner review
     task-results/             #52–53 result submission, review and history
     documents/                #54–56 project document library
@@ -35,8 +37,9 @@ All routes below use the gateway prefix `/api/work/projects/:projectId`.
 
 | Method | Route | Body or query |
 |---|---|---|
+| GET | `/tasks` | `q`, `assigneeId`, `labelId`, `status`, `dueFrom`, `dueTo`, `page`, `limit` |
 | POST | `/tasks` | `title`, `startDate`, `dueDate`, optional `description` and `priority` |
-| GET | `/tasks/:taskId` | Returns `version` and `blockedByTaskIds` |
+| GET | `/tasks/:taskId` | Returns `version`, `labelIds` and `blockedByTaskIds` |
 | PATCH | `/tasks/:taskId` | `version` and allowed fields |
 | GET | `/task-calendar` | `from`, `to`, optional `page` and `limit` |
 | GET | `/tasks/:taskId/history` | Optional `page` and `limit` |
@@ -69,6 +72,34 @@ prerequisites must be active and completed, and no downstream task may be
 completed. Reopen returns `affectedTaskIds` for direct dependents. A task in
 review keeps its pending result and approval is blocked while a prerequisite
 is open. [Full Work Task contract](../kế_hoạch_work_task_api.md)
+
+## Checklist, labels, comments and filters
+
+| Method | Route suffix | Body or query |
+|---|---|---|
+| GET, POST | `/tasks/:taskId/checklist` | POST takes `title` and the task `version` |
+| PATCH, DELETE | `/tasks/:taskId/checklist/:itemId` | PATCH takes the task `version` and `title` or `completed`. DELETE takes query `version` |
+| GET, POST | `/labels` | GET takes `page` and `limit`. POST takes `name` and optional `color` |
+| PATCH, DELETE | `/labels/:labelId` | PATCH takes `name`, `color`, or both. DELETE returns 204 |
+| PUT | `/tasks/:taskId/labels` | `labelIds` and task `version`. Send an empty array to clear the selection |
+| GET, POST | `/tasks/:taskId/comments` | GET takes `page` and `limit`. POST takes `content` |
+| PATCH, DELETE | `/tasks/:taskId/comments/:commentId` | PATCH takes `content` and comment `version`. DELETE takes query `version` and returns 204 |
+
+Checklist and task label writes require task edit permission. Checklist
+writes also require `ACTIVE` project status. Checklist responses contain
+`items`, `progress` (`completed`, `total`, `percent`) and the task version.
+The result submission and approval workflow controls task completion.
+
+Only Owners manage the label catalog. Names are unique within each project
+after normalization, and duplicate names return `409 LABEL_NAME_CONFLICT`.
+Deleting a label removes it from active tasks in the same transaction and
+records the changes in task history. Comments can be posted by Owners and
+Members, and only the authenticated author can edit or delete their comment.
+
+`GET /tasks` combines filter groups with AND. Repeat `assigneeId`, `labelId`
+or `status` to match any value in that group. `dueFrom` and `dueTo` accept
+inclusive dates in Vietnam time. Results are sorted by code and ID and
+returned as `{ items, meta }`. [Full checklist, labels, comments and filters contract](../kế_hoạch_work_checklist_nhãn_bình_luận_lọc_task_api.md)
 
 ## Task results (#52–53)
 
@@ -166,6 +197,11 @@ expected to expose:
   `"MEMBER"`, or `"VIEWER"` (a standard `{ "data": { ... } }` envelope is
   also accepted). The returned user ID must match the identity injected by the
   gateway.
+- Checklist writes add `?includeProjectStatus=true` to the membership
+  request. Workspace reads `projects.status` in its `MONGO_URI` database
+  and returns `projectStatus` alongside membership. Board allows writes for
+  `ACTIVE`, returns `409 PROJECT_NOT_ACTIVE` for an inactive project, and
+  returns `404` when the project record is missing or deleted.
 - `GET /projects/:projectId/policies/evidence` returning
   `{ "mode": "OPTIONAL" | "BEFORE_APPROVAL" | "SUPPLEMENT_AFTER_APPROVAL",
   "supplementDeadlineHours": 72 }`. The deadline is required for the
@@ -173,10 +209,8 @@ expected to expose:
 - `GET /projects/:projectId/members/by-user/:userId` returning the target
   member's current project role to an authenticated project Owner.
 
-Both calls forward the user's Bearer token, use a timeout, retry transient
-failures once, and fail closed if Workspace is unavailable (`503`, or `504` on
-timeout). Until Workspace implements these endpoints, project routes return
-`403`.
+Calls forward the user's Bearer token, use a timeout, retry transient failures
+once, and fail closed if Workspace is unavailable (`503`, or `504` on timeout).
 
 ## Tests
 

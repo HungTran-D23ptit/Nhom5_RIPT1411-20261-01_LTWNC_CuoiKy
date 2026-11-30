@@ -18,12 +18,15 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle('Board Service (Work)')
     .setDescription(
-      'Tasks, task history, requirements, evidence, task result review, and document library APIs',
+      'Tasks, checklist, labels, comments, requirements, evidence, task result review, and document library APIs',
     )
     .setVersion('1.0')
     .addBearerAuth()
     .addTag('Health')
     .addTag('Work - Tasks')
+    .addTag('Work - Checklist')
+    .addTag('Work - Labels')
+    .addTag('Work - Comments')
     .addTag('Work - Requirements and Evidence')
     .addTag('Work - Task Results')
     .addTag('Work - Document Library')

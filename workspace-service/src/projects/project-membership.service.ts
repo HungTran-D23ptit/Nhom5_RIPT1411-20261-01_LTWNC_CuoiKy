@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import { Connection, Types } from 'mongoose';
+import { Connection, mongo, Types } from 'mongoose';
 
 interface AuthVerification {
   valid?: boolean;
@@ -21,6 +21,12 @@ interface ProjectMembership {
   deletedAt?: Date | null;
 }
 
+interface ProjectRecord {
+  _id: string | Types.ObjectId;
+  status?: string;
+  deletedAt?: Date | null;
+}
+
 @Injectable()
 export class ProjectMembershipService {
   private readonly authUrl = (process.env.AUTH_SERVICE_URL || 'http://localhost:9001')
@@ -28,9 +34,36 @@ export class ProjectMembershipService {
 
   constructor(@InjectConnection() private readonly connection: Connection) {}
 
-  async getMyMembership(projectId: string, authorization: string | undefined) {
+  async getMyMembership(
+    projectId: string,
+    authorization: string | undefined,
+    includeProjectStatus = false,
+  ) {
     const userId = await this.getAuthenticatedUserId(authorization);
-    return { userId, role: await this.getActiveRole(projectId, userId) };
+    const role = await this.getActiveRole(projectId, userId);
+    if (!includeProjectStatus) return { userId, role };
+    return { userId, role, projectStatus: await this.getProjectStatus(projectId) };
+  }
+
+  private async getProjectStatus(projectId: string): Promise<string | null> {
+    let project: ProjectRecord | null;
+    try {
+      project = await this.connection.db.collection<ProjectRecord>('projects').findOne(
+        { _id: this.idFilter(projectId), deletedAt: null },
+        { projection: { status: 1 }, maxTimeMS: 500 },
+      );
+    } catch (error) {
+      if (error instanceof mongo.MongoOperationTimeoutError ||
+          (error instanceof mongo.MongoServerError && [50, 262].includes(Number(error.code)))) {
+        throw new GatewayTimeoutException('Project status lookup timed out');
+      }
+      throw new ServiceUnavailableException('Project status lookup is unavailable');
+    }
+    if (!project) return null;
+    if (typeof project.status !== 'string' || !project.status.trim()) {
+      throw new ServiceUnavailableException('Project status has not been configured');
+    }
+    return project.status;
   }
 
   async getMember(projectId: string, targetUserId: string, authorization: string | undefined) {

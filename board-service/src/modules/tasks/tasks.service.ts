@@ -4,21 +4,27 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { ClientSession, ObjectId } from 'mongodb';
+import { ClientSession, Filter, ObjectId } from 'mongodb';
 import {
   canWrite,
   ProjectAccessContext,
   ProjectRole,
 } from '../../common/access/project-access.types';
 import { WorkspaceClient } from '../../common/clients/workspace.client';
-import { idFilter, idToString } from '../../common/utils/id-filter';
-import { resolvePage, toPage } from '../../common/utils/pagination';
+import { canonicalId, idFilter, idToString } from '../../common/utils/id-filter';
+import { escapeRegex, resolvePage, toPage } from '../../common/utils/pagination';
 import { assertDateOrder, calendarDay, taskDay } from './task-dates';
+import {
+  assertEditableTaskState,
+  assertTaskEditor,
+  assertTaskWriter,
+} from './task-permissions';
 import {
   AssignTaskDto,
   CreateTaskDto,
   ReopenTaskDto,
   TaskCalendarDto,
+  TaskFilterDto,
   TaskPageDto,
   UpdateTaskDto,
 } from './task.dto';
@@ -45,7 +51,7 @@ export class TasksService {
     dto: CreateTaskDto,
     access: ProjectAccessContext,
   ) {
-    this.assertWriter(access);
+    assertTaskWriter(access);
     const startDate = taskDay(dto.startDate, 'startDate');
     const dueDate = taskDay(dto.dueDate, 'dueDate', true);
     assertDateOrder(startDate, dueDate);
@@ -111,26 +117,18 @@ export class TasksService {
     dto: UpdateTaskDto,
     access: ProjectAccessContext,
   ) {
-    this.assertWriter(access);
+    assertTaskWriter(access);
     return this.store.transaction(projectId, async (session) => {
       const task = await this.store.get(projectId, taskId, session);
       this.store.assertVersion(task, dto.version);
-      this.assertEditable(task);
-      if (access.role === ProjectRole.MEMBER) {
-        const assignees = taskAssignees(task);
-        const allowed =
-          assignees.includes(access.userId) ||
-          (assignees.length === 0 &&
-            idToString(task.createdBy) === access.userId);
-        if (
-          !allowed ||
-          dto.priority !== undefined ||
-          dto.startDate !== undefined
-        ) {
-          throw new ForbiddenException(
-            'Members can only edit the title and description of tasks they own or created unassigned',
-          );
-        }
+      assertTaskEditor(task, access);
+      if (
+        access.role === ProjectRole.MEMBER &&
+        (dto.priority !== undefined || dto.startDate !== undefined)
+      ) {
+        throw new ForbiddenException(
+          'Members can only edit the title and description of tasks they own or created unassigned',
+        );
       }
       const fields: Partial<TaskRecord> = {};
       if (dto.title !== undefined) fields.title = dto.title;
@@ -169,7 +167,7 @@ export class TasksService {
     dto: AssignTaskDto,
     access: ProjectAccessContext,
   ) {
-    this.assertWriter(access);
+    assertTaskWriter(access);
     this.assertAssignable(await this.store.get(projectId, taskId), dto, access);
     if (dto.assigneeId !== access.userId) {
       const role = await this.workspace.getAssigneeRole(
@@ -242,6 +240,80 @@ export class TasksService {
       this.store.history.countDocuments(filter),
     ]);
     return toPage(entries, total, page, ({ _id, ...entry }) => entry);
+  }
+
+  async list(projectId: string, query: TaskFilterDto) {
+    const filter: Filter<TaskRecord> = { projectId: idFilter(projectId), deletedAt: null };
+    const clauses: Filter<TaskRecord>[] = [];
+
+    if (query.q) {
+      const term = new RegExp(escapeRegex(query.q), 'i');
+      clauses.push({ $or: [{ code: term }, { title: term }] });
+    }
+    if (query.assigneeId?.length) {
+      const ids = [...new Set(query.assigneeId)].flatMap((id) => idFilter(id).$in);
+      clauses.push({ $or: [{ assigneeId: { $in: ids } }, { assigneeIds: { $in: ids } }] });
+    }
+    if (query.labelId?.length) {
+      filter.labelIds = { $in: query.labelId.map(canonicalId) };
+    }
+    if (query.status?.length) {
+      const statuses = new Set<string>(query.status);
+      if (statuses.has('DONE')) statuses.add('COMPLETED');
+      if (statuses.has('TODO')) statuses.add('');
+      filter.status = {
+        $in: [
+          ...Array.from(statuses, (status) => new RegExp(`^${status}$`, 'i')),
+          ...(statuses.has('TODO') ? [null] : []),
+        ],
+      };
+    }
+    if (query.dueFrom !== undefined || query.dueTo !== undefined) {
+      const from = query.dueFrom === undefined ? null : taskDay(query.dueFrom, 'dueFrom');
+      const to = query.dueTo === undefined ? null : taskDay(query.dueTo, 'dueTo', true);
+      if (from && to && from > to) {
+        throw new BadRequestException('dueTo must be on or after dueFrom');
+      }
+      filter.dueDate = { $type: 'date', ...(from && { $gte: from }), ...(to && { $lte: to }) };
+    }
+    if (clauses.length) filter.$and = clauses;
+
+    const page = resolvePage(query);
+    const [result] = await this.store.tasks
+      .aggregate<{ items: TaskRecord[]; count: { total: number }[] }>([
+        { $match: filter },
+        { $sort: { code: 1, _id: 1 } },
+        {
+          $project: {
+            code: 1,
+            title: 1,
+            status: 1,
+            assigneeId: 1,
+            assigneeIds: 1,
+            labelIds: 1,
+            dueDate: 1,
+            version: 1,
+          },
+        },
+        {
+          $facet: {
+            items: [{ $skip: page.skip }, { $limit: page.limit }],
+            count: [{ $count: 'total' }],
+          },
+        },
+      ])
+      .toArray();
+    return toPage(result.items, result.count[0]?.total ?? 0, page, (task) => ({
+      id: idToString(task._id),
+      code: task.code ?? null,
+      title: task.title ?? null,
+      status: taskStatus(task.status),
+      assigneeId: task.assigneeId ? idToString(task.assigneeId) : null,
+      assigneeIds: taskAssignees(task),
+      labelIds: task.labelIds ?? [],
+      dueDate: task.dueDate ?? null,
+      version: taskVersion(task),
+    }));
   }
 
   async calendar(projectId: string, query: TaskCalendarDto) {
@@ -489,7 +561,7 @@ export class TasksService {
     access: ProjectAccessContext,
   ): void {
     this.store.assertVersion(task, dto.version);
-    this.assertEditable(task);
+    assertEditableTaskState(task);
     if (
       access.role === ProjectRole.MEMBER &&
       (access.userId !== dto.assigneeId ||
@@ -505,20 +577,6 @@ export class TasksService {
 
   private isCurrentAssignee(task: TaskRecord, userId: string): boolean {
     return task.assigneeId === userId && task.assigneeIds === undefined;
-  }
-
-  private assertEditable(task: TaskRecord): void {
-    if (!['TODO', 'IN_PROGRESS'].includes(taskStatus(task.status))) {
-      throw new ConflictException({
-        code: 'TASK_STATE_CONFLICT',
-        message: 'Task must be TODO or IN_PROGRESS',
-      });
-    }
-  }
-
-  private assertWriter(access: ProjectAccessContext): void {
-    if (!canWrite(access.role))
-      throw new ForbiddenException('Viewers cannot change tasks');
   }
 
   private assertOwner(access: ProjectAccessContext): void {
@@ -540,6 +598,7 @@ export class TasksService {
       version: taskVersion(task),
       assigneeId: task.assigneeId ? idToString(task.assigneeId) : null,
       assigneeIds: taskAssignees(task),
+      labelIds: task.labelIds ?? [],
       assignedAt: task.assignedAt ?? null,
       startDate: task.startDate ?? null,
       dueDate: task.dueDate ?? null,

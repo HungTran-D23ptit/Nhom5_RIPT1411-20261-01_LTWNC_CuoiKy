@@ -25,6 +25,7 @@ import {
   DeleteTaskQueryDto,
   ReopenTaskDto,
   TaskCalendarDto,
+  TaskFilterDto,
   TaskPageDto,
   UpdateTaskDto,
 } from './task.dto';
@@ -36,6 +37,12 @@ import { TasksService } from './tasks.service';
 @Controller('work/projects/:projectId')
 export class TasksController {
   constructor(private readonly tasks: TasksService) {}
+
+  @Get('tasks')
+  @ApiOperation({ summary: 'List project tasks matching the combined filters' })
+  list(@Param('projectId') projectId: string, @Query() dto: TaskFilterDto) {
+    return this.tasks.list(projectId, dto);
+  }
 
   @Post('tasks')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)

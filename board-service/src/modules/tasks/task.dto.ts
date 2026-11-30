@@ -1,7 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsArray,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsString,
@@ -12,9 +16,9 @@ import {
 } from 'class-validator';
 import { TaskPriority } from './task.model';
 
-const Trim = () =>
+export const Trim = () =>
   Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
-const WhenProvided = () => ValidateIf((_object, value) => value !== undefined);
+export const WhenProvided = () => ValidateIf((_object, value) => value !== undefined);
 
 export class CreateTaskDto {
   @ApiProperty({ maxLength: 200 })
@@ -136,4 +140,65 @@ export class TaskCalendarDto extends TaskPageDto {
   @ApiProperty({ example: '2026-12-31' })
   @IsString()
   to!: string;
+}
+
+const TASK_FILTER_STATUSES = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const;
+type TaskFilterStatus = (typeof TASK_FILTER_STATUSES)[number];
+
+const QueryList = () => Transform(({ value }) => {
+  if (typeof value === 'string') return [value.trim()];
+  if (Array.isArray(value)) {
+    return value.map((entry) => typeof entry === 'string' ? entry.trim() : entry);
+  }
+  return value;
+});
+
+export class TaskFilterDto extends TaskPageDto {
+  @ApiPropertyOptional({ description: 'Substring of the task code or title', maxLength: 200 })
+  @WhenProvided()
+  @Trim()
+  @IsString()
+  @MaxLength(200)
+  q?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Repeat this query key for multiple assignees' })
+  @WhenProvided()
+  @QueryList()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(128, { each: true })
+  assigneeId?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: 'Repeat this query key for multiple labels' })
+  @WhenProvided()
+  @QueryList()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(128, { each: true })
+  labelId?: string[];
+
+  @ApiPropertyOptional({ enum: [...TASK_FILTER_STATUSES], isArray: true, description: 'Repeat this query key for multiple statuses' })
+  @WhenProvided()
+  @QueryList()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
+  @IsIn(TASK_FILTER_STATUSES, { each: true })
+  status?: TaskFilterStatus[];
+
+  @ApiPropertyOptional({ format: 'date', example: '2026-12-01' })
+  @WhenProvided()
+  @IsString()
+  dueFrom?: string;
+
+  @ApiPropertyOptional({ format: 'date', example: '2026-12-31' })
+  @WhenProvided()
+  @IsString()
+  dueTo?: string;
 }

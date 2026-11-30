@@ -9,7 +9,7 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Filter, MongoServerError, ObjectId } from 'mongodb';
 import { Connection } from 'mongoose';
 import { isDeepStrictEqual } from 'node:util';
-import { idFilter, idToString } from '../../common/utils/id-filter';
+import { canonicalId, idFilter, idToString } from '../../common/utils/id-filter';
 import {
   isDoneStatus,
   TaskAction,
@@ -21,6 +21,7 @@ import {
 } from './task.model';
 
 const CODE_MISSING: Filter<TaskRecord> = { code: { $in: [null, ''] } };
+const LABEL_DETACH_BATCH_SIZE = 100;
 
 @Injectable()
 export class TaskStore implements OnModuleInit {
@@ -64,6 +65,8 @@ export class TaskStore implements OnModuleInit {
       },
     );
     await this.tasks.createIndex({ projectId: 1, deletedAt: 1, dueDate: 1 });
+    await this.tasks.createIndex({ projectId: 1, deletedAt: 1, code: 1, _id: 1 });
+    await this.tasks.createIndex({ projectId: 1, deletedAt: 1, labelIds: 1 });
     await this.tasks.createIndex({
       projectId: 1,
       deletedAt: 1,
@@ -119,9 +122,7 @@ export class TaskStore implements OnModuleInit {
     projectId: string,
     run: (session: ClientSession) => Promise<T>,
   ): Promise<T> {
-    const lockId = ObjectId.isValid(projectId)
-      ? new ObjectId(projectId).toHexString()
-      : projectId;
+    const lockId = canonicalId(projectId);
     try {
       await this.locks.updateOne(
         { _id: lockId },
@@ -231,18 +232,89 @@ export class TaskStore implements OnModuleInit {
     reason: string | null = null,
   ): Promise<void> {
     await this.history.insertOne(
-      {
-        projectId: idToString(task.projectId),
-        taskId: idToString(task._id),
-        version: taskVersion(task),
-        action,
-        actorId,
-        occurredAt,
-        changes,
-        reason,
-      },
+      this.historyEntry(task, action, actorId, occurredAt, changes, reason),
       { session },
     );
+  }
+
+  async detachLabel(
+    projectId: string,
+    labelId: string,
+    actorId: string,
+    session: ClientSession,
+  ): Promise<void> {
+    // The label catalog uses a canonical project ID. Older tasks can store a hex ID as a string.
+    const projectIds = idFilter(projectId).$in;
+    const scope: Filter<TaskRecord> = {
+      projectId: {
+        $in: ObjectId.isValid(projectId)
+          ? [...projectIds, new RegExp(`^${canonicalId(projectId)}$`, 'i')]
+          : projectIds,
+      },
+      deletedAt: null,
+    };
+    const now = new Date();
+    while (true) {
+      // MongoDB 7 rejects the timed getMore sent by the driver inside this transaction.
+      const tasks = await this.tasks.find(
+        { ...scope, labelIds: labelId },
+        {
+          session,
+          projection: { projectId: 1, version: 1, labelIds: 1 },
+          limit: LABEL_DETACH_BATCH_SIZE,
+          batchSize: LABEL_DETACH_BATCH_SIZE,
+          singleBatch: true,
+        },
+      ).toArray();
+      if (!tasks.length) return;
+
+      const changes = tasks.map((task) => ({
+        task,
+        labelIds: task.labelIds!.filter((id) => id !== labelId),
+        version: taskVersion(task) + 1,
+      }));
+      const { matchedCount } = await this.tasks.bulkWrite(
+        changes.map(({ task, labelIds, version }) => ({
+          updateOne: {
+            filter: { ...scope, _id: task._id, version: task.version ?? null },
+            update: { $set: { labelIds, version, updatedAt: now } },
+          },
+        })),
+        { session },
+      );
+      if (matchedCount !== tasks.length) {
+        throw new ConflictException('A task changed while removing the label');
+      }
+
+      await this.history.insertMany(
+        changes.map(({ task, labelIds, version }) =>
+          this.historyEntry({ ...task, version }, 'LABEL_REMOVED', actorId, now, {
+            labelIds: { before: task.labelIds, after: labelIds },
+          }),
+        ),
+        { session },
+      );
+    }
+  }
+
+  private historyEntry(
+    task: TaskRecord,
+    action: TaskAction,
+    actorId: string,
+    occurredAt: Date,
+    changes: TaskChanges,
+    reason: string | null = null,
+  ): TaskHistoryRecord {
+    return {
+      projectId: idToString(task.projectId),
+      taskId: idToString(task._id),
+      version: taskVersion(task),
+      action,
+      actorId,
+      occurredAt,
+      changes,
+      reason,
+    };
   }
 
   async change(
