@@ -175,6 +175,11 @@ export interface SnapshotDataQuality {
   missingApprovedAtCount: number;
   excludedByMissingBasisCount: number;
   excludedByMissingBasisTaskIds: string[];
+  /** Board-only: task bị loại khi chuyển đổi nguồn (nhiều người phụ trách, thiếu hạn...). */
+  sourceExcludedCount?: number;
+  sourceExcludedTasks?: { taskId: string; reason: string }[];
+  /** Board-only: nguồn chưa lưu lịch sử hạn theo lần nộp, hạn áp dụng = hạn hiện tại của task. */
+  dueHistoryUnavailable?: boolean;
 }
 
 const ISO_TIMESTAMP_PATTERN =

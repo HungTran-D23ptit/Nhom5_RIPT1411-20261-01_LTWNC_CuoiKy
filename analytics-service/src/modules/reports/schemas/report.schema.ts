@@ -202,6 +202,15 @@ export class SnapshotDataQuality {
 
   @Prop({ type: [String], default: [] })
   excludedByMissingBasisTaskIds!: string[];
+
+  @Prop({ min: 0 })
+  sourceExcludedCount?: number;
+
+  @Prop({ type: [{ _id: false, taskId: { type: String, required: true }, reason: { type: String, required: true } }], default: undefined })
+  sourceExcludedTasks?: { taskId: string; reason: string }[];
+
+  @Prop({ type: Boolean })
+  dueHistoryUnavailable?: boolean;
 }
 
 export const SnapshotDataQualitySchema = SchemaFactory.createForClass(SnapshotDataQuality);

@@ -1,17 +1,70 @@
-import { Controller, Get, Injectable, Module, Param, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Injectable, Module, Optional, Param, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectConnection } from '@nestjs/mongoose';
+import { Connection, Types } from 'mongoose';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CommonModule } from '../../common/common.module';
 import { AnalyticsPermissionsService } from '../../common/access/analytics-permissions.service';
 import { AuthUser } from '../../common/decorators/auth-user.decorator';
 import { AuthenticatedUser } from '../../common/auth/auth.types';
 import { AnalysisTask, calculateOverview, validateSourceTasks } from './analysis.calculator';
+import { mapWorkTasks, SourceDataQuality, TaskSourceResult, WorkTaskRecord, WorkTaskResultRecord } from './board-task.source';
+
+export const WORK_CONNECTION_NAME = 'work';
+const WORK_QUERY_TIMEOUT_MS = 1500;
 
 @Injectable()
 export class AnalysisSource {
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() @InjectConnection(WORK_CONNECTION_NAME) private readonly workConnection?: Connection,
+  ) {}
 
   async tasks(projectId: string): Promise<AnalysisTask[]> {
+    return (await this.load(projectId)).tasks;
+  }
+
+  /** Development fixture cho `demo-analytics`; các dự án khác đọc trực tiếp Board (Work DB). */
+  async load(projectId: string): Promise<TaskSourceResult> {
+    const fixture = this.developmentFixture(projectId);
+    if (fixture) return { tasks: fixture };
+    return this.loadFromBoard(projectId);
+  }
+
+  private async loadFromBoard(projectId: string): Promise<TaskSourceResult> {
+    const db = this.workConnection?.db;
+    if (!db) throw new ServiceUnavailableException('Board work database is unavailable');
+    const projectIds: (string | Types.ObjectId)[] = Types.ObjectId.isValid(projectId)
+      ? [projectId, new Types.ObjectId(projectId)]
+      : [projectId];
+    try {
+      const rawTasks = await db
+        .collection<WorkTaskRecord>('tasks')
+        .find(
+          { projectId: { $in: projectIds }, deletedAt: null } as never,
+          {
+            projection: { _id: 1, title: 1, status: 1, priority: 1, dueDate: 1, createdAt: 1, assigneeId: 1, assigneeIds: 1, cancelled: 1 },
+            maxTimeMS: WORK_QUERY_TIMEOUT_MS,
+          },
+        )
+        .toArray();
+      const taskIds = rawTasks.map((t) => String(t._id));
+      const rawResults = taskIds.length
+        ? await db
+            .collection<WorkTaskResultRecord>('task_results')
+            .find(
+              { projectId: { $in: projectIds }, taskId: { $in: taskIds }, status: { $in: ['PENDING', 'APPROVED'] } } as never,
+              { projection: { _id: 0, taskId: 1, attempt: 1, status: 1, createdAt: 1, 'review.reviewedAt': 1 }, maxTimeMS: WORK_QUERY_TIMEOUT_MS },
+            )
+            .toArray()
+        : [];
+      return mapWorkTasks(rawTasks, rawResults);
+    } catch {
+      throw new ServiceUnavailableException('Board work database query failed');
+    }
+  }
+
+  private developmentFixture(projectId: string): AnalysisTask[] | null {
     if (
       this.config.get('ANALYTICS_DEV_MODE') === true &&
       this.config.get('NODE_ENV') === 'development' &&
@@ -89,7 +142,7 @@ export class AnalysisSource {
         },
       ];
     }
-    throw new ServiceUnavailableException('Board analytics source is not integrated yet');
+    return null;
   }
 }
 
@@ -102,10 +155,10 @@ export class AnalysisController {
     private readonly source: AnalysisSource,
   ) {}
 
-  private async loadValidatedTasks(projectId: string): Promise<AnalysisTask[]> {
-    const rawTasks = await this.source.tasks(projectId);
+  private async loadValidatedTasks(projectId: string): Promise<{ tasks: AnalysisTask[]; sourceQuality?: SourceDataQuality }> {
+    const { tasks: rawTasks, sourceQuality } = await this.source.load(projectId);
     try {
-      return validateSourceTasks(rawTasks);
+      return { tasks: validateSourceTasks(rawTasks), ...(sourceQuality ? { sourceQuality } : {}) };
     } catch {
       throw new ServiceUnavailableException('Task analytics source returned invalid data');
     }
@@ -129,10 +182,11 @@ export class AnalysisController {
     @AuthUser() user: AuthenticatedUser,
   ) {
     const context = await this.access.require(user, projectId, 'analytics.view');
-    const tasks = await this.loadValidatedTasks(projectId);
+    const { tasks, sourceQuality } = await this.loadValidatedTasks(projectId);
     return {
       ...calculateOverview(tasks),
       dataSource: context.mode === 'development' ? 'DEVELOPMENT_FIXTURE' : 'BOARD',
+      ...(sourceQuality ? { sourceQuality } : {}),
     };
   }
 
@@ -144,7 +198,7 @@ export class AnalysisController {
     @AuthUser() user: AuthenticatedUser,
   ) {
     await this.access.require(user, projectId, 'analytics.view');
-    const tasks = (await this.loadValidatedTasks(projectId)).filter((t) => !t.cancelled);
+    const tasks = (await this.loadValidatedTasks(projectId)).tasks.filter((t) => !t.cancelled);
     calculateOverview(tasks);
     return [...new Set(tasks.map((t) => t.assigneeId))].map((userId) => ({
       userId,

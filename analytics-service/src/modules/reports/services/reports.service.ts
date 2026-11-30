@@ -154,7 +154,11 @@ export class ReportsService {
     scopeFilter: ReportScopeFilter;
     emptyErrorPrefix: string;
   }): Promise<ReportSnapshotRecord> {
-    const rawSourceTasks = await this.source.tasks(params.projectId);
+    // `load` trả kèm chất lượng nguồn Board; giữ tương thích với nguồn chỉ có `tasks()`.
+    const { tasks: rawSourceTasks, sourceQuality } =
+      typeof this.source.load === 'function'
+        ? await this.source.load(params.projectId)
+        : { tasks: await this.source.tasks(params.projectId), sourceQuality: undefined };
     let validatedSourceTasks: AnalysisTask[];
     try {
       validatedSourceTasks = validateSourceTasks(rawSourceTasks);
@@ -162,11 +166,12 @@ export class ReportsService {
       throw new ServiceUnavailableException('Task analytics source returned invalid data');
     }
 
-    const { tasks, dataQuality } = filterTasksByReportScope(validatedSourceTasks, {
+    const { tasks, dataQuality: scopeQuality } = filterTasksByReportScope(validatedSourceTasks, {
       type: params.type,
       subjectUserId: params.subjectUserId,
       scope: params.scopeFilter,
     });
+    const dataQuality = sourceQuality ? { ...scopeQuality, ...sourceQuality } : scopeQuality;
 
     if (!tasks.length) {
       const missingNote =

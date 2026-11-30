@@ -48,6 +48,15 @@ export class SnapshotDataQualityResponseDto {
 
   @ApiProperty({ type: [String], example: [] })
   excludedByMissingBasisTaskIds!: string[];
+
+  @ApiPropertyOptional({ example: 1, description: 'Board: số task bị loại khi chuyển đổi nguồn' })
+  sourceExcludedCount?: number;
+
+  @ApiPropertyOptional({ example: [{ taskId: 't-9', reason: 'MULTIPLE_ASSIGNEES' }], description: 'MULTIPLE_ASSIGNEES | UNASSIGNED | MISSING_DUE_DATE | UNSUPPORTED_STATUS | INVALID_RECORD' })
+  sourceExcludedTasks?: { taskId: string; reason: string }[];
+
+  @ApiPropertyOptional({ example: true, description: 'Board chưa lưu lịch sử hạn theo lần nộp; hạn áp dụng = hạn hiện tại' })
+  dueHistoryUnavailable?: boolean;
 }
 
 export class SnapshotOverviewResponseDto {
