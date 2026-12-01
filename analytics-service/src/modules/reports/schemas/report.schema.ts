@@ -35,6 +35,7 @@ export const REPORT_AUDIT_ACTIONS = [
   'FINALIZE',
   'PUBLISH',
   'MEMBER_COMMENT',
+  'SHARE',
 ] as const;
 export type ReportAuditAction = (typeof REPORT_AUDIT_ACTIONS)[number];
 
@@ -305,6 +306,9 @@ export class ReportAuditChanges {
 
   @Prop({ type: String, enum: REPORT_STATUSES })
   toStatus?: ReportStatus;
+
+  @Prop({ type: [String], default: undefined })
+  viewerIds?: string[];
 }
 
 export const ReportAuditChangesSchema = SchemaFactory.createForClass(ReportAuditChanges);

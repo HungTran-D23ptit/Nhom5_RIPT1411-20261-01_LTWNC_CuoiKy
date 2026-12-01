@@ -786,6 +786,44 @@ export class ReportsRepository {
     return (updated as unknown as ReportRecord) ?? null;
   }
 
+  /**
+   * Mục chia sẻ báo cáo cá nhân: thay danh sách người được xem (`viewerGrants`) theo đúng revision.
+   * Không đổi nội dung báo cáo nên áp dụng được ở mọi trạng thái; chỉ báo cáo PERSONAL.
+   */
+  async setViewerGrantsByRevision(params: {
+    reportId: string;
+    projectId: string;
+    revision: number;
+    viewerIds: string[];
+    actorId: string;
+  }): Promise<ReportRecord | null> {
+    const updated = await this.reportModel
+      .findOneAndUpdate(
+        {
+          _id: params.reportId,
+          projectId: params.projectId,
+          type: 'PERSONAL',
+          revision: params.revision,
+        },
+        {
+          $set: { viewerGrants: params.viewerIds },
+          $inc: { revision: 1 },
+          $push: {
+            auditEvents: {
+              action: 'SHARE',
+              actorId: params.actorId,
+              at: new Date(),
+              revision: params.revision,
+              changes: { viewerIds: params.viewerIds },
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      )
+      .lean();
+    return (updated as unknown as ReportRecord) ?? null;
+  }
+
   async refreshDraftByRevision(params: {
     reportId: string;
     projectId: string;

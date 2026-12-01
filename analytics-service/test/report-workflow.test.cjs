@@ -15,7 +15,7 @@ const memberB = { id: 'm-b', accountRole: 'USER' };
 const reportId = '507f1f77bcf86cd799439031';
 const OWNER_PERMS = [
   'analytics.view', 'report.create', 'report.read.all', 'report.read.draft', 'report.update',
-  'report.delete', 'report.finalize', 'report.publish', 'report.export',
+  'report.delete', 'report.finalize', 'report.publish', 'report.export', 'report.share',
 ];
 const MEMBER_PERMS = ['analytics.view', 'report.read.own', 'report.read.project'];
 
@@ -243,4 +243,38 @@ test('63/64/65/67: schema stores trace, member comments and lifecycle timestamps
   const pcsv = exporter.generateExportFile({ report: personal, format: 'csv', canReadAllDetails: true }).buffer.toString('utf8');
   assert.match(pcsv, /Tổng giờ đã bấm giờ/);
   assert.equal(exporter.generateExportFile({ report: personal, format: 'pdf', canReadAllDetails: true }).buffer.subarray(0, 5).toString(), '%PDF-');
+});
+
+test('share: Owner grants/revokes viewers on a PERSONAL report; shared viewers read it only once published', async () => {
+  const personal = baseReport({ type: 'PERSONAL', subjectUserId: 'm-a' });
+  const { store, owner: svc, member } = setup(personal);
+  const viewerB = { id: 'm-b', accountRole: 'USER' };
+  const viewerC = { id: 'm-c', accountRole: 'USER' };
+  const VIEWER_PERMS = ['analytics.view', 'report.read.shared'];
+  const repo = new ReportsRepository(fakeModel(store));
+  const viewer = new ReportsService(repo, access(VIEWER_PERMS), { tasks: async () => [] });
+
+  await assert.rejects(() => member.shareReport('p', reportId, 1, ['m-b'], memberA), (e) => e.status === 403);
+  await assert.rejects(() => svc.shareReport('p', reportId, 9, ['m-b'], owner), (e) => e.status === 409);
+  await assert.rejects(() => svc.shareReport('p', reportId, 1, ['  '], owner), (e) => e.status === 400);
+
+  const res = await svc.shareReport('p', reportId, 1, ['m-b', ' m-b ', 'm-a'], owner);
+  assert.deepEqual(res.viewerGrants, ['m-b']); // bỏ trùng và bỏ chính người được đánh giá
+  assert.equal(res.revision, 2);
+  const audit = store.get(reportId).auditEvents.at(-1);
+  assert.equal(audit.action, 'SHARE');
+  assert.deepEqual(audit.changes.viewerIds, ['m-b']);
+
+  // Bản nháp: người được chia sẻ vẫn chưa xem được.
+  await assert.rejects(() => viewer.detail('p', reportId, viewerB), (e) => e.status === 404);
+  store.get(reportId).status = 'PUBLISHED';
+  assert.equal((await viewer.detail('p', reportId, viewerB)).subjectUserId, 'm-a');
+  await assert.rejects(() => viewer.detail('p', reportId, viewerC), (e) => e.status === 404);
+
+  // Chia sẻ áp dụng cả khi đã công bố (không đổi nội dung); danh sách rỗng = thu hồi.
+  await svc.shareReport('p', reportId, 2, [], owner);
+  await assert.rejects(() => viewer.detail('p', reportId, viewerB), (e) => e.status === 404);
+
+  const project = setup();
+  await assert.rejects(() => project.owner.shareReport('p', reportId, 1, ['m-b'], owner), (e) => e.status === 400);
 });

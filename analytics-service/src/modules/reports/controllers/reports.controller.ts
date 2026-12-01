@@ -36,6 +36,8 @@ import {
   MemberCommentDto,
   MemberCommentResultDto,
   ReportRevisionDto,
+  ReportShareResultDto,
+  ShareReportDto,
   ReportStatusTransitionResultDto,
 } from '../dtos/report-workflow.dto';
 import { ReportsService } from '../services/reports.service';
@@ -232,6 +234,23 @@ export class ReportsController {
     @AuthUser() user: AuthenticatedUser,
   ) {
     return this.reportsService.upsertMemberComment(projectId, reportId, memberId, dto.revision, dto.content, user);
+  }
+
+  @Put(':reportId/viewers')
+  @ApiOperation({ summary: 'Share a PERSONAL report: replace the list of members allowed to view it (empty revokes all)' })
+  @ApiParam({ name: 'projectId', example: 'demo-analytics' })
+  @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
+  @ApiOkResponse({ type: SwaggerResponse(ReportShareResultDto) })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto })
+  @ApiConflictResponse({ type: ApiErrorResponseDto, description: 'Revision mismatch' })
+  share(
+    @Param('projectId') projectId: string,
+    @Param('reportId') reportId: string,
+    @Body() dto: ShareReportDto,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.reportsService.shareReport(projectId, reportId, dto.revision, dto.viewerIds, user);
   }
 
   @Delete(':reportId')

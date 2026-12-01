@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsString, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsInt, IsString, MaxLength, Min } from 'class-validator';
 
 /** Body cho chốt (mục 65) và công bố (mục 67): revision hiện tại để chống ghi đè đồng thời. */
 export class ReportRevisionDto {
@@ -15,6 +15,27 @@ export class MemberCommentDto extends ReportRevisionDto {
   @IsString()
   @MaxLength(4000)
   content!: string;
+}
+
+/** Body chia sẻ báo cáo cá nhân: danh sách đầy đủ người được xem (rỗng = thu hồi hết). */
+export class ShareReportDto extends ReportRevisionDto {
+  @ApiProperty({ type: [String], maxItems: 50, example: ['user-2', 'user-3'] })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  viewerIds!: string[];
+}
+
+export class ReportShareResultDto {
+  @ApiProperty({ example: '6748e1a2b3c4d5e6f7a8b9c0' })
+  id!: string;
+
+  @ApiProperty({ example: 5 })
+  revision!: number;
+
+  @ApiProperty({ type: [String], example: ['user-2'] })
+  viewerGrants!: string[];
 }
 
 export class ReportStatusTransitionResultDto {

@@ -39,6 +39,7 @@ export interface ReportAuditChangesRecord {
   memberComment?: string;
   fromStatus?: ReportStatus;
   toStatus?: ReportStatus;
+  viewerIds?: string[];
 }
 
 export interface ReportMemberCommentRecord {
@@ -171,6 +172,12 @@ export interface ReportStatusTransitionResult {
   revision: number;
   finalizedAt?: Date | null;
   publishedAt?: Date | null;
+}
+
+export interface ReportShareResult {
+  id: unknown;
+  revision: number;
+  viewerGrants: string[];
 }
 
 export interface MemberCommentResult {

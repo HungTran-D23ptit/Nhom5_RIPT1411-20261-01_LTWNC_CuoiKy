@@ -40,6 +40,7 @@ import {
   MemberCommentResult,
   PublicProjectReportSummary,
   ReportMemberCommentRecord,
+  ReportShareResult,
   ReportStatusTransitionResult,
   ReportAuditChangesRecord,
   ReportListResult,
@@ -757,6 +758,47 @@ export class ReportsService {
       throw new ConflictException('Report is not editable or revision changed; reload the report');
     }
     return { id: updated._id, revision: updated.revision, memberComments: updated.memberComments ?? next };
+  }
+
+  /**
+   * Chia sẻ báo cáo CÁ NHÂN cho thành viên khác xem (quyền `report.share`).
+   * Thay toàn bộ danh sách; rỗng = thu hồi hết. Người được chia sẻ cần thêm quyền
+   * `report.read.shared` và chỉ xem được khi báo cáo đã công bố (theo `canReadReport`).
+   * Người ngoài dự án không gọi được API nào của dự án (guard thành viên), nên chia sẻ không mở
+   * quyền cho người ngoài.
+   */
+  async shareReport(
+    rawProjectId: string,
+    reportId: string,
+    revision: number,
+    rawViewerIds: string[],
+    user: AuthenticatedUser,
+  ): Promise<ReportShareResult> {
+    const projectId = this.normalizeProjectId(rawProjectId);
+    await this.access.require(user, projectId, 'report.share');
+    const report = await this.findReportOrThrow(projectId, reportId);
+    if (report.type !== 'PERSONAL') {
+      throw new BadRequestException(
+        'Chỉ chia sẻ được báo cáo cá nhân; báo cáo dự án hiển thị theo quyền report.read.project.',
+      );
+    }
+    const viewerIds = [...new Set((rawViewerIds ?? []).map((id) => (typeof id === 'string' ? id.trim() : '')))];
+    if (viewerIds.some((id) => !id || id.length > 120)) {
+      throw new BadRequestException('Invalid viewerIds');
+    }
+    // Người được đánh giá đã tự xem báo cáo của mình (report.read.own), không cần cấp thêm.
+    const grants = viewerIds.filter((id) => id !== report.subjectUserId);
+    const updated = await this.repository.setViewerGrantsByRevision({
+      reportId,
+      projectId,
+      revision,
+      viewerIds: grants,
+      actorId: user.id,
+    });
+    if (!updated) {
+      throw new ConflictException('Report is not editable or revision changed; reload the report');
+    }
+    return { id: updated._id, revision: updated.revision, viewerGrants: updated.viewerGrants ?? grants };
   }
 
   private async findReportOrThrow(projectId: string, reportId: string): Promise<ReportRecord> {
