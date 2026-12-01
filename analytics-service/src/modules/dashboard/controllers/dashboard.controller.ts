@@ -1,4 +1,4 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Req, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiForbiddenResponse,
@@ -11,6 +11,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
+import { AuthenticatedRequest } from '../../../common/auth/auth.types';
 import { DashboardStats } from '../dtos/dashboard-stats.dto';
 import { DashboardService } from '../services/dashboard.service';
 
@@ -29,7 +30,10 @@ export class DashboardController {
   @ApiForbiddenResponse({ description: 'The authenticated user is not a project member' })
   @ApiServiceUnavailableResponse({ description: 'A dependency is unavailable' })
   @ApiGatewayTimeoutResponse({ description: 'A dependency timed out' })
-  getDashboard(@Param('projectId') projectId: string): Promise<DashboardStats> {
-    return this.dashboardService.getDashboard(projectId);
+  getDashboard(
+    @Param('projectId') projectId: string,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<DashboardStats> {
+    return this.dashboardService.getDashboard(projectId, request.projectRole === 'OWNER');
   }
 }

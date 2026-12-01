@@ -13,11 +13,8 @@ import {
   TaskResultDecision,
   TaskResultStatus,
 } from '../schemas/task-result.schema';
-import {
-  DependencyState,
-  isDoneStatus,
-  TaskSnapshot,
-} from './task-reference.service';
+import { isDoneStatus } from '../../tasks/task.model';
+import { TaskSnapshot } from './task-reference.service';
 
 export interface EvidenceCandidate {
   id: string;
@@ -29,7 +26,7 @@ export interface SubmissionRuleInput {
   task: TaskSnapshot;
   access: ProjectAccessContext;
   hasPendingSubmission: boolean;
-  dependencies: DependencyState[];
+  blockedByTaskIds: string[];
   policyMode: EvidencePolicyMode;
   requestedEvidenceIds: string[];
   evidence: EvidenceCandidate[];
@@ -45,7 +42,7 @@ export interface ReviewRuleInput {
 
 export interface ApprovalRuleInput {
   policyMode: EvidencePolicyMode;
-  dependencies: DependencyState[];
+  blockedByTaskIds: string[];
   evidenceStatuses: string[];
 }
 
@@ -54,14 +51,6 @@ const SUBMITTABLE_EVIDENCE_STATUSES: ReadonlySet<string> = new Set([
   'NEEDS_SUPPLEMENT',
   'APPROVED',
 ]);
-
-export function findUnfinishedDependencies(
-  dependencies: DependencyState[],
-): string[] {
-  return dependencies
-    .filter((dependency) => !isDoneStatus(dependency.status))
-    .map((dependency) => dependency.taskId);
-}
 
 export function assertSubmissionAllowed(input: SubmissionRuleInput): void {
   if (!canWrite(input.access.role)) {
@@ -85,11 +74,13 @@ export function assertSubmissionAllowed(input: SubmissionRuleInput): void {
     );
   }
 
-  const blockedBy = findUnfinishedDependencies(input.dependencies);
+  const blockedBy = input.blockedByTaskIds;
   if (blockedBy.length > 0) {
-    throw new ConflictException(
-      `All prerequisite tasks must be done first: ${blockedBy.join(', ')}`,
-    );
+    throw new ConflictException({
+      code: 'TASK_DEPENDENCIES_UNMET',
+      message: `All prerequisite tasks must be done first: ${blockedBy.join(', ')}`,
+      blockedByTaskIds: blockedBy,
+    });
   }
 
   if (
@@ -143,11 +134,13 @@ export function assertReviewAllowed(input: ReviewRuleInput): void {
 }
 
 export function assertApprovalAllowed(input: ApprovalRuleInput): void {
-  const blockedBy = findUnfinishedDependencies(input.dependencies);
+  const blockedBy = input.blockedByTaskIds;
   if (blockedBy.length > 0) {
-    throw new ConflictException(
-      `A prerequisite task is no longer done: ${blockedBy.join(', ')}`,
-    );
+    throw new ConflictException({
+      code: 'TASK_DEPENDENCIES_UNMET',
+      message: `A prerequisite task is no longer done: ${blockedBy.join(', ')}`,
+      blockedByTaskIds: blockedBy,
+    });
   }
   if (input.policyMode !== 'BEFORE_APPROVAL') {
     return;

@@ -99,6 +99,6 @@ export class DashboardStats {
   @ApiProperty({ minimum: 0, maximum: 100 })
   completionRate!: number;
 
-  @ApiProperty({ type: [MemberTaskStats] })
+  @ApiProperty({ type: [MemberTaskStats], description: 'Per-user statistics for project Owners. Other members receive an empty array.' })
   tasksByMember!: MemberTaskStats[];
 }

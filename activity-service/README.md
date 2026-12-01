@@ -46,6 +46,12 @@ makes the Work outbox retries safe.
 The list is newest first and filters by `action`, `source`, `entityType`,
 `entityId`, `actorId`, `from`, `to`, with `page` and `limit` (max 100).
 
+Work Overview calls `GET /api/activities/projects/:projectId?page=1&limit=10`
+through the gateway. Both list and detail verify the current membership and the
+existence of the project through Workspace on every request. The feed orders by
+`occurredAt` and then `_id`, both descending, so delayed events are placed
+by the time they happened.
+
 ## Notifications (#58)
 
 | Method | Route | Purpose |

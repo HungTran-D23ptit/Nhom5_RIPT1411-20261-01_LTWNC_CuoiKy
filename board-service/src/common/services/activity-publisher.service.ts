@@ -5,7 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model } from 'mongoose';
 import { ActivityClient } from '../clients/activity.client';
 import { ActivityEventPayload } from '../interfaces/activity-event.interface';
 import {
@@ -55,6 +55,15 @@ export class ActivityPublisherService implements OnModuleInit, OnModuleDestroy {
       );
       await this.enqueue(event, error);
     }
+  }
+
+  async queue(event: ActivityEventPayload, session: ClientSession): Promise<void> {
+    await this.outboxModel.create([{
+      eventId: event.eventId,
+      payload: event,
+      status: ActivityOutboxStatus.PENDING,
+      nextAttemptAt: new Date(),
+    }], { session });
   }
 
   async flushPending(): Promise<number> {
