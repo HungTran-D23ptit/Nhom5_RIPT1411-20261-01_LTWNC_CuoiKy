@@ -29,6 +29,7 @@ export class ProjectMembershipGuard implements CanActivate {
       projectId,
       user.userId,
       user.authorization,
+      true,
     );
     request.projectAccess = { ...user, role };
     return true;

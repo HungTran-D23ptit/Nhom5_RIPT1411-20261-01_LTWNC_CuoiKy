@@ -10,6 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { isAxiosError } from 'axios';
 import { firstValueFrom } from 'rxjs';
+import { ProjectRole } from '../auth/auth.types';
 import { withRetry } from '../http/resilient-request';
 
 interface MembershipResponse {
@@ -38,8 +39,8 @@ export class WorkspaceClient {
     projectId: string,
     userId: string,
     authorization: string,
-  ): Promise<void> {
-    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me`;
+  ): Promise<ProjectRole> {
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me?requireExistingProject=true`;
     let body: WorkspaceResponse | null;
     try {
       const response = await withRetry(() =>
@@ -89,5 +90,6 @@ export class WorkspaceClient {
         'Workspace returned an invalid membership role',
       );
     }
+    return role;
   }
 }

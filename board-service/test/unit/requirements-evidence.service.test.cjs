@@ -76,6 +76,12 @@ const ownerAccess = {
   authorization: 'Bearer test-token',
 };
 
+const taskStore = {
+  transaction: async (_projectId, run) => run({}),
+  get: async () => ({ _id: 'task-1', status: 'TODO' }),
+  change: async () => undefined,
+};
+
 test('only an Owner can approve submitted evidence', async () => {
   const evidence = createEvidence();
   const service = makeLifecycleService(evidence);
@@ -123,18 +129,18 @@ test('linking evidence stores the project-scoped relationship without accepting 
   let acceptanceCalled = false;
   const projectResourceService = {
     assertRequirementInProject: async () => undefined,
-    getTaskInProject: async () => ({ status: 'TODO' }),
     acceptRequirement: async () => {
       acceptanceCalled = true;
     },
   };
   const linkModel = {
-    create: async () => ({ id: 'link-1' }),
+    create: async () => [{ id: 'link-1' }],
   };
   const service = new RequirementEvidenceService(
     linkModel,
     projectResourceService,
     makeEvidenceRecordService(evidence),
+    taskStore,
   );
 
   await service.linkRequirementTaskEvidence(
@@ -160,9 +166,9 @@ test('duplicate requirement-task-evidence links return conflict', async () => {
     linkModel,
     {
       assertRequirementInProject: async () => undefined,
-      getTaskInProject: async () => ({ status: 'TODO' }),
     },
     makeEvidenceRecordService(evidence),
+    taskStore,
   );
 
   await assert.rejects(

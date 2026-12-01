@@ -5,6 +5,11 @@ export interface ApiErrorResponse {
   timestamp: string;
   path: string;
   method: string;
+  code?: string;
+  currentVersion?: number;
+  blockers?: unknown[];
+  blockedByTaskIds?: string[];
+  completedDependentTaskIds?: string[];
 }
 
 export interface PaginationMeta {

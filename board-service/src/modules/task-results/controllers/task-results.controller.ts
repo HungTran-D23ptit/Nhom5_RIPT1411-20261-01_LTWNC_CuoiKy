@@ -20,6 +20,7 @@ import {
   ProjectRole,
 } from '../../../common/access/project-access.types';
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
+import { RequireActiveProject } from '../../../common/decorators/active-project.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
@@ -44,6 +45,7 @@ export class TaskResultsController {
   ) {}
 
   @Post()
+  @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @LogActivity<TaskResultResponse>({
     action: 'TASK_RESULT_SUBMITTED',
@@ -99,6 +101,7 @@ export class TaskResultsController {
   }
 
   @Post(':resultId/reviews')
+  @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)
   @HttpCode(HttpStatus.OK)
   @LogActivity<TaskResultResponse>({

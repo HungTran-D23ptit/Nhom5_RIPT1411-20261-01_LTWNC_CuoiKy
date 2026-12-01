@@ -1,5 +1,6 @@
 import {
   ForbiddenException,
+  GatewayTimeoutException,
   Injectable,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -10,6 +11,7 @@ import { firstValueFrom } from 'rxjs';
 import { isProjectRole, ProjectRole } from '../access/project-access.types';
 import {
   isAxiosError,
+  isTransientError,
   toInfrastructureException,
   withRetry,
 } from '../http/resilient-request';
@@ -27,11 +29,21 @@ export interface EvidencePolicy {
 interface MembershipResponse {
   userId?: unknown;
   role?: unknown;
+  projectStatus?: unknown;
+}
+
+interface ProjectMembersResponse {
+  members?: unknown;
 }
 
 interface EvidencePolicyResponse {
   mode?: unknown;
   supplementDeadlineHours?: unknown;
+}
+
+interface WorkspaceProjectsResponse {
+  userId?: unknown;
+  projectIds?: unknown;
 }
 
 interface ResponseEnvelope<T> {
@@ -46,15 +58,20 @@ export class WorkspaceClient {
 
   constructor(private readonly httpService: HttpService) {}
 
-  async getProjectRole(
+  async getProjectMembership(
     projectId: string,
     userId: string,
     authorization: string,
-  ): Promise<ProjectRole> {
-    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me`;
+    includeProjectStatus = false,
+    requireExistingProject = false,
+  ): Promise<{ userId: string; role: ProjectRole; projectStatus?: string | null }> {
+    const query = new URLSearchParams();
+    if (includeProjectStatus) query.set('includeProjectStatus', 'true');
+    if (requireExistingProject) query.set('requireExistingProject', 'true');
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me${query.size ? `?${query}` : ''}`;
     const response = await this.get<MembershipResponse>(url, authorization, true);
     const membership = this.readEnvelope(response);
-    if (typeof membership.userId !== 'string') {
+    if (typeof membership?.userId !== 'string') {
       throw new ServiceUnavailableException(
         'Workspace response is missing the authenticated user ID',
       );
@@ -73,7 +90,13 @@ export class WorkspaceClient {
         'Workspace returned an invalid project membership role',
       );
     }
-    return normalizedRole;
+    if (!includeProjectStatus) return { userId: membership.userId, role: normalizedRole };
+    const { projectStatus } = membership;
+    if (projectStatus !== null &&
+        (typeof projectStatus !== 'string' || !projectStatus.trim())) {
+      throw new ServiceUnavailableException('Workspace returned an invalid project status');
+    }
+    return { userId: membership.userId, role: normalizedRole, projectStatus };
   }
 
   async getEvidencePolicy(
@@ -117,22 +140,62 @@ export class WorkspaceClient {
     };
   }
 
+  async getAssigneeRole(projectId: string, assigneeId: string, authorization: string): Promise<ProjectRole> {
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/by-user/${encodeURIComponent(assigneeId)}`;
+    const membership = this.readEnvelope(await this.get<MembershipResponse>(url, authorization, 'assignee'));
+    if (membership.userId !== assigneeId || !isProjectRole(membership.role)) {
+      throw new ServiceUnavailableException('Workspace returned an invalid assignee membership');
+    }
+    return membership.role;
+  }
+
+  async getProjectMembers(projectId: string, authorization: string): Promise<{ userId: string; role: ProjectRole }[]> {
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members`;
+    const response = this.readEnvelope(await this.get<ProjectMembersResponse>(url, authorization, 'members'));
+    if (!Array.isArray(response?.members)) {
+      throw new ServiceUnavailableException('Workspace returned an invalid project membership list');
+    }
+    return response.members.map((member: MembershipResponse | null) => {
+      if (typeof member?.userId !== 'string' || !member.userId || !isProjectRole(member.role)) {
+        throw new ServiceUnavailableException('Workspace returned an invalid project member');
+      }
+      return { userId: member.userId, role: member.role };
+    });
+  }
+
+  async getMyProjects(authorization: string, workspaceId?: string): Promise<{ userId: string; projectIds: string[] }> {
+    const workspacePath = workspaceId === undefined ? '' : `/${encodeURIComponent(workspaceId)}`;
+    const url = `${this.baseUrl}/workspaces${workspacePath}/projects/mine`;
+    const projects = this.readEnvelope(await this.get<WorkspaceProjectsResponse>(url, authorization, 'projects'));
+    if (typeof projects?.userId !== 'string' || !projects.userId ||
+        !Array.isArray(projects.projectIds) ||
+        projects.projectIds.some((id) => typeof id !== 'string' || !id)) {
+      throw new ServiceUnavailableException('Workspace returned an invalid project list');
+    }
+    return { userId: projects.userId, projectIds: projects.projectIds };
+  }
+
   private async get<T>(
     url: string,
     authorization: string,
-    membershipRequest: boolean,
+    membershipRequest: boolean | 'assignee' | 'projects' | 'members',
   ): Promise<T> {
+    const signal = AbortSignal.timeout(1500);
     const config: AxiosRequestConfig = {
       headers: { Authorization: authorization },
-      timeout: 3000,
+      timeout: 1500,
+      signal,
     };
 
     try {
-      const response = await withRetry(() =>
-        firstValueFrom(this.httpService.get<T>(url, config)),
+      const response = await withRetry(
+        () => firstValueFrom(this.httpService.get<T>(url, config)),
+        undefined,
+        (error) => !signal.aborted && isTransientError(error),
       );
       return response.data;
     } catch (error: unknown) {
+      if (signal.aborted) throw new GatewayTimeoutException('Workspace timed out');
       this.throwWorkspaceError(error, membershipRequest);
     }
   }
@@ -151,7 +214,7 @@ export class WorkspaceClient {
 
   private throwWorkspaceError(
     error: unknown,
-    membershipRequest: boolean,
+    membershipRequest: boolean | 'assignee' | 'projects' | 'members',
   ): never {
     if (!isAxiosError(error)) {
       throw new ServiceUnavailableException(
@@ -163,6 +226,19 @@ export class WorkspaceClient {
     if (status === 401) {
       throw new UnauthorizedException('Workspace rejected the access token');
     }
+    if (membershipRequest === 'projects') {
+      if (status === 403) throw new ForbiddenException('You cannot access this workspace');
+      if (status === 404) throw new ServiceUnavailableException('Workspace project lookup is unavailable');
+    }
+    if (membershipRequest === 'members' && status === 404) {
+      throw new ServiceUnavailableException('Workspace project membership list is unavailable');
+    }
+    if (membershipRequest === 'assignee' && status === 403) {
+      throw new ForbiddenException('The assignee must be an active member of this project');
+    }
+    if (membershipRequest === 'assignee' && status === 404) {
+      throw new ServiceUnavailableException('Workspace assignee lookup is unavailable');
+    }
     if (status === 403 || (status === 404 && membershipRequest)) {
       throw new ForbiddenException('You are not a member of this project');
     }
@@ -171,6 +247,7 @@ export class WorkspaceClient {
         'Workspace evidence policy endpoint is not available',
       );
     }
+    if (status === 504) throw new GatewayTimeoutException('Workspace timed out');
     throw toInfrastructureException(error, 'Workspace service');
   }
 }

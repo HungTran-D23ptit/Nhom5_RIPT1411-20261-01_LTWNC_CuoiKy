@@ -4,6 +4,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ProjectMembershipController } from './projects/project-membership.controller';
 import { ProjectMembershipService } from './projects/project-membership.service';
+import { WorkspaceProjectsController } from './projects/workspace-projects.controller';
 
 @Module({
   imports: [
@@ -15,7 +16,7 @@ import { ProjectMembershipService } from './projects/project-membership.service'
       }),
     }),
   ],
-  controllers: [AppController, ProjectMembershipController],
+  controllers: [AppController, ProjectMembershipController, WorkspaceProjectsController],
   providers: [AppService, ProjectMembershipService],
 })
 export class AppModule {}
