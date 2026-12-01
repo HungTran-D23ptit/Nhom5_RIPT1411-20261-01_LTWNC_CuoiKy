@@ -248,6 +248,22 @@ function PlaneSidebar() {
                 <span>Công việc (Work items)</span>
               </NavLink>
 
+              <NavLink
+                to="/projects/requirements"
+                className={({ isActive }) =>
+                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    isActive
+                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                  }`
+                }
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm5.707 8.707a1 1 0 00-1.414-1.414L9 10.586l-.293-.293a1 1 0 00-1.414 1.414l1 1a1 1 0 001.414 0l2-2z" clipRule="evenodd" />
+                </svg>
+                <span>Yêu cầu dự án</span>
+              </NavLink>
+
               {features.cycles && (
                 <NavLink
                   to="/projects/cycles"
@@ -319,22 +335,6 @@ function PlaneSidebar() {
                   <span>Tài liệu (Pages)</span>
                 </NavLink>
               )}
-
-              <NavLink
-                to="/projects/requirements"
-                className={({ isActive }) =>
-                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    isActive
-                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                  }`
-                }
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm5.707 8.707a1 1 0 00-1.414-1.414L9 10.586l-.293-.293a1 1 0 00-1.414 1.414l1 1a1 1 0 001.414 0l2-2z" clipRule="evenodd" />
-                </svg>
-                <span>Yêu cầu dự án</span>
-              </NavLink>
 
               {features.analytics && canReadAnalytics && (
                 <NavLink
@@ -521,11 +521,11 @@ function PlaneTopBar() {
     if (p.includes('/list')) return 'Công việc (List)';
     if (p.includes('/calendar')) return 'Công việc (Calendar)';
     if (p.includes('/kanban') || p === '/projects') return 'Công việc (Kanban)';
+    if (p.includes('/requirements')) return 'Yêu cầu dự án';
     if (p.includes('/cycles')) return 'Chu kỳ (Cycles)';
     if (p.includes('/modules')) return 'Phân hệ (Modules)';
     if (p.includes('/views')) return 'Chế độ xem (Views)';
     if (p.includes('/pages')) return 'Tài liệu (Pages)';
-    if (p.includes('/requirements')) return 'Yêu cầu dự án';
     if (p.includes('/analytics')) return 'Báo cáo & Phân tích';
     if (p.includes('/roles')) return 'Vai trò & Phân quyền';
     if (p.includes('/users')) return 'Người dùng & Gán quyền';

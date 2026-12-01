@@ -58,12 +58,6 @@ const protectedRoutes = {
           }),
         },
         {
-          path: "requirements",
-          lazy: async () => ({
-            Component: (await import("app/pages/projects/RequirementsRoute")).default,
-          }),
-        },
-        {
           path: "analytics",
           lazy: async () => ({
             Component: (await import("app/pages/projects/AnalyticsPage")).default,
@@ -79,6 +73,12 @@ const protectedRoutes = {
           path: "modules",
           lazy: async () => ({
             Component: (await import("app/pages/projects/ModulesPage")).default,
+          }),
+        },
+        {
+          path: "requirements",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/RequirementsRoute")).default,
           }),
         },
         {
