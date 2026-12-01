@@ -28,7 +28,7 @@ type TaskStatus = keyof typeof STATUS_BUCKETS;
 export class DashboardService {
   constructor(@InjectConnection('work') private readonly connection: Connection) {}
 
-  async getDashboard(projectId: string): Promise<DashboardStats> {
+  async getDashboard(projectId: string, includeMemberStats: boolean): Promise<DashboardStats> {
     const now = new Date();
     const tasksByStatus: TaskStatusCounts = {
       todo: 0,
@@ -102,6 +102,7 @@ export class DashboardService {
           }
         }
 
+        if (!includeMemberStats) continue;
         for (const userId of assigneeIds) {
           const member = members.get(userId) ?? {
             userId,

@@ -34,8 +34,10 @@ export class WorkspaceClient {
     projectId: string,
     userId: string,
     authorization: string,
+    requireExistingProject = false,
   ): Promise<ProjectRole> {
-    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me`;
+    const query = requireExistingProject ? '?requireExistingProject=true' : '';
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me${query}`;
     let body: MembershipResponse | ResponseEnvelope<MembershipResponse>;
     try {
       const response = await withRetry(() =>

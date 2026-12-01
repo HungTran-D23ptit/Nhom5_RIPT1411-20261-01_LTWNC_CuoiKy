@@ -42,7 +42,7 @@ class TaskViewRowDto {
   version!: number;
 }
 
-class TaskViewPageMetaDto {
+export class TaskViewPageMetaDto {
   @ApiProperty()
   total!: number;
 

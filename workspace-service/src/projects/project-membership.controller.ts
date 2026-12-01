@@ -36,6 +36,15 @@ export class ProjectMembershipController {
     return this.memberships.getMember(projectId, userId, authorization);
   }
 
+  @Get('members')
+  @ApiOperation({ summary: 'List active project memberships as project Owner' })
+  getMembers(
+    @Param('projectId') projectId: string,
+    @Headers('authorization') authorization: string | undefined,
+  ) {
+    return this.memberships.getMembers(projectId, authorization);
+  }
+
   @Get('policies/evidence')
   @ApiOperation({ summary: 'Read the project evidence policy' })
   getEvidencePolicy(

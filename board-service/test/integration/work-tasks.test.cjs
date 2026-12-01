@@ -16,6 +16,7 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   const workName = `work_test_${suffix}`;
   const workspaceName = `workspace_test_${suffix}`;
   const reportsName = `reports_test_${suffix}`;
+  const activityName = `activity_test_${suffix}`;
   const uri = (name) => {
     const value = new URL(replicaUri);
     value.pathname = `/${name}`;
@@ -24,6 +25,7 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   const work = client.db(workName);
   const workspace = client.db(workspaceName);
   const reports = client.db(reportsName);
+  const activity = client.db(activityName);
   const project = 'main-project';
   const otherProject = 'other-project';
   const reportProject = 'report-project';
@@ -44,7 +46,7 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
       await new Promise((resolve) => auth.close(resolve));
     }
     try {
-      for (const db of [reports, workspace, work]) await db.dropDatabase();
+      for (const db of [activity, reports, workspace, work]) await db.dropDatabase();
     } finally {
       await client.close();
     }
@@ -61,7 +63,8 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   process.env.WORK_MONGO_URI = uri(workName);
   process.env.TASK_REPORTS_DB = reportsName;
   process.env.ACTIVITY_OUTBOX_INTERVAL_MS = '0';
-  process.env.ACTIVITY_SERVICE_URL = 'http://127.0.0.1:1';
+  process.env.INTERNAL_SERVICE_TOKEN = 'work-task-activity-test';
+  process.env.ACTIVITY_MONGO_URI = uri(activityName);
   process.env.NODE_ENV = 'test';
 
   await workspace.collection('project_members').insertMany([
@@ -94,12 +97,21 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   const workspaceFactory = require('../../../workspace-service/node_modules/@nestjs/core').NestFactory;
   process.env.MONGO_URI = uri(workspaceName);
   process.env.WORKSPACE_SERVICE_URL = await start(workspaceFactory, require('../../../workspace-service/dist/app.module').AppModule);
+  const activityFactory = require('../../../activity-service/node_modules/@nestjs/core').NestFactory;
+  const activityCommon = require('../../../activity-service/node_modules/@nestjs/common');
+  process.env.ACTIVITY_SERVICE_URL = await start(
+    activityFactory,
+    require('../../../activity-service/dist/app.module').AppModule,
+    (app) => app.useGlobalPipes(new activityCommon.ValidationPipe({
+      whitelist: true, transform: true, forbidNonWhitelisted: true,
+    })),
+  );
   const boardModule = require('../../dist/app.module').AppModule;
   const setupBoard = (app) => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
   };
   process.env.BOARD_SERVICE_URL = await start(NestFactory, boardModule, setupBoard);
-  const firstBoardApp = apps.at(-1);
+  let boardApp = apps.at(-1);
   const analyticsFactory = require('../../../analytics-service/node_modules/@nestjs/core').NestFactory;
   const analyticsCommon = require('../../../analytics-service/node_modules/@nestjs/common');
   const { AnalyticsPermissionsService, ANALYTICS_PERMISSIONS } =
@@ -498,9 +510,10 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     const comment = await api('POST', `${path}/comments`, { body: { content: 'Persisted comment' }, status: 201 });
 
     const boardPort = Number(new URL(process.env.BOARD_SERVICE_URL).port);
-    await firstBoardApp.close();
-    apps.splice(apps.indexOf(firstBoardApp), 1);
+    await boardApp.close();
+    apps.splice(apps.indexOf(boardApp), 1);
     await start(NestFactory, boardModule, setupBoard, boardPort);
+    boardApp = apps.at(-1);
 
     const persisted = (await api('GET', `${path}/checklist`, { status: 200 })).body;
     assert.equal(persisted.items[0].id, checklist.body.items[0].id);
@@ -889,5 +902,144 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     assert.deepEqual(ids(await get(globalPath)), ['views-closed-task']);
     await get(projectPath, { status: 403 });
     await get(timelinePath, { status: 403 });
+  });
+
+  await t.test('project alerts, activity and workload are scoped to the current membership', async () => {
+    const insightsId = new ObjectId();
+    const projectId = insightsId.toHexString();
+    const legacyMemberId = 'aabbccddeeff001122334455';
+    const members = workspace.collection('project_members');
+    const projects = workspace.collection('projects');
+    await projects.insertOne({ _id: insightsId, status: 'ACTIVE' });
+    await members.insertMany([
+      { projectId: insightsId, userId: 'owner', role: 'OWNER' },
+      { projectId, userId: 'alice', role: 'MEMBER' },
+      { projectId, userId: 'bob', role: 'MEMBER' },
+      { projectId, userId: 'viewer', role: 'VIEWER' },
+      { projectId, userId: new ObjectId(legacyMemberId), role: 'MEMBER' },
+      { projectId, userId: 'departed', role: 'MEMBER', deletedAt: new Date() },
+    ]);
+    const progress = (path, user, status = 200) => api('GET', path, { projectId, user, status });
+    const past = new Date(Date.now() - 3_600_000);
+    const soon = new Date(Date.now() + 3_600_000);
+    const soonAfterWindow = new Date(Date.now() + 7 * 86_400_000);
+    const localObjectId = new ObjectId();
+    await work.collection('tasks').insertMany([
+      { _id: 'insights-overdue', projectId: insightsId, title: 'Overdue', status: 'IN_REVIEW',
+        dueDate: past, assigneeId: 'alice', assigneeIds: ['alice', 'bob'],
+        dependsOnTaskIds: [localObjectId.toHexString().toUpperCase(), 'other-task'] },
+      { _id: localObjectId, projectId, status: 'TODO', dueDate: soon, assigneeId: 'bob' },
+      { _id: 'insights-later', projectId, status: 'TODO', dueDate: soonAfterWindow,
+        assigneeId: 'departed', assigneeIds: [legacyMemberId.toUpperCase()] },
+      { _id: 'insights-late', projectId, status: 'COMPLETED', dueDate: past, completedAt: soon,
+        completedByUserId: 'alice', assigneeId: 'alice', requirementIds: ['req-by-task'] },
+      { _id: 'insights-on-time', projectId, status: 'DONE', dueDate: past, completedAt: past },
+      { _id: 'insights-missing-date', projectId, status: 'COMPLETED', dueDate: past },
+      { _id: 'insights-undated', projectId, status: 'TODO' },
+      { _id: 'insights-deleted', projectId, status: 'TODO', dueDate: past, deletedAt: past },
+    ]);
+    await work.collection('requirements').insertMany([
+      { _id: 'req-orphan', projectId, title: 'Missing task' },
+      { _id: 'req-foreign', projectId, taskId: 'other-task' },
+      { _id: 'req-deleted-task', projectId, taskIds: ['insights-deleted'] },
+      { _id: 'req-direct', projectId, taskIds: [localObjectId] },
+      { _id: 'req-by-task', projectId },
+      { _id: 'req-evidence', projectId },
+      { _id: 'req-deleted', projectId, deletedAt: past },
+      { _id: 'req-other', projectId: otherProject },
+    ]);
+    await work.collection('requirement_evidence_links').insertOne({
+      projectId, requirementId: 'req-evidence', taskId: 'insights-late', evidenceId: 'insights-evidence',
+    });
+
+    const ownerAlerts = (await progress('/alerts?limit=2')).body;
+    assert.deepEqual(ownerAlerts.counts, {
+      OVERDUE: 1, DUE_SOON: 1, COMPLETED_LATE: 1, BLOCKED: 1, REQUIREMENT_WITHOUT_TASK: 3,
+    });
+    assert.deepEqual(ownerAlerts.items.map(({ type }) => type), ['OVERDUE', 'DUE_SOON']);
+    assert.deepEqual(ownerAlerts.meta, { page: 1, limit: 2, total: 7, totalPages: 4 });
+    const next = (await progress('/alerts?limit=2&page=2')).body.items;
+    assert.equal(next[0].taskId, 'insights-late');
+    assert.deepEqual(next[1].blockedByTaskIds, [localObjectId.toHexString()]);
+    assert.equal(next[1].unresolvedDependencyCount, 1);
+    const requirements = (await progress('/alerts?type=REQUIREMENT_WITHOUT_TASK')).body;
+    assert.deepEqual(requirements.items.map(({ requirementId }) => requirementId), [
+      'req-deleted-task', 'req-foreign', 'req-orphan',
+    ]);
+    const shared = (await progress('/alerts', 'viewer')).body;
+    assert.equal(shared.meta.total, 4);
+    assert.equal(Object.hasOwn(shared.counts, 'REQUIREMENT_WITHOUT_TASK'), false);
+    await progress('/alerts?type=REQUIREMENT_WITHOUT_TASK', 'alice', 403);
+    await progress('/alerts?type=UNKNOWN', 'owner', 400);
+    await progress('/alerts?dueSoonDays=31', 'owner', 400);
+    await progress('/alerts', 'outsider', 403);
+
+    const team = (await progress('/progress')).body;
+    assert.equal(team.unassignedTaskCount, 3);
+    assert.deepEqual(team.members.map(({ userId, totalTasks, done, overdueTasks }) =>
+      [userId, totalTasks, done, overdueTasks]), [
+      [legacyMemberId, 1, 0, 0], ['alice', 2, 1, 1], ['bob', 2, 0, 1], ['owner', 0, 0, 0], ['viewer', 0, 0, 0],
+    ]);
+    const personal = (await progress('/progress/me', 'alice')).body.member;
+    assert.deepEqual(personal, {
+      userId: 'alice', totalTasks: 2, todo: 0, inProgress: 0, review: 1, done: 1,
+      openTasks: 1, overdueTasks: 1, completionRate: 50,
+    });
+    assert.equal((await progress('/my-tasks', 'alice')).body.stats.completionRate, personal.completionRate);
+    assert.equal((await progress('/progress/me', legacyMemberId)).body.member.totalTasks, 1);
+    await progress('/progress', 'alice', 403);
+    await progress('/progress', 'viewer', 403);
+    await progress('/progress/me', 'viewer', 403);
+    await progress('/progress/me?userId=bob', 'alice', 400);
+    assert.deepEqual((await progress('/tasks?view=list', 'viewer')).body.items
+      .find(({ id }) => id === 'insights-overdue').assigneeIds, ['alice', 'bob']);
+    await work.collection('tasks').updateOne({ _id: localObjectId }, { $set: { status: 'DONE' } });
+    const blockedAlert = (await progress('/alerts?type=BLOCKED')).body.items[0];
+    assert.deepEqual(blockedAlert.blockedByTaskIds, []);
+    assert.equal(blockedAlert.unresolvedDependencyCount, 1);
+    assert.deepEqual((await progress('/tasks/insights-overdue')).body.blockedByTaskIds, ['other-task']);
+
+    const dashboard = `/api/analytics/projects/${projectId}/dashboard`;
+    assert.ok((await progress(dashboard)).body.data.tasksByMember.length > 0);
+    assert.deepEqual((await progress(dashboard, 'alice')).body.data.tasksByMember, []);
+    assert.deepEqual((await progress(dashboard, 'viewer')).body.data.tasksByMember, []);
+
+    const feed = `/api/activities/projects/${projectId}`;
+    assert.deepEqual((await progress(feed, 'viewer')).body.items, []);
+    const card = await create('Create a feed entry', { projectId, user: 'alice' });
+    const first = await assign(card.id, card.version, 'alice', { projectId });
+    await assign(card.id, first.body.version, 'alice', { projectId });
+    const board = (await progress('/kanban')).body;
+    const inProgress = board.columns.find(({ statusGroup }) => statusGroup === 'IN_PROGRESS');
+    await api('PATCH', `/tasks/${card.id}/placement`, {
+      projectId, user: 'alice', status: 200,
+      body: { version: first.body.version, targetColumnId: inProgress.id, beforeTaskId: null },
+    });
+    const outbox = work.collection('activity_outbox');
+    const queued = await outbox.find({ 'payload.projectId': projectId }).toArray();
+    assert.equal(queued.length, 3);
+    const { ActivityPublisherService } = require('../../dist/common/services/activity-publisher.service');
+    const publisher = boardApp.get(ActivityPublisherService);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await publisher.flushPending();
+      if (!(await outbox.countDocuments({ 'payload.projectId': projectId }))) break;
+    }
+    const latest = (await progress(`${feed}?limit=2`, 'viewer')).body;
+    assert.equal(latest.meta.total, 3);
+    assert.deepEqual(latest.items.map(({ action }) => action), ['TASK_MOVED', 'TASK_ASSIGNED']);
+    assert.equal((await progress(`${feed}?action=TASK_CREATED`, 'alice')).body.items[0].entityId, card.id);
+    assert.equal((await progress(`/api/activities/projects/${otherProject}`)).body.items
+      .some(({ entityId }) => entityId === card.id), false);
+
+    await members.updateOne({ projectId, userId: 'alice' }, { $set: { deletedAt: new Date() } });
+    await progress(feed, 'alice', 403);
+    await progress(`${feed}/${latest.items[0].id}`, 'alice', 403);
+    await progress('/alerts', 'alice', 403);
+    await progress('/progress/me', 'alice', 403);
+    await projects.updateOne({ _id: insightsId }, { $set: { deletedAt: new Date() } });
+    await progress(feed, 'viewer', 403);
+    await progress(`${feed}/${latest.items[0].id}`, 'viewer', 403);
+    await progress('/alerts', 'owner', 403);
+    await progress('/progress', 'owner', 403);
   });
 });

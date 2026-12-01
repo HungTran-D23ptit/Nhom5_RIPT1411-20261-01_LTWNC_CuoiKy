@@ -105,6 +105,8 @@ export class TasksService {
         now,
         changes,
         session,
+        null,
+        access.userName,
       );
       return task;
     });
@@ -204,6 +206,7 @@ export class TasksService {
         {
           action: before.length ? 'REASSIGNED' : 'ASSIGNED',
           actorId: access.userId,
+          actorName: access.userName,
           occurredAt: now,
           reason: dto.reason || null,
           fields: { assigneeId: dto.assigneeId, assignedAt: now },

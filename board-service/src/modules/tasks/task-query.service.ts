@@ -5,6 +5,7 @@ import { canonicalId, idFilter, idToString, projectIdFilter } from '../../common
 import { escapeRegex, resolvePage, toPage } from '../../common/utils/pagination';
 import { KanbanStore } from '../kanban/kanban.store';
 import { calendarDay, storedTaskDate, taskDay, taskTimelineRange, TASK_TIME_ZONE } from './task-dates';
+import { assigneeScope, HAS_DUE_DATE, NORMALIZED_STATUS, personalTaskStages, STATUS_BUCKETS } from './task-aggregation';
 import {
   MyTasksDto,
   ProjectMyTasksDto,
@@ -15,7 +16,6 @@ import {
   TaskTimelineDto,
 } from './task.dto';
 import {
-  LEGACY_TASK_STATUSES,
   TASK_STATUS_GROUPS,
   taskAssignees,
   taskDependencies,
@@ -41,9 +41,7 @@ type TaskPage<T> = { items: T[]; count: { total: number }[] };
 type PersonalStatusCount = { _id: TaskStatusGroup; count: number; overdue: number };
 
 const TASK_CODE_ORDER = { code: 1, _id: 1 } as const;
-const STATUS_BUCKETS = { TODO: 'todo', IN_PROGRESS: 'inProgress', REVIEW: 'review', DONE: 'done' } as const;
 const HAS_START_DATE = { $eq: [{ $type: '$startDate' }, 'date'] };
-const HAS_DUE_DATE = { $eq: [{ $type: '$dueDate' }, 'date'] };
 const NO_DUE_DATE = { $cond: [HAS_DUE_DATE, 0, 1] };
 const HAS_SCHEDULE = {
   $cond: [
@@ -68,35 +66,6 @@ const GROUP_KEY: Record<TaskListField, string> = {
   status: 'effectiveStatus',
   assignee: 'primaryAssignee',
 };
-
-const NORMALIZED_STATUS = {
-  $let: {
-    vars: { status: {
-      $cond: [{ $eq: [{ $type: '$status' }, 'string'] }, { $toUpper: '$status' }, ''],
-    } },
-    in: {
-      $switch: {
-        branches: TASK_STATUS_GROUPS.filter((status) => LEGACY_TASK_STATUSES[status].length)
-          .map((status) => ({
-            case: { $in: ['$$status', LEGACY_TASK_STATUSES[status]] },
-            then: status,
-          })),
-        default: '$$status',
-      },
-    },
-  },
-};
-const PERSONAL_STATUS = {
-  $let: {
-    vars: { status: NORMALIZED_STATUS },
-    in: { $cond: [{ $in: ['$$status', TASK_STATUS_GROUPS] }, '$$status', 'TODO'] },
-  },
-};
-
-function assigneeScope(ids: string[]): Filter<TaskRecord> {
-  const values = [...new Set(ids)].flatMap((id) => idFilter(id).$in);
-  return { $or: [{ assigneeId: { $in: values } }, { assigneeIds: { $in: values } }] };
-}
 
 function searchFilter(query: TaskSearchDto): Filter<TaskRecord> {
   const filter: Filter<TaskRecord> = {};
@@ -360,24 +329,10 @@ export class TaskQueryService {
       deletedAt: null,
       ...assigneeScope([userId]),
     };
-    const personalTaskStages: Document[] = [
-      { $match: scope },
-      { $set: {
-        status: PERSONAL_STATUS,
-        priority: { $ifNull: ['$priority', TaskPriority.MEDIUM] },
-        dueDate: { $cond: [HAS_DUE_DATE, '$dueDate', null] },
-      } },
-      { $set: {
-        isOverdue: { $and: [
-          { $ne: ['$status', 'DONE'] },
-          { $ne: ['$dueDate', null] },
-          { $lt: ['$dueDate', now] },
-        ] },
-      } },
-    ];
+    const stages = personalTaskStages(scope, now);
     return this.store.snapshot(async (session) => {
       const result = await this.readPage<PersonalTaskRow>(
-        [...personalTaskStages, { $match: filter }],
+        [...stages, { $match: filter }],
         page,
         [
           { $set: { noDue: NO_DUE_DATE } },
@@ -387,7 +342,7 @@ export class TaskQueryService {
         { ...TASK_ROW_FIELDS, isOverdue: 1 },
       );
       const counts = await this.store.tasks.aggregate<PersonalStatusCount>([
-        ...personalTaskStages,
+        ...stages,
         { $group: { _id: '$status', count: { $sum: 1 }, overdue: { $sum: { $cond: ['$isOverdue', 1, 0] } } } },
       ], { session }).toArray();
       const boards = await this.kanban.boardsFor(result.items.map((item) => idToString(item.projectId)), session);

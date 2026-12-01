@@ -173,6 +173,7 @@ export class KanbanService {
       const moved = await this.tasks.change(projectId, current, {
         action: 'KANBAN_MOVED',
         actorId: access.userId,
+        actorName: access.userName,
         fields: { ...placement, ...(from === to ? {} : { status: to }) },
       }, session);
       return toKanbanCard(moved, board);

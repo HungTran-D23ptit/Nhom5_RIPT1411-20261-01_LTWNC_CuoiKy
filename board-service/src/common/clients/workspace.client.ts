@@ -32,6 +32,10 @@ interface MembershipResponse {
   projectStatus?: unknown;
 }
 
+interface ProjectMembersResponse {
+  members?: unknown;
+}
+
 interface EvidencePolicyResponse {
   mode?: unknown;
   supplementDeadlineHours?: unknown;
@@ -145,6 +149,20 @@ export class WorkspaceClient {
     return membership.role;
   }
 
+  async getProjectMembers(projectId: string, authorization: string): Promise<{ userId: string; role: ProjectRole }[]> {
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members`;
+    const response = this.readEnvelope(await this.get<ProjectMembersResponse>(url, authorization, 'members'));
+    if (!Array.isArray(response?.members)) {
+      throw new ServiceUnavailableException('Workspace returned an invalid project membership list');
+    }
+    return response.members.map((member: MembershipResponse | null) => {
+      if (typeof member?.userId !== 'string' || !member.userId || !isProjectRole(member.role)) {
+        throw new ServiceUnavailableException('Workspace returned an invalid project member');
+      }
+      return { userId: member.userId, role: member.role };
+    });
+  }
+
   async getMyProjects(authorization: string, workspaceId?: string): Promise<{ userId: string; projectIds: string[] }> {
     const workspacePath = workspaceId === undefined ? '' : `/${encodeURIComponent(workspaceId)}`;
     const url = `${this.baseUrl}/workspaces${workspacePath}/projects/mine`;
@@ -160,7 +178,7 @@ export class WorkspaceClient {
   private async get<T>(
     url: string,
     authorization: string,
-    membershipRequest: boolean | 'assignee' | 'projects',
+    membershipRequest: boolean | 'assignee' | 'projects' | 'members',
   ): Promise<T> {
     const signal = AbortSignal.timeout(1500);
     const config: AxiosRequestConfig = {
@@ -196,7 +214,7 @@ export class WorkspaceClient {
 
   private throwWorkspaceError(
     error: unknown,
-    membershipRequest: boolean | 'assignee' | 'projects',
+    membershipRequest: boolean | 'assignee' | 'projects' | 'members',
   ): never {
     if (!isAxiosError(error)) {
       throw new ServiceUnavailableException(
@@ -211,6 +229,9 @@ export class WorkspaceClient {
     if (membershipRequest === 'projects') {
       if (status === 403) throw new ForbiddenException('You cannot access this workspace');
       if (status === 404) throw new ServiceUnavailableException('Workspace project lookup is unavailable');
+    }
+    if (membershipRequest === 'members' && status === 404) {
+      throw new ServiceUnavailableException('Workspace project membership list is unavailable');
     }
     if (membershipRequest === 'assignee' && status === 403) {
       throw new ForbiddenException('The assignee must be an active member of this project');

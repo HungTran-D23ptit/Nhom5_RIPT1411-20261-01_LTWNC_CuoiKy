@@ -8,8 +8,10 @@ import {
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Filter, MongoServerError } from 'mongodb';
 import { Connection } from 'mongoose';
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { canonicalId, idFilter, idToString, projectIdFilter } from '../../common/utils/id-filter';
+import { ActivityPublisherService } from '../../common/services/activity-publisher.service';
 import {
   isDoneStatus,
   TaskAction,
@@ -20,12 +22,22 @@ import {
   taskVersion,
 } from './task.model';
 
+const TASK_ACTIVITY: Partial<Record<TaskAction, { action: string; summary: string }>> = {
+  CREATED: { action: 'TASK_CREATED', summary: 'Created a task' },
+  ASSIGNED: { action: 'TASK_ASSIGNED', summary: 'Assigned a task' },
+  REASSIGNED: { action: 'TASK_REASSIGNED', summary: 'Reassigned a task' },
+  KANBAN_MOVED: { action: 'TASK_MOVED', summary: 'Moved a task on the board' },
+};
+
 const CODE_MISSING: Filter<TaskRecord> = { code: { $in: [null, ''] } };
 const LABEL_DETACH_BATCH_SIZE = 100;
 
 @Injectable()
 export class TaskStore implements OnModuleInit {
-  constructor(@InjectConnection() private readonly connection: Connection) {}
+  constructor(
+    @InjectConnection() private readonly connection: Connection,
+    private readonly activity: ActivityPublisherService,
+  ) {}
 
   get tasks() {
     return this.connection.db!.collection<TaskRecord>('tasks');
@@ -204,7 +216,7 @@ export class TaskStore implements OnModuleInit {
         {
           projectId: projectIdFilter(projectId),
           deletedAt: null,
-          _id: { $in: dependencyIds.flatMap((id) => idFilter(id).$in) },
+          _id: { $in: dependencyIds.flatMap((id) => projectIdFilter(id).$in) },
         },
         { projection: { status: 1 }, session },
       )
@@ -212,9 +224,9 @@ export class TaskStore implements OnModuleInit {
     const done = new Set(
       completed
         .filter((record) => isDoneStatus(record.status))
-        .map((record) => idToString(record._id)),
+        .map((record) => canonicalId(idToString(record._id))),
     );
-    return dependencyIds.filter((id) => !done.has(id));
+    return dependencyIds.filter((id) => !done.has(canonicalId(id)));
   }
 
   assertVersion(task: TaskRecord, expected: number): void {
@@ -235,11 +247,29 @@ export class TaskStore implements OnModuleInit {
     changes: TaskChanges,
     session: ClientSession,
     reason: string | null = null,
+    actorName: string | null = null,
   ): Promise<void> {
-    await this.history.insertOne(
-      this.historyEntry(task, action, actorId, occurredAt, changes, reason),
-      { session },
-    );
+    const entry = this.historyEntry(task, action, actorId, occurredAt, changes, reason);
+    await this.history.insertOne(entry, { session });
+    const activity = TASK_ACTIVITY[action];
+    if (activity) {
+      const projectId = canonicalId(entry.projectId);
+      const eventId = createHash('sha256')
+        .update(JSON.stringify([projectId, entry.taskId, entry.version]))
+        .digest('hex');
+      await this.activity.queue({
+        eventId,
+        ...activity,
+        source: 'WORK',
+        projectId,
+        actorId,
+        actorName: actorName?.slice(0, 120) ?? null,
+        entityType: 'TASK',
+        entityId: entry.taskId,
+        occurredAt: occurredAt.toISOString(),
+        metadata: { code: task.code ?? null, version: entry.version },
+      }, session);
+    }
   }
 
   async detachLabel(
@@ -323,6 +353,7 @@ export class TaskStore implements OnModuleInit {
     event: {
       action: TaskAction;
       actorId: string;
+      actorName?: string | null;
       reason?: string | null;
       occurredAt?: Date;
       fields?: Partial<TaskRecord>;
@@ -374,6 +405,7 @@ export class TaskStore implements OnModuleInit {
       changes,
       session,
       event.reason,
+      event.actorName,
     );
     return updated;
   }

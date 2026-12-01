@@ -8,7 +8,7 @@
   "variable": [
     {
       "key": "base_url",
-      "value": "http://localhost:13000",
+      "value": "http://localhost:3000",
       "type": "string"
     },
     {
@@ -3776,6 +3776,161 @@
                   "  pm.expect(scheduled.items.every((task) => task.startDate && task.dueDate && task.scheduleIssues.length === 0)).to.equal(true);",
                   "  pm.expect(unscheduled.items.every((task) => task.scheduleIssues.length > 0)).to.equal(true);",
                   "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "11. Work - Cảnh báo và Tiến độ",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{access_token}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "11.1 Cảnh báo dự án",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Gọi với Owner, Member hoặc Viewer. Đối chiếu counts khi đổi vai trò.",
+            "url": "{{base_url}}/api/work/projects/{{project_id}}/alerts?dueSoonDays=3&page=1&limit=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11.2 Yêu cầu chưa có task",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Gọi với Owner.",
+            "url": "{{base_url}}/api/work/projects/{{project_id}}/alerts?type=REQUIREMENT_WITHOUT_TASK"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11.3 Hoạt động gần đây",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Gọi với thành viên dự án.",
+            "url": "{{base_url}}/api/activities/projects/{{project_id}}?page=1&limit=10"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11.4 Tiến độ toàn đội",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Gọi với Owner.",
+            "url": "{{base_url}}/api/work/projects/{{project_id}}/progress"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11.5 Tiến độ cá nhân",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Gọi với Member hoặc Owner.",
+            "url": "{{base_url}}/api/work/projects/{{project_id}}/progress/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11.6 Từ chối tiến độ toàn đội",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Đăng nhập với Member hoặc Viewer trước khi gửi.",
+            "url": "{{base_url}}/api/work/projects/{{project_id}}/progress"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11.7 Từ chối yêu cầu chưa có task",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Đăng nhập với Member hoặc Viewer trước khi gửi.",
+            "url": "{{base_url}}/api/work/projects/{{project_id}}/alerts?type=REQUIREMENT_WITHOUT_TASK"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
                 ]
               }
             }

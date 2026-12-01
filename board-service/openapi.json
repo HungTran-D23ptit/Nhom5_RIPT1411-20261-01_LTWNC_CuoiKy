@@ -3267,11 +3267,209 @@
           }
         ]
       }
+    },
+    "/work/projects/{projectId}/alerts": {
+      "get": {
+        "operationId": "ProjectInsightsController_listAlerts",
+        "summary": "List project alerts within the current member’s read scope",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "OVERDUE",
+                "DUE_SOON",
+                "COMPLETED_LATE",
+                "BLOCKED",
+                "REQUIREMENT_WITHOUT_TASK"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "dueSoonDays",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 30,
+              "default": 3,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAlertsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid alert type, due-soon window, or pagination"
+          },
+          "401": {
+            "description": "Missing or invalid authentication"
+          },
+          "403": {
+            "description": "Project membership or required role is missing"
+          },
+          "503": {
+            "description": "A required service is unavailable"
+          },
+          "504": {
+            "description": "A required service timed out"
+          }
+        },
+        "tags": [
+          "Work - Alerts and Progress"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/work/projects/{projectId}/progress": {
+      "get": {
+        "operationId": "ProjectInsightsController_teamProgress",
+        "summary": "Read progress and current workload for each member as project Owner",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamProgressDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid authentication"
+          },
+          "403": {
+            "description": "Project membership or required role is missing"
+          },
+          "503": {
+            "description": "A required service is unavailable"
+          },
+          "504": {
+            "description": "A required service timed out"
+          }
+        },
+        "tags": [
+          "Work - Alerts and Progress"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/work/projects/{projectId}/progress/me": {
+      "get": {
+        "operationId": "ProjectInsightsController_personalProgress",
+        "summary": "Read the authenticated member’s progress and current workload",
+        "description": "The member is determined from the Bearer token.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalProgressDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "userId was supplied by the client"
+          },
+          "401": {
+            "description": "Missing or invalid authentication"
+          },
+          "403": {
+            "description": "Project membership or required role is missing"
+          },
+          "503": {
+            "description": "A required service is unavailable"
+          },
+          "504": {
+            "description": "A required service timed out"
+          }
+        },
+        "tags": [
+          "Work - Alerts and Progress"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
     }
   },
   "info": {
     "title": "Board Service (Work)",
-    "description": "Kanban, tasks, My Tasks, Timeline, checklist, labels, comments, requirements, evidence, task result review, and document library APIs",
+    "description": "Kanban, tasks, My Tasks, Timeline, project alerts and progress, checklist, labels, comments, requirements, evidence, task result review, and document library APIs",
     "version": "1.0",
     "contact": {}
   },
@@ -3290,6 +3488,10 @@
     },
     {
       "name": "Work - Timeline",
+      "description": ""
+    },
+    {
+      "name": "Work - Alerts and Progress",
       "description": ""
     },
     {
@@ -4143,6 +4345,253 @@
           "dueDate",
           "dependsOnTaskIds",
           "scheduleIssues"
+        ]
+      },
+      "ProjectAlertDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "OVERDUE",
+              "DUE_SOON",
+              "COMPLETED_LATE",
+              "BLOCKED",
+              "REQUIREMENT_WITHOUT_TASK"
+            ]
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "requirementId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "assigneeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "blockedByTaskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unresolvedDependencyCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "title"
+        ]
+      },
+      "ProjectAlertsDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueSoonThrough": {
+            "type": "string",
+            "format": "date",
+            "description": "Last calendar day included in the due-soon window in Asia/Ho_Chi_Minh"
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Counts by alert type within the caller’s read scope"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectAlertDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/TaskViewPageMetaDto"
+          }
+        },
+        "required": [
+          "projectId",
+          "generatedAt",
+          "dueSoonThrough",
+          "counts",
+          "items",
+          "meta"
+        ]
+      },
+      "TeamMemberProgressDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "totalTasks": {
+            "type": "number"
+          },
+          "todo": {
+            "type": "number"
+          },
+          "inProgress": {
+            "type": "number"
+          },
+          "review": {
+            "type": "number"
+          },
+          "done": {
+            "type": "number"
+          },
+          "openTasks": {
+            "type": "number"
+          },
+          "overdueTasks": {
+            "type": "number"
+          },
+          "completionRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "MEMBER",
+              "VIEWER"
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "totalTasks",
+          "todo",
+          "inProgress",
+          "review",
+          "done",
+          "openTasks",
+          "overdueTasks",
+          "completionRate",
+          "role"
+        ]
+      },
+      "TeamProgressDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamMemberProgressDto"
+            }
+          },
+          "unassignedTaskCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "projectId",
+          "generatedAt",
+          "members",
+          "unassignedTaskCount"
+        ]
+      },
+      "MemberProgressDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "totalTasks": {
+            "type": "number"
+          },
+          "todo": {
+            "type": "number"
+          },
+          "inProgress": {
+            "type": "number"
+          },
+          "review": {
+            "type": "number"
+          },
+          "done": {
+            "type": "number"
+          },
+          "openTasks": {
+            "type": "number"
+          },
+          "overdueTasks": {
+            "type": "number"
+          },
+          "completionRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "userId",
+          "totalTasks",
+          "todo",
+          "inProgress",
+          "review",
+          "done",
+          "openTasks",
+          "overdueTasks",
+          "completionRate"
+        ]
+      },
+      "PersonalProgressDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberProgressDto"
+          }
+        },
+        "required": [
+          "projectId",
+          "generatedAt",
+          "member"
         ]
       }
     }

@@ -129,6 +129,29 @@ and `unscheduledPage/unscheduledLimit` for the second. `dependsOnTaskIds`
 includes current prerequisites in the same project, including those outside
 the range. [My Tasks and Timeline API contract and Docker instructions](../kế_hoạch_work_my_tasks_timeline_api.md)
 
+## Project alerts and progress
+
+Board exposes the following GET routes under `/work/projects/:projectId`.
+Use the `/api` prefix through Gateway. All three routes recheck Workspace membership
+and verify that the project still exists.
+
+| Route | Access and result |
+| --- | --- |
+| `/alerts` | Project members can read shared task alerts. Owners also see requirements without an active linked task. |
+| `/progress` | Only Owners can read workload, task status totals, and completion rate for each current member. |
+| `/progress/me` | Owners and Members can read the same metrics for their own assigned tasks. |
+
+Alerts support `type`, `dueSoonDays` (1–30 calendar days starting today in
+Vietnam, default 3), `page`, and `limit`. The response includes `counts` by
+allowed type and a filtered page in `items` and `meta`. Blocked tasks can also
+have a deadline alert. Team progress includes members with zero assigned tasks
+and reports unassigned tasks separately.
+
+Activity reads go through Activity Service. Board adds `TASK_CREATED`,
+`TASK_ASSIGNED`, `TASK_REASSIGNED`, and `TASK_MOVED` to `activity_outbox`
+in the same transaction as the task change and history. The outbox delivers
+committed events to Activity on its next flush. [Work API contracts and Docker](../kế_hoạch_work_cảnh_báo_tổng_quan_tiến_độ_api.md)
+
 ## Checklist, labels, comments and filters
 
 | Method | Route suffix | Body or query |

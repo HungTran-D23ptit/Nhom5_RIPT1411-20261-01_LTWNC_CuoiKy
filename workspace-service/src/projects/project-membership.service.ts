@@ -114,6 +114,30 @@ export class ProjectMembershipService {
     return { userId: targetUserId, role: await this.getActiveRole(projectId, targetUserId) };
   }
 
+  async getMembers(projectId: string, authorization: string | undefined) {
+    const caller = await this.getMyMembership(projectId, authorization, false, true);
+    if (caller.role !== 'OWNER') {
+      throw new ForbiddenException('Only a project Owner can list project memberships');
+    }
+    const memberships = await this.connection.db.collection<ProjectMembership>('project_members')
+      .find({
+        projectId: this.idFilter(projectId),
+        deletedAt: null,
+        role: { $in: ['OWNER', 'MEMBER', 'VIEWER'] },
+      }, { projection: { userId: 1, role: 1 }, maxTimeMS: 500 })
+      .sort({ _id: 1 })
+      .toArray()
+      .catch((error: unknown) => this.throwProjectLookupError(error));
+    const members = new Map<string, string>();
+    for (const { userId, role } of memberships) {
+      if (typeof userId !== 'string' && !(userId instanceof Types.ObjectId)) continue;
+      const id = String(userId);
+      const key = Types.ObjectId.isValid(id) ? id.toLowerCase() : id;
+      if (key && !members.has(key)) members.set(key, role);
+    }
+    return { members: [...members].map(([userId, role]) => ({ userId, role })) };
+  }
+
   async getEvidencePolicy(projectId: string, authorization: string | undefined) {
     await this.getMyMembership(projectId, authorization);
     const policy = await this.connection.db.collection('project_evidence_policies').findOne(
@@ -133,7 +157,7 @@ export class ProjectMembershipService {
           deletedAt: null,
         },
         { projection: { _id: 0, role: 1 }, maxTimeMS: 500 },
-      );
+      ).catch((error: unknown) => this.throwProjectLookupError(error));
 
     const role = membership?.role;
     if (role !== 'OWNER' && role !== 'MEMBER' && role !== 'VIEWER') {
