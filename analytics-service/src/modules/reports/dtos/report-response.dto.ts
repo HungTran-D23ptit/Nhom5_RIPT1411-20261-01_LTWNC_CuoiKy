@@ -197,6 +197,15 @@ export class ReportDetailResponseDto extends ReportListItemResponseDto {
 
   @ApiProperty({ type: [String], example: [] })
   viewerGrants!: string[];
+
+  @ApiProperty({ type: [Object], example: [], description: 'Mục 64: nhận xét Owner theo từng thành viên (chỉ báo cáo dự án)' })
+  memberComments!: Record<string, unknown>[];
+
+  @ApiProperty({ nullable: true, example: null, description: 'Mục 65: thời điểm chốt' })
+  finalizedAt!: string | null;
+
+  @ApiProperty({ nullable: true, example: null, description: 'Mục 67: thời điểm công bố' })
+  publishedAt!: string | null;
 }
 
 export class ReportUpdateResultDto {

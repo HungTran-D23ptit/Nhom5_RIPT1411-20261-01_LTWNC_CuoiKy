@@ -37,7 +37,10 @@ import { RefreshReportDto } from '../dtos/refresh-report.dto';
 import { UpdateReportDto } from '../dtos/update-report.dto';
 import {
   DeleteDraftResult,
+  MemberCommentResult,
   PublicProjectReportSummary,
+  ReportMemberCommentRecord,
+  ReportStatusTransitionResult,
   ReportAuditChangesRecord,
   ReportListResult,
   ReportRecord,
@@ -328,6 +331,8 @@ export class ReportsService {
         ...(enrichedReport.snapshot.projectInsights
           ? { projectSummary: enrichedReport.snapshot.projectInsights.summary }
           : {}),
+        ...(enrichedReport.publishedAt ? { publishedAt: enrichedReport.publishedAt } : {}),
+        ...this.ownMemberComment(enrichedReport, user.id),
       };
     }
 
@@ -625,6 +630,153 @@ export class ReportsService {
     }
 
     return { id: result._id, revision: result.revision };
+  }
+
+  /** Mục 65: chốt báo cáo nháp (DRAFT -> FINALIZED). Sau khi chốt, nội dung bị khóa. */
+  async finalize(
+    rawProjectId: string,
+    reportId: string,
+    revision: number,
+    user: AuthenticatedUser,
+  ): Promise<ReportStatusTransitionResult> {
+    const projectId = this.normalizeProjectId(rawProjectId);
+    await this.access.require(user, projectId, 'report.finalize');
+    const report = await this.findReportOrThrow(projectId, reportId);
+    if (report.status !== 'DRAFT') {
+      throw new ConflictException('Chỉ báo cáo nháp mới được chốt.');
+    }
+    const updated = await this.repository.transitionByRevision({
+      reportId,
+      projectId,
+      revision,
+      fromStatus: 'DRAFT',
+      set: { status: 'FINALIZED', finalizedAt: new Date(), finalizedBy: user.id },
+      action: 'FINALIZE',
+      actorId: user.id,
+      changes: { fromStatus: 'DRAFT', toStatus: 'FINALIZED' },
+    });
+    if (!updated) {
+      throw new ConflictException('Report is not editable or revision changed; reload the report');
+    }
+    return {
+      id: updated._id,
+      status: updated.status,
+      revision: updated.revision,
+      finalizedAt: updated.finalizedAt ?? null,
+    };
+  }
+
+  /** Mục 67: công bố báo cáo đã chốt (FINALIZED -> PUBLISHED) cho thành viên xem theo quyền. */
+  async publish(
+    rawProjectId: string,
+    reportId: string,
+    revision: number,
+    user: AuthenticatedUser,
+  ): Promise<ReportStatusTransitionResult> {
+    const projectId = this.normalizeProjectId(rawProjectId);
+    await this.access.require(user, projectId, 'report.publish');
+    const report = await this.findReportOrThrow(projectId, reportId);
+    if (report.status === 'DRAFT') {
+      throw new ConflictException('Cần chốt báo cáo trước khi công bố.');
+    }
+    if (report.status !== 'FINALIZED') {
+      throw new ConflictException('Báo cáo đã được công bố.');
+    }
+    const updated = await this.repository.transitionByRevision({
+      reportId,
+      projectId,
+      revision,
+      fromStatus: 'FINALIZED',
+      set: { status: 'PUBLISHED', publishedAt: new Date(), publishedBy: user.id },
+      action: 'PUBLISH',
+      actorId: user.id,
+      changes: { fromStatus: 'FINALIZED', toStatus: 'PUBLISHED' },
+    });
+    if (!updated) {
+      throw new ConflictException('Report status or revision changed; reload the report');
+    }
+    return {
+      id: updated._id,
+      status: updated.status,
+      revision: updated.revision,
+      finalizedAt: updated.finalizedAt ?? null,
+      publishedAt: updated.publishedAt ?? null,
+    };
+  }
+
+  /**
+   * Mục 64: Owner ghi/sửa/xóa nhận xét cho một thành viên trong báo cáo dự án (chỉ khi còn nháp).
+   * Nội dung rỗng = xóa nhận xét. Lịch sử thay đổi nằm trong auditEvents (MEMBER_COMMENT).
+   */
+  async upsertMemberComment(
+    rawProjectId: string,
+    reportId: string,
+    rawMemberId: string,
+    revision: number,
+    rawContent: string,
+    user: AuthenticatedUser,
+  ): Promise<MemberCommentResult> {
+    const projectId = this.normalizeProjectId(rawProjectId);
+    await this.access.require(user, projectId, 'report.update');
+    const memberId = (rawMemberId ?? '').trim();
+    if (!memberId || memberId.length > 120) {
+      throw new BadRequestException('Invalid memberId');
+    }
+    const report = await this.findReportOrThrow(projectId, reportId);
+    if (report.type !== 'PROJECT') {
+      throw new BadRequestException(
+        'Nhận xét theo thành viên chỉ dùng cho báo cáo dự án; báo cáo cá nhân dùng ownerComment.',
+      );
+    }
+    if (report.status !== 'DRAFT') {
+      throw new ConflictException('Report is not editable or revision changed; reload the report');
+    }
+    const memberIds = new Set(report.snapshot.tasks.map((t) => t.assigneeId));
+    if (!memberIds.has(memberId)) {
+      throw new BadRequestException('Thành viên không có công việc trong snapshot của báo cáo này.');
+    }
+
+    const content = (rawContent ?? '').trim();
+    const now = new Date();
+    const existing = (report.memberComments ?? []).filter((c) => c.memberId !== memberId);
+    const next: ReportMemberCommentRecord[] = content
+      ? [...existing, { memberId, content, updatedBy: user.id, updatedAt: now }]
+      : existing;
+
+    const updated = await this.repository.transitionByRevision({
+      reportId,
+      projectId,
+      revision,
+      fromStatus: 'DRAFT',
+      set: { memberComments: next },
+      action: 'MEMBER_COMMENT',
+      actorId: user.id,
+      changes: { memberId, memberComment: content },
+    });
+    if (!updated) {
+      throw new ConflictException('Report is not editable or revision changed; reload the report');
+    }
+    return { id: updated._id, revision: updated.revision, memberComments: updated.memberComments ?? next };
+  }
+
+  private async findReportOrThrow(projectId: string, reportId: string): Promise<ReportRecord> {
+    if (!Types.ObjectId.isValid(reportId)) {
+      throw new NotFoundException('Report not found');
+    }
+    const report = await this.repository.findByIdInProject(reportId, projectId);
+    if (!report) {
+      throw new NotFoundException('Report not found');
+    }
+    return report;
+  }
+
+  private ownMemberComment(
+    report: ReportRecord,
+    userId: string,
+  ): { myMemberComment?: { content: string; updatedAt: Date } } {
+    if (report.status !== 'PUBLISHED') return {};
+    const own = (report.memberComments ?? []).find((c) => c.memberId === userId);
+    return own ? { myMemberComment: { content: own.content, updatedAt: own.updatedAt } } : {};
   }
 
   async remove(

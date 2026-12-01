@@ -13,7 +13,9 @@ import { ReportSeries, ReportSeriesDocument } from '../schemas/report-series.sch
 import {
   REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
   Report,
+  ReportAuditAction,
   ReportDocument,
+  ReportStatus,
 } from '../schemas/report.schema';
 
 function isMongoDuplicateKeyError(error: unknown): boolean {
@@ -740,6 +742,48 @@ export class ReportsRepository {
 
     if (!updated) return null;
     return { _id: updated._id, revision: updated.revision };
+  }
+
+  /**
+   * Cập nhật nguyên tử một báo cáo đang ở `fromStatus` với đúng `revision` mong đợi
+   * (dùng cho chốt — mục 65, công bố — mục 67, nhận xét thành viên — mục 64).
+   * Trả về `null` khi trạng thái hoặc revision đã thay đổi (để service trả 409).
+   */
+  async transitionByRevision(params: {
+    reportId: string;
+    projectId: string;
+    revision: number;
+    fromStatus: ReportStatus;
+    set: Record<string, unknown>;
+    action: ReportAuditAction;
+    actorId: string;
+    changes: ReportAuditChangesRecord;
+  }): Promise<ReportRecord | null> {
+    const updated = await this.reportModel
+      .findOneAndUpdate(
+        {
+          _id: params.reportId,
+          projectId: params.projectId,
+          status: params.fromStatus,
+          revision: params.revision,
+        },
+        {
+          $set: params.set,
+          $inc: { revision: 1 },
+          $push: {
+            auditEvents: {
+              action: params.action,
+              actorId: params.actorId,
+              at: new Date(),
+              revision: params.revision,
+              changes: params.changes,
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      )
+      .lean();
+    return (updated as unknown as ReportRecord) ?? null;
   }
 
   async refreshDraftByRevision(params: {

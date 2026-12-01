@@ -53,7 +53,7 @@ test('mapWorkTasks maps Board tasks + task_results without inventing timestamps'
   assert.equal(byId['todo-default'].status, 'TODO');
   assert.equal(byId['todo-default'].createdAt, undefined);
 
-  assert.equal(sourceQuality.dueHistoryUnavailable, true);
+  assert.equal(sourceQuality.dueHistoryUnavailable, false);
   assert.equal(sourceQuality.sourceExcludedCount, 4);
   assert.deepEqual(
     Object.fromEntries(sourceQuality.sourceExcludedTasks.map((e) => [e.taskId, e.reason])),
@@ -67,6 +67,44 @@ test('mapWorkTasks maps Board tasks + task_results without inventing timestamps'
   assert.equal(overview.done, 2);
   assert.equal(overview.approvedTaskAverage, 8);
   assert.equal(overview.missingApprovedSubmissionCount, 1);
+});
+
+test('submission due date is the one in effect at submission time (dueDateHistory)', () => {
+  const original = new Date('2026-12-05T10:00:00Z');
+  const extended = new Date('2026-12-10T10:00:00Z');
+  const history = [
+    { previousDueDate: original, newDueDate: extended, changedAt: new Date('2026-12-04T00:00:00Z'), changedBy: 'owner', reason: 'r' },
+  ];
+  const lateHistory = [
+    { previousDueDate: original, newDueDate: extended, changedAt: new Date('2026-12-09T00:00:00Z'), changedBy: 'owner', reason: 'r' },
+  ];
+  const approved = (taskId, submittedAt) => ({ taskId, attempt: 1, status: 'APPROVED', createdAt: new Date(submittedAt), review: { reviewedAt: new Date('2026-12-09T12:00:00Z') } });
+  const { tasks } = mapWorkTasks(
+    [
+      { _id: 'ext-before', status: 'DONE', dueDate: extended, dueDateHistory: history, assigneeId: 'u1' },
+      { _id: 'ext-after', status: 'DONE', dueDate: extended, dueDateHistory: lateHistory, assigneeId: 'u1' },
+      { _id: 'no-history', status: 'DONE', dueDate: original, assigneeId: 'u1' },
+      { _id: 'pending', status: 'REVIEW', dueDate: extended, dueDateHistory: history, assigneeId: 'u1' },
+    ],
+    [
+      approved('ext-before', '2026-12-08T00:00:00Z'),
+      approved('ext-after', '2026-12-08T00:00:00Z'),
+      approved('no-history', '2026-12-08T00:00:00Z'),
+      { taskId: 'pending', attempt: 1, status: 'PENDING', createdAt: new Date('2026-12-03T00:00:00Z') },
+    ],
+  );
+  const byId = Object.fromEntries(tasks.map((t) => [t.id, t]));
+  // Gia hạn được duyệt (04/12) trước khi nộp (08/12): áp dụng hạn mới 10/12 -> đúng hạn.
+  assert.equal(byId['ext-before'].approvedSubmission.dueAt, extended.toISOString());
+  // Gia hạn duyệt sau khi nộp (09/12): lần nộp 08/12 vẫn theo hạn cũ 05/12 -> trễ.
+  assert.equal(byId['ext-after'].approvedSubmission.dueAt, original.toISOString());
+  assert.equal(byId['ext-after'].dueAt, extended.toISOString(), 'current task due date stays the latest');
+  assert.equal(byId['no-history'].approvedSubmission.dueAt, original.toISOString());
+  // Nộp 03/12 trước khi gia hạn: tính theo hạn cũ.
+  assert.equal(byId.pending.currentSubmission.dueAt, original.toISOString());
+
+  const overview = calculateOverview(validateSourceTasks(tasks));
+  assert.equal(overview.scoredTaskCount, 3);
 });
 
 function fakeConnection(state) {

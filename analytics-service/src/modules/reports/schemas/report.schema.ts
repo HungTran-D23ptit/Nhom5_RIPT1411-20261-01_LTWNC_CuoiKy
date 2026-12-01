@@ -32,6 +32,9 @@ export const REPORT_AUDIT_ACTIONS = [
   'UPDATE_DRAFT',
   'REFRESH_SNAPSHOT',
   'CREATE_VERSION',
+  'FINALIZE',
+  'PUBLISH',
+  'MEMBER_COMMENT',
 ] as const;
 export type ReportAuditAction = (typeof REPORT_AUDIT_ACTIONS)[number];
 
@@ -66,6 +69,24 @@ export class ApprovedSubmissionSnapshot {
 export const ApprovedSubmissionSnapshotSchema = SchemaFactory.createForClass(
   ApprovedSubmissionSnapshot,
 );
+
+/** Mục 63: dấu vết thời gian & minh chứng của công việc, chụp tại thời điểm tạo/làm mới báo cáo. */
+@Schema({ _id: false })
+export class SnapshotTaskTrace {
+  @Prop({ required: true, min: 0 })
+  trackedSeconds!: number;
+
+  @Prop({ required: true, min: 0 })
+  timeEntryCount!: number;
+
+  @Prop({ required: true, min: 0 })
+  evidenceCount!: number;
+
+  @Prop({ required: true, min: 0 })
+  approvedEvidenceCount!: number;
+}
+
+export const SnapshotTaskTraceSchema = SchemaFactory.createForClass(SnapshotTaskTrace);
 
 @Schema({ _id: false })
 export class SnapshotTask {
@@ -104,6 +125,9 @@ export class SnapshotTask {
 
   @Prop({ type: ApprovedSubmissionSnapshotSchema })
   approvedSubmission?: ApprovedSubmissionSnapshot;
+
+  @Prop({ type: SnapshotTaskTraceSchema })
+  trace?: SnapshotTaskTrace;
 }
 
 export const SnapshotTaskSchema = SchemaFactory.createForClass(SnapshotTask);
@@ -211,6 +235,9 @@ export class SnapshotDataQuality {
 
   @Prop({ type: Boolean })
   dueHistoryUnavailable?: boolean;
+
+  @Prop({ type: Boolean })
+  traceUnavailable?: boolean;
 }
 
 export const SnapshotDataQualitySchema = SchemaFactory.createForClass(SnapshotDataQuality);
@@ -266,6 +293,18 @@ export class ReportAuditChanges {
 
   @Prop()
   version?: number;
+
+  @Prop()
+  memberId?: string;
+
+  @Prop()
+  memberComment?: string;
+
+  @Prop({ type: String, enum: REPORT_STATUSES })
+  fromStatus?: ReportStatus;
+
+  @Prop({ type: String, enum: REPORT_STATUSES })
+  toStatus?: ReportStatus;
 }
 
 export const ReportAuditChangesSchema = SchemaFactory.createForClass(ReportAuditChanges);
@@ -289,6 +328,24 @@ export class ReportAuditEvent {
 }
 
 export const ReportAuditEventSchema = SchemaFactory.createForClass(ReportAuditEvent);
+
+/** Mục 64: nhận xét của Owner cho từng thành viên trong báo cáo dự án. */
+@Schema({ _id: false })
+export class ReportMemberComment {
+  @Prop({ required: true })
+  memberId!: string;
+
+  @Prop({ required: true, maxlength: 4000 })
+  content!: string;
+
+  @Prop({ required: true })
+  updatedBy!: string;
+
+  @Prop({ required: true })
+  updatedAt!: Date;
+}
+
+export const ReportMemberCommentSchema = SchemaFactory.createForClass(ReportMemberComment);
 
 @Schema({ timestamps: true, collection: 'reports', autoIndex: false })
 export class Report {
@@ -339,6 +396,21 @@ export class Report {
 
   @Prop({ type: [String], default: [] })
   viewerGrants!: string[];
+
+  @Prop({ type: [ReportMemberCommentSchema], default: [] })
+  memberComments!: ReportMemberComment[];
+
+  @Prop({ type: Date, default: null })
+  finalizedAt!: Date | null;
+
+  @Prop({ type: String, default: null })
+  finalizedBy!: string | null;
+
+  @Prop({ type: Date, default: null })
+  publishedAt!: Date | null;
+
+  @Prop({ type: String, default: null })
+  publishedBy!: string | null;
 }
 
 export type ReportDocument = HydratedDocument<Report>;

@@ -8,7 +8,17 @@ import { AnalyticsPermissionsService } from '../../common/access/analytics-permi
 import { AuthUser } from '../../common/decorators/auth-user.decorator';
 import { AuthenticatedUser } from '../../common/auth/auth.types';
 import { AnalysisTask, calculateOverview, validateSourceTasks } from './analysis.calculator';
-import { mapWorkTasks, SourceDataQuality, TaskSourceResult, WorkTaskRecord, WorkTaskResultRecord } from './board-task.source';
+import {
+  buildTaskTraces,
+  mapWorkTasks,
+  SourceDataQuality,
+  TaskSourceResult,
+  WorkEvidenceRecord,
+  WorkTaskRecord,
+  WorkTaskResultRecord,
+  WorkTimeEntryRecord,
+} from './board-task.source';
+import type { TaskTrace } from './analysis.calculator';
 
 export const WORK_CONNECTION_NAME = 'work';
 const WORK_QUERY_TIMEOUT_MS = 1500;
@@ -43,7 +53,7 @@ export class AnalysisSource {
         .find(
           { projectId: { $in: projectIds }, deletedAt: null } as never,
           {
-            projection: { _id: 1, title: 1, status: 1, priority: 1, dueDate: 1, createdAt: 1, assigneeId: 1, assigneeIds: 1, cancelled: 1 },
+            projection: { _id: 1, title: 1, status: 1, priority: 1, dueDate: 1, dueDateHistory: 1, createdAt: 1, assigneeId: 1, assigneeIds: 1, cancelled: 1 },
             maxTimeMS: WORK_QUERY_TIMEOUT_MS,
           },
         )
@@ -58,9 +68,43 @@ export class AnalysisSource {
             )
             .toArray()
         : [];
-      return mapWorkTasks(rawTasks, rawResults);
+      const traces = await this.loadTraces(db, projectIds, taskIds);
+      return mapWorkTasks(rawTasks, rawResults, traces);
     } catch {
       throw new ServiceUnavailableException('Board work database query failed');
+    }
+  }
+
+  /**
+   * Mục 63: dấu vết thời gian (time_entries) và minh chứng (evidences) theo task.
+   * Lỗi đọc phần này không chặn báo cáo: trả `null` để snapshot đánh dấu `traceUnavailable`.
+   */
+  private async loadTraces(
+    db: NonNullable<Connection['db']>,
+    projectIds: (string | Types.ObjectId)[],
+    taskIds: string[],
+  ): Promise<Map<string, TaskTrace> | null> {
+    if (!taskIds.length) return new Map();
+    try {
+      const [timeEntries, evidences] = await Promise.all([
+        db
+          .collection<WorkTimeEntryRecord>('time_entries')
+          .find(
+            { projectId: { $in: projectIds }, taskId: { $in: taskIds }, endedAt: { $ne: null } } as never,
+            { projection: { _id: 0, taskId: 1, durationSeconds: 1 }, maxTimeMS: WORK_QUERY_TIMEOUT_MS },
+          )
+          .toArray(),
+        db
+          .collection<WorkEvidenceRecord>('evidences')
+          .find(
+            { projectId: { $in: projectIds }, taskId: { $in: taskIds } } as never,
+            { projection: { _id: 0, taskId: 1, status: 1 }, maxTimeMS: WORK_QUERY_TIMEOUT_MS },
+          )
+          .toArray(),
+      ]);
+      return buildTaskTraces(timeEntries, evidences);
+    } catch {
+      return null;
     }
   }
 
@@ -73,6 +117,7 @@ export class AnalysisSource {
       return [
         {
           id: 'demo-task-1',
+          trace: { trackedSeconds: 19800, timeEntryCount: 3, evidenceCount: 2, approvedEvidenceCount: 2 }, // mục 63: dấu vết mẫu (bấm giờ + minh chứng)
           title: 'Thiết kế schema báo cáo snapshot bất biến',
           priority: 'HIGH',
           requirements: [
@@ -92,6 +137,7 @@ export class AnalysisSource {
         },
         {
           id: 'demo-task-2',
+          trace: { trackedSeconds: 10800, timeEntryCount: 2, evidenceCount: 1, approvedEvidenceCount: 1 }, // mục 63: dấu vết mẫu (bấm giờ + minh chứng)
           title: 'Xây dựng bộ lọc khoảng ngày giờ Việt Nam',
           priority: 'MEDIUM',
           requirements: [
@@ -111,6 +157,7 @@ export class AnalysisSource {
         },
         {
           id: 'demo-task-3',
+          trace: { trackedSeconds: 9000, timeEntryCount: 2, evidenceCount: 1, approvedEvidenceCount: 0 }, // mục 63: dấu vết mẫu (bấm giờ + minh chứng)
           title: 'Đồng bộ giao diện danh sách & lịch sử phiên bản',
           priority: 'HIGH',
           requirements: [
@@ -128,6 +175,7 @@ export class AnalysisSource {
         },
         {
           id: 'demo-task-4',
+          trace: { trackedSeconds: 2700, timeEntryCount: 1, evidenceCount: 0, approvedEvidenceCount: 0 }, // mục 63: dấu vết mẫu (bấm giờ + minh chứng)
           title: 'Tích hợp đối soát khóa chuỗi phiên bản báo cáo',
           priority: 'URGENT',
           requirements: [

@@ -1,12 +1,10 @@
-import { jsPDF } from 'jspdf';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { deflateRawSync } from 'node:zlib';
 import { Injectable } from '@nestjs/common';
 import {
+  AnalysisTask,
   PersonalReportInsights,
   ProjectReportInsights,
   TaskStatus,
+  TaskTrace,
   TimelinessLabel,
   calculatePersonalInsights,
   calculateProjectInsights,
@@ -14,6 +12,8 @@ import {
 } from '../../analysis/analysis.calculator';
 import { ReportExportFormat } from '../dtos/export-report-query.dto';
 import { ReportRecord } from '../interfaces/report.types';
+import { PALETTE, PdfReport, TableRow } from './report-pdf.renderer';
+import { buildStyledXlsx, CellValue, WorksheetSpec } from './report-xlsx.renderer';
 
 export interface GeneratedReportFile {
   buffer: Buffer;
@@ -21,15 +21,6 @@ export interface GeneratedReportFile {
   filename: string;
 }
 
-type CellValue = string | number | null | undefined;
-
-interface WorksheetSpec {
-  name: string;
-  rows: Array<{
-    cells: CellValue[];
-    kind?: 'title' | 'section' | 'header' | 'data';
-  }>;
-}
 
 const STATUS_LABELS_VI: Record<TaskStatus, string> = {
   BACKLOG: 'Chờ lên lịch (Backlog)',
@@ -65,6 +56,32 @@ const PRIORITY_LABELS_VI: Record<string, string> = {
   NONE: 'Chưa đặt',
 };
 
+/** Mục 63: giây -> giờ (1 chữ số thập phân) để hiển thị cột "Giờ ghi nhận". */
+function secondsToHours(seconds: number): number {
+  return Math.round((seconds / 3600) * 10) / 10;
+}
+
+function sumTraces(tasks: readonly AnalysisTask[]): TaskTrace & { tracedTaskCount: number } {
+  const total = { trackedSeconds: 0, timeEntryCount: 0, evidenceCount: 0, approvedEvidenceCount: 0, tracedTaskCount: 0 };
+  for (const t of tasks) {
+    if (!t.trace) continue;
+    total.tracedTaskCount += 1;
+    total.trackedSeconds += t.trace.trackedSeconds;
+    total.timeEntryCount += t.trace.timeEntryCount;
+    total.evidenceCount += t.trace.evidenceCount;
+    total.approvedEvidenceCount += t.trace.approvedEvidenceCount;
+  }
+  return total;
+}
+
+function hoursCell(trace?: TaskTrace | null): CellValue {
+  return trace ? secondsToHours(trace.trackedSeconds) : '—';
+}
+
+function evidenceCell(trace?: TaskTrace | null): string {
+  return trace ? `${trace.approvedEvidenceCount}/${trace.evidenceCount}` : '—';
+}
+
 const DATE_BASIS_VI: Record<string, string> = {
   CREATED_AT: 'Theo ngày tạo công việc',
   SUBMITTED_AT: 'Theo ngày nộp bài',
@@ -86,9 +103,62 @@ function formatScopeText(report: ReportRecord): string {
   if (snap.scope === 'DATE_RANGE' && snap.dateRange) {
     const { fromDate, toDate, dateBasis, periodLabel } = snap.dateRange;
     const basis = DATE_BASIS_VI[dateBasis] ?? dateBasis;
-    return `${periodLabel ? `${periodLabel} · ` : ''}${fromDate} đến ${toDate} (${basis}, múi giờ VN)`;
+    return `${periodLabel ? `${periodLabel} · ` : ''}${ymdToVn(fromDate)} đến ${ymdToVn(toDate)} (${basis}, múi giờ VN)`;
   }
   return 'Toàn bộ công việc tại thời điểm chụp';
+}
+
+// Nhãn hiển thị cho thành viên mẫu của môi trường demo; thành viên thật hiển thị theo ID
+// cho tới khi có API hồ sơ thành viên của Workspace.
+const SAMPLE_MEMBER_LABELS: Record<string, string> = {
+  'demo-member-1': 'Thành viên mẫu 1',
+  'demo-member-2': 'Thành viên mẫu 2',
+};
+
+function memberLabel(id?: string | null): string {
+  if (!id) return '—';
+  const name = SAMPLE_MEMBER_LABELS[id];
+  return name ? `${name} (${id})` : id;
+}
+
+/** Tên ngắn cho bảng PDF hẹp: tên mẫu nếu có, ngược lại là ID. */
+function memberShort(id?: string | null): string {
+  if (!id) return '—';
+  return SAMPLE_MEMBER_LABELS[id] ?? id;
+}
+
+function formatVnDate(iso?: string | Date | null): string {
+  const full = formatVnDateTime(iso);
+  return full === '—' ? full : full.slice(0, 10);
+}
+
+function ymdToVn(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ymd;
+}
+
+/** "Từ ngày 01/11/2026 đến ngày 30/11/2026" hoặc "Toàn bộ công việc tính đến 30/11/2026 18:00". */
+function formatPeriod(report: ReportRecord): string {
+  const snap = report.snapshot;
+  if (snap.scope === 'DATE_RANGE' && snap.dateRange) {
+    const { fromDate, toDate, periodLabel } = snap.dateRange;
+    return `${periodLabel ? `${periodLabel}: ` : ''}từ ngày ${ymdToVn(fromDate)} đến ngày ${ymdToVn(toDate)}`;
+  }
+  return `toàn bộ công việc tính đến ${formatVnDateTime(snap.overview.computedAt)}`;
+}
+
+function capitalize(text: string): string {
+  return text ? text[0]!.toUpperCase() + text.slice(1) : text;
+}
+
+function dataSourceLabel(report: ReportRecord): string {
+  return report.snapshot.dataSource === 'BOARD' ? 'Dữ liệu công việc thật (Board)' : 'Bộ dữ liệu mẫu thử nghiệm';
+}
+
+function vnDateLine(iso: string): string {
+  const d = formatVnDate(iso);
+  const [dd, mm, yyyy] = d.split('/');
+  return dd ? `Ngày ${dd} tháng ${mm} năm ${yyyy}` : '';
 }
 
 function sanitizeFilenameSlug(raw: string): string {
@@ -109,268 +179,6 @@ function stripVietnameseDiacritics(input: string): string {
     .replace(/—/g, '-')
     .replace(/·/g, '|')
     .replace(/[^\x20-\x7E]/g, ' ');
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-function toExcelColName(zeroBasedIndex: number): string {
-  let n = zeroBasedIndex + 1;
-  let col = '';
-  while (n > 0) {
-    const rem = (n - 1) % 26;
-    col = String.fromCharCode(65 + rem) + col;
-    n = Math.floor((n - 1) / 26);
-  }
-  return col;
-}
-
-const CRC32_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i += 1) {
-    let c = i;
-    for (let k = 0; k < 8; k += 1) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buf: Buffer): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < buf.length; i += 1) {
-    crc = CRC32_TABLE[(crc ^ buf[i]) & 0xff]! ^ (crc >>> 8);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function buildZipArchive(entries: Array<{ path: string; data: Buffer }>): Buffer {
-  const localChunks: Buffer[] = [];
-  const centralChunks: Buffer[] = [];
-  let offset = 0;
-
-  for (const entry of entries) {
-    const nameBuf = Buffer.from(entry.path, 'utf8');
-    const uncompressed = entry.data;
-    const compressed = deflateRawSync(uncompressed);
-    const checksum = crc32(uncompressed);
-
-    const localHeader = Buffer.alloc(30);
-    localHeader.writeUInt32LE(0x04034b50, 0); // Local file header signature
-    localHeader.writeUInt16LE(20, 4); // Version needed to extract (2.0)
-    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
-    localHeader.writeUInt16LE(8, 8); // Compression method: deflate
-    localHeader.writeUInt16LE(0, 10); // Mod time
-    localHeader.writeUInt16LE(0x599d, 12); // Mod date
-    localHeader.writeUInt32LE(checksum, 14);
-    localHeader.writeUInt32LE(compressed.length, 18);
-    localHeader.writeUInt32LE(uncompressed.length, 22);
-    localHeader.writeUInt16LE(nameBuf.length, 26);
-    localHeader.writeUInt16LE(0, 28);
-
-    localChunks.push(localHeader, nameBuf, compressed);
-
-    const centralHeader = Buffer.alloc(46);
-    centralHeader.writeUInt32LE(0x02014b50, 0); // Central file header signature
-    centralHeader.writeUInt16LE(20, 4); // Version made by
-    centralHeader.writeUInt16LE(20, 6); // Version needed
-    centralHeader.writeUInt16LE(0x0800, 8); // UTF-8 flag
-    centralHeader.writeUInt16LE(8, 10); // Deflate
-    centralHeader.writeUInt16LE(0, 12);
-    centralHeader.writeUInt16LE(0x599d, 14);
-    centralHeader.writeUInt32LE(checksum, 16);
-    centralHeader.writeUInt32LE(compressed.length, 20);
-    centralHeader.writeUInt32LE(uncompressed.length, 24);
-    centralHeader.writeUInt16LE(nameBuf.length, 28);
-    centralHeader.writeUInt16LE(0, 30);
-    centralHeader.writeUInt16LE(0, 32);
-    centralHeader.writeUInt16LE(0, 34);
-    centralHeader.writeUInt16LE(0, 36);
-    centralHeader.writeUInt32LE(0, 38);
-    centralHeader.writeUInt32LE(offset, 42);
-
-    centralChunks.push(centralHeader, nameBuf);
-    offset += localHeader.length + nameBuf.length + compressed.length;
-  }
-
-  const centralDirBuf = Buffer.concat(centralChunks);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(0, 4);
-  eocd.writeUInt16LE(0, 6);
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
-  eocd.writeUInt32LE(centralDirBuf.length, 12);
-  eocd.writeUInt32LE(offset, 16);
-  eocd.writeUInt16LE(0, 20);
-
-  return Buffer.concat([...localChunks, centralDirBuf, eocd]);
-}
-
-function buildXlsxBuffer(sheets: WorksheetSpec[]): Buffer {
-  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="4">
-    <font><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
-    <font><b/><sz val="13"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
-    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
-    <font><b/><sz val="11"/><color rgb="FF1E3A8A"/><name val="Calibri"/></font>
-  </fonts>
-  <fills count="4">
-    <fill><patternFill patternType="none"/></fill>
-    <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF3F76FF"/><bgColor indexed="64"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFEEF2FF"/><bgColor indexed="64"/></patternFill></fill>
-  </fills>
-  <borders count="2">
-    <border><left/><right/><top/><bottom/><diagonal/></border>
-    <border>
-      <left style="thin"><color rgb="FFCBD5E1"/></left>
-      <right style="thin"><color rgb="FFCBD5E1"/></right>
-      <top style="thin"><color rgb="FFCBD5E1"/></top>
-      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
-      <diagonal/>
-    </border>
-  </borders>
-  <cellStyleXfs count="1">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
-  </cellStyleXfs>
-  <cellXfs count="6">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
-    <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
-    <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf>
-  </cellXfs>
-</styleSheet>`;
-
-  const contentTypesOverrides = sheets
-    .map(
-      (_, idx) =>
-        `<Override PartName="/xl/worksheets/sheet${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
-    )
-    .join('');
-
-  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-  ${contentTypesOverrides}
-</Types>`;
-
-  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>`;
-
-  const workbookSheetsXml = sheets
-    .map((sheet, idx) => {
-      const safeName = escapeXml(
-        sheet.name.replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 31) || `Sheet${idx + 1}`,
-      );
-      return `<sheet name="${safeName}" sheetId="${idx + 1}" r:id="rId${idx + 1}"/>`;
-    })
-    .join('');
-
-  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>${workbookSheetsXml}</sheets>
-</workbook>`;
-
-  const workbookRelsEntries = sheets
-    .map(
-      (_, idx) =>
-        `<Relationship Id="rId${idx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${idx + 1}.xml"/>`,
-    )
-    .join('');
-
-  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  ${workbookRelsEntries}
-  <Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>`;
-
-  const entries: Array<{ path: string; data: Buffer }> = [
-    { path: '[Content_Types].xml', data: Buffer.from(contentTypesXml, 'utf8') },
-    { path: '_rels/.rels', data: Buffer.from(rootRelsXml, 'utf8') },
-    { path: 'xl/workbook.xml', data: Buffer.from(workbookXml, 'utf8') },
-    { path: 'xl/_rels/workbook.xml.rels', data: Buffer.from(workbookRelsXml, 'utf8') },
-    { path: 'xl/styles.xml', data: Buffer.from(stylesXml, 'utf8') },
-  ];
-
-  sheets.forEach((sheet, sIdx) => {
-    const maxCols = sheet.rows.reduce((m, r) => Math.max(m, r.cells.length), 1);
-    const colWidths = new Array<number>(maxCols).fill(14);
-
-    sheet.rows.forEach((row) => {
-      row.cells.forEach((cell, cIdx) => {
-        if (cell !== null && cell !== undefined) {
-          const len = String(cell).length;
-          colWidths[cIdx] = Math.min(54, Math.max(colWidths[cIdx]!, len + 4));
-        }
-      });
-    });
-
-    const colsXml = colWidths
-      .map((w, idx) => `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`)
-      .join('');
-
-    const rowsXml = sheet.rows
-      .map((row, rIdx) => {
-        const rowNum = rIdx + 1;
-        const styleForString =
-          row.kind === 'title'
-            ? 1
-            : row.kind === 'section'
-              ? 2
-              : row.kind === 'header'
-                ? 3
-                : 4;
-        const styleForNumber = row.kind === 'header' ? 3 : 5;
-
-        const cellsXml = row.cells
-          .map((cell, cIdx) => {
-            if (cell === null || cell === undefined || cell === '') {
-              return row.kind === 'header' || row.kind === 'data'
-                ? `<c r="${toExcelColName(cIdx)}${rowNum}" s="${styleForString}" t="inlineStr"><is><t></t></is></c>`
-                : '';
-            }
-            const cellRef = `${toExcelColName(cIdx)}${rowNum}`;
-            if (typeof cell === 'number' && Number.isFinite(cell)) {
-              return `<c r="${cellRef}" s="${styleForNumber}"><v>${cell}</v></c>`;
-            }
-            return `<c r="${cellRef}" s="${styleForString}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(String(cell))}</t></is></c>`;
-          })
-          .filter(Boolean)
-          .join('');
-
-        return `<row r="${rowNum}">${cellsXml}</row>`;
-      })
-      .join('');
-
-    const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <cols>${colsXml}</cols>
-  <sheetData>${rowsXml}</sheetData>
-</worksheet>`;
-
-    entries.push({
-      path: `xl/worksheets/sheet${sIdx + 1}.xml`,
-      data: Buffer.from(sheetXml, 'utf8'),
-    });
-  });
-
-  return buildZipArchive(entries);
 }
 
 function buildCsvBuffer(sheets: WorksheetSpec[]): Buffer {
@@ -397,55 +205,6 @@ function buildCsvBuffer(sheets: WorksheetSpec[]): Buffer {
   });
 
   return Buffer.from(`\uFEFF${lines.join('\r\n')}\r\n`, 'utf8');
-}
-
-// Embed a redistributable Unicode font so exports do not depend on host fonts.
-function buildPdfBuffer(params: { report: ReportRecord; sheets: WorksheetSpec[]; canReadAllDetails: boolean }): Buffer {
-  const { report, sheets } = params;
-  const doc = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
-  doc.addFileToVFS('NotoSans.ttf', readFileSync(join(__dirname, '../../../assets/fonts/NotoSans-Regular.ttf')).toString('base64'));
-  doc.addFont('NotoSans.ttf', 'NotoSans', 'normal');
-  doc.setFont('NotoSans');
-  const margin = 40, width = doc.internal.pageSize.getWidth() - margin * 2;
-  let y = 46;
-  const write = (text: string, size = 10, heading = false) => {
-    doc.setFontSize(size);
-    doc.setTextColor(heading ? '#2458c7' : '#172033');
-    const lines: string[] = doc.splitTextToSize(text.normalize('NFC'), width);
-    for (const line of lines) {
-      if (y > 780 - size) { doc.addPage(); y = 46; }
-      doc.text(line, margin, y);
-      y += size * 1.5;
-    }
-    y += 5;
-  };
-  write(report.type === 'PROJECT' ? 'BÁO CÁO TỔNG THỂ DỰ ÁN' : 'BÁO CÁO ĐÓNG GÓP CÁ NHÂN', 18, true);
-  write(report.title, 13);
-  write('Phiên bản: ' + report.version + ' | ' + (REPORT_STATUS_VI[report.status] ?? report.status));
-  write('Dự án: ' + report.projectId + (report.subjectUserId ? ' | Thành viên: ' + report.subjectUserId : ''));
-  write('Phạm vi: ' + formatScopeText(report));
-  for (const sheet of sheets) {
-    write(sheet.name, 14, true);
-    let headers: string[] = [];
-    for (const row of sheet.rows) {
-      if (!row.cells.length || row.kind === 'title') continue;
-      if (row.kind === 'header') { headers = row.cells.map(c => String(c ?? '')); continue; }
-      if (row.kind === 'section') { headers = []; write(String(row.cells[0] ?? ''), 12, true); continue; }
-      // Long descriptions and comments flow across pages; never truncate stored content.
-      if (row.cells.length > 3 && headers.length === row.cells.length) {
-        row.cells.forEach((cell, i) => write(headers[i] + ': ' + String(cell ?? '—')));
-      } else {
-        write(row.cells.map(c => String(c ?? '—')).join('  |  '));
-      }
-      y += 4;
-    }
-  }
-  const total = doc.getNumberOfPages();
-  for (let page = 1; page <= total; page++) {
-    doc.setPage(page); doc.setFontSize(8); doc.setTextColor('#64748b');
-    doc.text('Chụp lúc: ' + formatVnDateTime(report.snapshot.overview.computedAt) + ' | Trang ' + page + '/' + total, margin, 813);
-  }
-  return Buffer.from(doc.output('arraybuffer'));
 }
 
 @Injectable()
@@ -514,207 +273,287 @@ export class ReportsExportService {
 
     if (params.format === 'pdf') {
       return {
-        buffer: buildPdfBuffer({
-          report: enriched,
-          sheets,
-          canReadAllDetails: params.canReadAllDetails,
-        }),
+        buffer:
+          enriched.type === 'PROJECT'
+            ? this.buildProjectPdf(enriched, params.canReadAllDetails)
+            : this.buildPersonalPdf(enriched),
         mimeType: 'application/pdf',
         filename: `${baseName}.pdf`,
       };
     }
 
     return {
-      buffer: buildXlsxBuffer(sheets),
+      buffer: buildStyledXlsx(sheets, this.documentTitle(enriched)),
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       filename: `${baseName}.xlsx`,
     };
   }
 
-  private buildProjectSheets(report: ReportRecord, canReadAllDetails: boolean): WorksheetSpec[] {
+  private documentTitle(report: ReportRecord): string {
+    return report.type === 'PROJECT'
+      ? `Báo cáo tổng thể dự án ${report.projectId} — ${report.title}`
+      : `Báo cáo đóng góp cá nhân ${memberLabel(report.subjectUserId)} — ${report.title}`;
+  }
+
+  // ======================================================================
+  // Dữ liệu dùng chung cho Excel/CSV/PDF
+  // ======================================================================
+
+  private projectInsights(report: ReportRecord): ProjectReportInsights {
+    return report.snapshot.projectInsights ?? calculateProjectInsights(report.snapshot.tasks, this.refMs(report));
+  }
+
+  private personalInsights(report: ReportRecord): PersonalReportInsights {
+    return report.snapshot.personalInsights ?? calculatePersonalInsights(report.snapshot.tasks, report.subjectUserId ?? '', this.refMs(report));
+  }
+
+  private refMs(report: ReportRecord): number {
+    const at = Date.parse(report.snapshot.overview.computedAt);
+    return Number.isFinite(at) ? at : Date.now();
+  }
+
+  private infoPairs(report: ReportRecord, includeCreator: boolean): [string, string][] {
+    const pairs: [string, string][] = [
+      ['Mã dự án', report.projectId],
+      ['Tên báo cáo', report.title],
+      ['Loại báo cáo', report.type === 'PROJECT' ? 'Tổng thể dự án' : 'Đóng góp cá nhân'],
+    ];
+    if (report.type === 'PERSONAL') pairs.push(['Thành viên được đánh giá', memberLabel(report.subjectUserId)]);
+    pairs.push(
+      ['Kỳ báo cáo', capitalize(formatPeriod(report))],
+      ['Phạm vi dữ liệu', formatScopeText(report)],
+      ['Phiên bản', `v${report.version || 1} (lần lưu nháp #${report.revision})`],
+      ['Trạng thái báo cáo', REPORT_STATUS_VI[report.status] ?? report.status],
+      ['Thời điểm chụp số liệu', `${formatVnDateTime(report.snapshot.overview.computedAt)} (giờ Việt Nam)`],
+      ['Nguồn dữ liệu', dataSourceLabel(report)],
+    );
+    if (report.finalizedAt) pairs.push(['Thời điểm chốt', `${formatVnDateTime(report.finalizedAt)} (giờ Việt Nam)`]);
+    if (report.publishedAt) pairs.push(['Thời điểm công bố', `${formatVnDateTime(report.publishedAt)} (giờ Việt Nam)`]);
+    if (includeCreator) pairs.push(['Người lập báo cáo', memberLabel(report.createdBy)]);
+    return pairs;
+  }
+
+  private projectMetrics(report: ReportRecord, insights: ProjectReportInsights): [string, CellValue, string][] {
     const ov = report.snapshot.overview;
-    const refMs = Number.isFinite(Date.parse(ov.computedAt))
-      ? Date.parse(ov.computedAt)
-      : Date.now();
-    const insights: ProjectReportInsights =
-      report.snapshot.projectInsights ?? calculateProjectInsights(report.snapshot.tasks, refMs);
     const s = insights.summary;
+    return [
+      ['Tổng công việc hiệu lực', ov.total, 'Không tính công việc đã hủy'],
+      ['Đã được Owner duyệt (Done)', ov.done, 'Công việc hoàn tất nghiệm thu'],
+      ['Tỷ lệ hoàn thành (%)', ov.completionRate, 'Done / Tổng công việc hiệu lực'],
+      ['Tỷ lệ nộp đúng hạn (%)', s.onTimeRateAmongScored ?? '—', 'Nộp đúng hạn / Tổng việc đã duyệt có mốc nộp (khác với tỷ lệ hoàn thành)'],
+      ['Đang thực hiện (In Progress)', s.inProgressOnlyCount, 'Đang triển khai, chưa nộp duyệt'],
+      ['Đã nộp · Chờ duyệt (In Review)', s.awaitingReviewCount, 'Không tính là quá hạn chưa nộp'],
+      ['Chưa bắt đầu (Backlog + To Do)', s.notStartedCount, 'Chưa chuyển sang đang làm'],
+      ['Hoàn thành đúng hạn', s.approvedOnTimeCount, 'Nộp trước hoặc đúng hạn áp dụng'],
+      ['Hoàn thành nhưng nộp trễ', s.approvedLateCount, 'Đã Done nhưng mốc nộp vượt hạn'],
+      ['Đang quá hạn chưa nộp', s.overdueUnsubmittedCount, 'Chưa nộp và đã quá hạn tại lúc chụp'],
+      ['Sắp đến hạn (trong 72h tới)', s.dueSoonCount ?? 0, 'Chưa nộp và sắp chạm hạn chót'],
+      ['Tổng việc cần xử lý ngay', s.urgentActionCount ?? s.overdueUnsubmittedCount, 'Quá hạn chưa nộp + Sắp đến hạn'],
+      ['Số thành viên tham gia nhận việc', s.activeAssigneeCount, 'Tính trên các việc trong snapshot'],
+      ['TB thời gian xử lý (giờ)', s.averageProcessingHours ?? '—', 'Từ lúc tạo đến lúc nộp (không phải giờ công thực tế)'],
+      ['TB thời gian chờ duyệt (giờ)', s.averageReviewWaitHours ?? '—', 'Từ lúc nộp đến lúc Owner duyệt (tách biệt với trễ hạn)'],
+      ...this.traceMetrics(report.snapshot.tasks.filter((t) => !t.cancelled)),
+    ];
+  }
+
+  /** Mục 63: chỉ số dấu vết thời gian & minh chứng (chỉ hiện khi snapshot có dữ liệu bấm giờ/minh chứng). */
+  private traceMetrics(tasks: readonly AnalysisTask[]): [string, CellValue, string][] {
+    const total = sumTraces(tasks);
+    if (!total.tracedTaskCount) return [];
+    return [
+      ['Tổng giờ đã bấm giờ (giờ)', secondsToHours(total.trackedSeconds), `${total.timeEntryCount} phiên bấm giờ đã dừng (mục 40), chỉ để truy vết — không quy đổi thành điểm`],
+      ['Minh chứng còn hiệu lực', total.evidenceCount, 'Đã nộp + cần bổ sung + đã duyệt (không tính bản rút lại/thay thế)'],
+      ['Minh chứng đã được duyệt', total.approvedEvidenceCount, 'Owner đã duyệt minh chứng'],
+    ];
+  }
+
+  private personalMetrics(report: ReportRecord, insights: PersonalReportInsights): [string, CellValue, string][] {
+    const ov = report.snapshot.overview;
+    const p = insights.punctuality;
+    return [
+      ['Tổng công việc được giao', ov.total, 'Công việc hiệu lực của thành viên'],
+      ['Đã được Owner duyệt (Done)', ov.done, 'Đã hoàn thành nghiệm thu'],
+      ['Tỷ lệ hoàn thành cá nhân (%)', ov.completionRate, 'Done / Tổng việc được giao'],
+      ['Tỷ lệ nộp đúng hạn (%)', p.onTimeRate ?? '—', 'Tính trên các việc đã duyệt có mốc nộp (khác với tỷ lệ hoàn thành)'],
+      ['Điểm TB công việc đã duyệt (/10)', ov.approvedTaskAverage ?? 'Chưa đủ dữ liệu', 'Chưa phải điểm tổng kết cuối đợt (việc chưa duyệt không tính 0)'],
+      ['Tổng công việc còn mở (chưa Done)', insights.openTasksCount, 'Chờ duyệt + Đang thực hiện + Chưa bắt đầu'],
+      ['Đang nộp · Chờ Owner duyệt (In Review)', insights.awaitingReviewCount, 'Đóng góp đã nộp đang chờ nghiệm thu'],
+      ['Đang thực hiện (In Progress)', insights.inProgressOnlyCount, 'Đang làm, chưa nộp'],
+      ['Chưa bắt đầu (Backlog + To Do)', insights.notStartedCount, 'Chưa bắt đầu triển khai'],
+      ['Đang quá hạn chưa nộp', insights.overdueUnsubmittedCount, 'Chưa nộp và vượt hạn chót'],
+      ['Đúng hạn (10 điểm)', p.onTimeCount, 'Nộp trước hoặc đúng hạn áp dụng'],
+      ['Nộp trễ (0, 24] giờ (9 điểm)', p.lateUpTo24hCount, 'Trừ 1 điểm'],
+      ['Nộp trễ (24, 48] giờ (8 điểm)', p.late24To48hCount, 'Trừ 2 điểm'],
+      ['Nộp trễ (48, 72] giờ (7 điểm)', p.late48To72hCount, 'Trừ 3 điểm'],
+      ['Nộp trễ > 72 giờ (6 điểm)', p.lateOver72hCount, 'Mức trừ tối đa 40%'],
+      ['TB thời gian xử lý cá nhân (giờ)', insights.averageProcessingHours ?? '—', 'Từ tạo đến nộp'],
+      ['TB thời gian chờ duyệt (giờ)', insights.averageReviewWaitHours ?? '—', 'Từ nộp đến duyệt (không tính phạt cá nhân)'],
+      ...this.traceMetrics(
+        report.snapshot.tasks.filter((t) => !t.cancelled && (!report.subjectUserId || t.assigneeId === report.subjectUserId)),
+      ),
+    ];
+  }
+
+  private taskTraceMap(report: ReportRecord): Map<string, TaskTrace | undefined> {
+    return new Map(report.snapshot.tasks.map((t) => [t.id, t.trace]));
+  }
+
+  private memberTrace(report: ReportRecord, memberId: string): (TaskTrace & { tracedTaskCount: number }) | null {
+    const total = sumTraces(report.snapshot.tasks.filter((t) => !t.cancelled && t.assigneeId === memberId));
+    return total.tracedTaskCount ? total : null;
+  }
+
+  /** Mục 64: nhận xét theo thành viên, sắp theo thứ tự thành viên trong bảng phân bổ. */
+  private memberCommentRows(report: ReportRecord, insights: ProjectReportInsights): { memberId: string; content: string; updatedAt?: Date }[] {
+    const comments = report.memberComments ?? [];
+    const order = insights.memberBreakdown.map((m) => m.assigneeId);
+    return [...comments].sort((a, b) => {
+      const ia = order.indexOf(a.memberId);
+      const ib = order.indexOf(b.memberId);
+      return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+    });
+  }
+
+  private dataQualityNote(report: ReportRecord, canReadAllDetails: boolean): string | null {
+    const q = report.snapshot.dataQuality;
+    if (!q) return null;
+    const parts: string[] = [];
+    if (q.excludedByMissingBasisCount > 0) parts.push(`${q.excludedByMissingBasisCount} công việc không có mốc thời gian tương ứng nên không đưa vào khoảng ngày báo cáo`);
+    if ((q.sourceExcludedCount ?? 0) > 0) parts.push(`${q.sourceExcludedCount} công việc bị loại khi đọc dữ liệu nguồn (nhiều người phụ trách, chưa có người phụ trách hoặc thiếu hạn chót)`);
+    if (q.dueHistoryUnavailable) parts.push('hạn áp dụng tính theo hạn hiện tại do nguồn chưa có lịch sử gia hạn');
+    if (q.traceUnavailable) parts.push('không đọc được dữ liệu bấm giờ / minh chứng nên cột giờ ghi nhận và minh chứng để trống');
+    if (!parts.length) return null;
+    const ids = canReadAllDetails && q.sourceExcludedTasks?.length ? ` Mã công việc bị loại: ${q.sourceExcludedTasks.map((t) => t.taskId).join(', ')}.` : '';
+    return `Lưu ý dữ liệu: ${parts.join('; ')}.${ids}`;
+  }
+
+  private headerRows(kind: string, report: ReportRecord): WorksheetSpec['rows'] {
+    const who = report.type === 'PERSONAL' ? `Thành viên: ${memberLabel(report.subjectUserId)}` : `Dự án: ${report.projectId}`;
+    return [
+      { cells: [kind], kind: 'title' },
+      { cells: [`${who} · Kỳ báo cáo: ${formatPeriod(report)}`], kind: 'subtitle' },
+      {
+        cells: [`${report.title} · Phiên bản v${report.version || 1} · ${REPORT_STATUS_VI[report.status] ?? report.status} · Chụp số liệu lúc ${formatVnDateTime(report.snapshot.overview.computedAt)}`],
+        kind: 'subtitle',
+      },
+      { cells: [] },
+    ];
+  }
+
+  // ======================================================================
+  // Excel / CSV
+  // ======================================================================
+
+  private buildProjectSheets(report: ReportRecord, canReadAllDetails: boolean): WorksheetSpec[] {
+    const refMs = this.refMs(report);
+    const insights = this.projectInsights(report);
 
     const overviewRows: WorksheetSpec['rows'] = [
-      { cells: [`BÁO CÁO TỔNG THỂ DỰ ÁN — ${report.title}`], kind: 'title' },
+      ...this.headerRows('BÁO CÁO TỔNG THỂ DỰ ÁN', report),
+      { cells: ['I. THÔNG TIN BÁO CÁO'], kind: 'section' },
+      { cells: ['STT', 'Trường thông tin', 'Giá trị'], kind: 'header' },
+      ...this.infoPairs(report, canReadAllDetails).map(([k, v], i) => ({ cells: [i + 1, k, v], kind: 'data' as const })),
       { cells: [] },
-      { cells: ['Thông tin định danh & phiên bản'], kind: 'section' },
-      { cells: ['Trường thông tin', 'Giá trị'], kind: 'header' },
-      { cells: ['Mã dự án', report.projectId], kind: 'data' },
-      { cells: ['Loại báo cáo', 'Tổng thể dự án (PROJECT)'], kind: 'data' },
-      { cells: ['Phiên bản báo cáo', `v${report.version || 1} (Lưu nháp #${report.revision})`], kind: 'data' },
-      { cells: ['Trạng thái báo cáo', REPORT_STATUS_VI[report.status] ?? report.status], kind: 'data' },
-      { cells: ['Phạm vi kỳ báo cáo', formatScopeText(report)], kind: 'data' },
-      { cells: ['Thời điểm chụp số liệu (Giờ VN)', formatVnDateTime(ov.computedAt)], kind: 'data' },
-      { cells: [] },
-      { cells: ['Chỉ số điều phối & tiến độ toàn dự án'], kind: 'section' },
-      { cells: ['Chỉ số', 'Giá trị', 'Giải thích nghiệp vụ'], kind: 'header' },
-      { cells: ['Tổng công việc hiệu lực', ov.total, 'Không tính công việc đã hủy'], kind: 'data' },
-      { cells: ['Đã được Owner duyệt (Done)', ov.done, 'Công việc hoàn tất nghiệm thu'], kind: 'data' },
-      { cells: ['Tỷ lệ hoàn thành (%)', ov.completionRate, 'Done / Tổng công việc hiệu lực'], kind: 'data' },
-      {
-        cells: [
-          'Tỷ lệ nộp đúng hạn (%)',
-          s.onTimeRateAmongScored ?? '—',
-          'Nộp đúng hạn / Tổng việc đã duyệt có mốc nộp (khác với tỷ lệ hoàn thành)',
-        ],
-        kind: 'data',
-      },
-      { cells: ['Đang thực hiện (In Progress)', s.inProgressOnlyCount, 'Đang triển khai, chưa nộp duyệt'], kind: 'data' },
-      { cells: ['Đã nộp · Chờ duyệt (In Review)', s.awaitingReviewCount, 'Không tính là quá hạn chưa nộp'], kind: 'data' },
-      { cells: ['Chưa bắt đầu (Backlog + To Do)', s.notStartedCount, 'Chưa chuyển sang đang làm'], kind: 'data' },
-      { cells: ['Hoàn thành đúng hạn', s.approvedOnTimeCount, 'Nộp trước hoặc đúng hạn áp dụng'], kind: 'data' },
-      { cells: ['Hoàn thành nhưng nộp trễ', s.approvedLateCount, 'Đã Done nhưng mốc nộp vượt hạn'], kind: 'data' },
-      { cells: ['Đang quá hạn chưa nộp', s.overdueUnsubmittedCount, 'Chưa nộp và đã quá hạn tại lúc chụp'], kind: 'data' },
-      { cells: ['Sắp đến hạn (trong 72h tới)', s.dueSoonCount ?? 0, 'Chưa nộp và sắp chạm hạn chót'], kind: 'data' },
-      { cells: ['Tổng việc cần xử lý ngay', s.urgentActionCount ?? s.overdueUnsubmittedCount, 'Quá hạn chưa nộp + Sắp đến hạn'], kind: 'data' },
-      { cells: ['Số thành viên tham gia nhận việc', s.activeAssigneeCount, 'Tính trên các việc trong snapshot'], kind: 'data' },
-      {
-        cells: [
-          'TB thời gian xử lý (giờ)',
-          s.averageProcessingHours ?? '—',
-          'Từ lúc tạo đến lúc nộp (không phải giờ công thực tế)',
-        ],
-        kind: 'data',
-      },
-      {
-        cells: [
-          'TB thời gian chờ duyệt (giờ)',
-          s.averageReviewWaitHours ?? '—',
-          'Từ lúc nộp đến lúc Owner duyệt (tách biệt với trễ hạn)',
-        ],
-        kind: 'data',
-      },
+      { cells: ['II. CHỈ SỐ ĐIỀU PHỐI & TIẾN ĐỘ TOÀN DỰ ÁN'], kind: 'section' },
+      { cells: ['STT', 'Chỉ số', 'Giá trị', 'Giải thích nghiệp vụ'], kind: 'header' },
+      ...this.projectMetrics(report, insights).map(([k, v, note], i) => ({ cells: [i + 1, k, v, note], kind: 'data' as const })),
     ];
+    const qualityNote = this.dataQualityNote(report, canReadAllDetails);
+    if (qualityNote) overviewRows.push({ cells: [] }, { cells: [qualityNote], kind: 'note' });
 
     if (canReadAllDetails && report.ownerComment) {
       overviewRows.push(
         { cells: [] },
-        { cells: ['Nhận xét của người lập báo cáo'], kind: 'section' },
-        { cells: ['Nội dung nhận xét', report.ownerComment], kind: 'data' },
+        { cells: ['III. NHẬN XÉT CỦA NGƯỜI LẬP BÁO CÁO'], kind: 'section' },
+        { cells: [report.ownerComment], kind: 'note' },
       );
     }
 
     const sheets: WorksheetSpec[] = [{ name: 'Tổng quan dự án', rows: overviewRows }];
-
-    if (!canReadAllDetails) {
-      return sheets;
-    }
-
-    const memberRows: WorksheetSpec['rows'] = [
-      { cells: ['PHÂN BỔ KHỐI LƯỢNG & TIẾN ĐỘ THEO THÀNH VIÊN'], kind: 'title' },
-      {
-        cells: [
-          'Thành viên',
-          'Tổng việc giao',
-          'Đã duyệt',
-          'Tỷ lệ hoàn thành (%)',
-          'Đúng hạn',
-          'Hoàn thành trễ',
-          'Chờ duyệt',
-          'Đang làm',
-          'Chưa bắt đầu',
-          'Quá hạn chưa nộp',
-        ],
-        kind: 'header',
-      },
-      ...insights.memberBreakdown.map((m) => ({
-        kind: 'data' as const,
-        cells: [
-          m.assigneeId,
-          m.totalAssigned,
-          m.doneCount,
-          m.completionRate,
-          m.approvedOnTimeCount,
-          m.approvedLateCount,
-          m.awaitingReviewCount,
-          m.inProgressCount,
-          m.notStartedCount,
-          m.overdueUnsubmittedCount,
-        ],
-      })),
-    ];
+    if (!canReadAllDetails) return sheets;
 
     const urgentRows: WorksheetSpec['rows'] = [
-      { cells: ['DANH SÁCH VIỆC CẦN XỬ LÝ NGAY (QUÁ HẠN & SẮP ĐẾN HẠN)'], kind: 'title' },
+      ...this.headerRows('DANH SÁCH VIỆC CẦN XỬ LÝ NGAY (QUÁ HẠN & SẮP ĐẾN HẠN)', report),
       {
-        cells: [
-          'Mã công việc',
-          'Tên công việc',
-          'Tình trạng khẩn',
-          'Mức ưu tiên',
-          'Người phụ trách',
-          'Trạng thái',
-          'Hạn chót (VN)',
-          'Số ngày trễ / Còn lại',
-          'Yêu cầu bổ sung',
-          'Ghi chú công việc',
-        ],
+        cells: ['STT', 'Mã công việc', 'Tên công việc', 'Tình trạng khẩn', 'Mức ưu tiên', 'Người phụ trách', 'Trạng thái', 'Hạn chót (VN)', 'Số ngày trễ / Còn lại', 'Yêu cầu bổ sung', 'Ghi chú công việc'],
         kind: 'header',
       },
       ...(insights.urgentTasks.length > 0
-        ? insights.urgentTasks.map((u) => ({
+        ? insights.urgentTasks.map((u, i) => ({
             kind: 'data' as const,
             cells: [
+              i + 1,
               u.taskId,
               u.title ?? '—',
               u.urgencyType === 'OVERDUE' ? 'Quá hạn chưa nộp' : 'Sắp đến hạn (<= 72h)',
               PRIORITY_LABELS_VI[u.priority] ?? u.priority,
-              u.assigneeId,
+              memberLabel(u.assigneeId),
               STATUS_LABELS_VI[u.status] ?? u.status,
               formatVnDateTime(u.dueAt),
-              u.urgencyType === 'OVERDUE'
-                ? `Trễ ${u.overdueDays} ngày (${u.overdueHours}h)`
-                : `Còn ${u.remainingHours}h`,
+              u.urgencyType === 'OVERDUE' ? `Trễ ${u.overdueDays} ngày (${u.overdueHours}h)` : `Còn ${u.remainingHours}h`,
               u.requirements.length ? u.requirements.join('; ') : '—',
               u.note ?? '—',
             ],
           }))
-        : [
-            {
-              kind: 'data' as const,
-              cells: ['Không có công việc quá hạn hoặc sắp đến hạn tại thời điểm chụp', '', '', '', '', '', '', '', '', ''],
-            },
-          ]),
+        : [{ kind: 'note' as const, cells: ['Không có công việc quá hạn hoặc sắp đến hạn tại thời điểm chụp số liệu.'] }]),
+    ];
+
+    const members = insights.memberBreakdown;
+    const sum = (pick: (m: (typeof members)[number]) => number) => members.reduce((acc, m) => acc + pick(m), 0);
+    const totalAssigned = sum((m) => m.totalAssigned);
+    const projectTraceSum = sumTraces(report.snapshot.tasks.filter((t) => !t.cancelled));
+    const projectTrace = projectTraceSum.tracedTaskCount ? projectTraceSum : null;
+    const memberRows: WorksheetSpec['rows'] = [
+      ...this.headerRows('PHÂN BỔ KHỐI LƯỢNG & TIẾN ĐỘ THEO THÀNH VIÊN', report),
+      {
+        cells: ['STT', 'Thành viên', 'Tổng việc giao', 'Đã duyệt', 'Tỷ lệ hoàn thành (%)', 'Đúng hạn', 'Hoàn thành trễ', 'Chờ duyệt', 'Đang làm', 'Chưa bắt đầu', 'Quá hạn chưa nộp', 'Giờ ghi nhận', 'Minh chứng (duyệt/tổng)'],
+        kind: 'header',
+      },
+      ...members.map((m, i) => {
+        const trace = this.memberTrace(report, m.assigneeId);
+        return {
+          kind: 'data' as const,
+          cells: [i + 1, memberLabel(m.assigneeId), m.totalAssigned, m.doneCount, m.completionRate, m.approvedOnTimeCount, m.approvedLateCount, m.awaitingReviewCount, m.inProgressCount, m.notStartedCount, m.overdueUnsubmittedCount, hoursCell(trace), evidenceCell(trace)],
+        };
+      }),
+      {
+        kind: 'total',
+        cells: [
+          '',
+          'Tổng cộng',
+          totalAssigned,
+          sum((m) => m.doneCount),
+          totalAssigned ? Math.round((sum((m) => m.doneCount) / totalAssigned) * 10000) / 100 : 0,
+          sum((m) => m.approvedOnTimeCount),
+          sum((m) => m.approvedLateCount),
+          sum((m) => m.awaitingReviewCount),
+          sum((m) => m.inProgressCount),
+          sum((m) => m.notStartedCount),
+          sum((m) => m.overdueUnsubmittedCount),
+          hoursCell(projectTrace),
+          evidenceCell(projectTrace),
+        ],
+      },
     ];
 
     const taskRows: WorksheetSpec['rows'] = [
-      { cells: ['TRUY VẾT CHI TIẾT CÔNG VIỆC TRONG SNAPSHOT DỰ ÁN'], kind: 'title' },
+      ...this.headerRows('TRUY VẾT CHI TIẾT CÔNG VIỆC TRONG SNAPSHOT DỰ ÁN', report),
       {
-        cells: [
-          'Mã công việc',
-          'Tên công việc',
-          'Mức ưu tiên',
-          'Người phụ trách',
-          'Trạng thái',
-          'Ngày tạo (VN)',
-          'Hạn áp dụng (VN)',
-          'Lúc nộp (VN)',
-          'Lúc duyệt (VN)',
-          'Độ trễ (giờ)',
-          'Điểm việc (/10)',
-          'Phân loại hạn',
-          'Yêu cầu bổ sung',
-          'Ghi chú công việc',
-        ],
+        cells: ['STT', 'Mã công việc', 'Tên công việc', 'Mức ưu tiên', 'Người phụ trách', 'Trạng thái', 'Ngày tạo (VN)', 'Hạn áp dụng (VN)', 'Lúc nộp (VN)', 'Lúc duyệt (VN)', 'Độ trễ (giờ)', 'Điểm việc (/10)', 'Phân loại hạn', 'Giờ ghi nhận', 'Minh chứng (duyệt/tổng)', 'Yêu cầu bổ sung', 'Ghi chú công việc'],
         kind: 'header',
       },
       ...report.snapshot.tasks
         .filter((t) => !t.cancelled)
-        .map((t) => {
+        .map((t, i) => {
           const ev = evaluateTaskAssessment(t, refMs);
           return {
             kind: 'data' as const,
             cells: [
+              i + 1,
               ev.taskId,
               ev.title ?? '—',
               PRIORITY_LABELS_VI[ev.priority] ?? ev.priority,
-              t.assigneeId,
+              memberLabel(t.assigneeId),
               STATUS_LABELS_VI[ev.status] ?? ev.status,
               formatVnDateTime(ev.createdAt),
               formatVnDateTime(ev.effectiveDueAt),
@@ -723,6 +562,8 @@ export class ReportsExportService {
               ev.lateHours ?? '—',
               ev.taskScore ?? 'Chưa chấm',
               TIMELINESS_LABELS_VI[ev.timelinessLabel] ?? ev.timelinessLabel,
+              hoursCell(t.trace),
+              evidenceCell(t.trace),
               ev.requirements.length ? ev.requirements.join('; ') : '—',
               ev.note ?? '—',
             ],
@@ -730,103 +571,60 @@ export class ReportsExportService {
         }),
     ];
 
+    const comments = this.memberCommentRows(report, insights);
+    const commentRows: WorksheetSpec['rows'] = [
+      ...this.headerRows('NHẬN XÉT CỦA OWNER THEO TỪNG THÀNH VIÊN', report),
+      { cells: ['STT', 'Thành viên', 'Nhận xét', 'Cập nhật lúc (VN)'], kind: 'header' },
+      ...(comments.length
+        ? comments.map((c, i) => ({
+            kind: 'data' as const,
+            cells: [i + 1, memberLabel(c.memberId), c.content, formatVnDateTime(c.updatedAt)],
+          }))
+        : [{ kind: 'note' as const, cells: ['Chưa có nhận xét theo thành viên trong phiên bản báo cáo này.'] }]),
+    ];
+
     sheets.push(
       { name: 'Việc cần xử lý ngay', rows: urgentRows },
       { name: 'Phân bổ thành viên', rows: memberRows },
+      { name: 'Nhận xét thành viên', rows: commentRows },
       { name: 'Truy vết công việc', rows: taskRows },
     );
     return sheets;
   }
 
   private buildPersonalSheets(report: ReportRecord): WorksheetSpec[] {
-    const ov = report.snapshot.overview;
-    const refMs = Number.isFinite(Date.parse(ov.computedAt))
-      ? Date.parse(ov.computedAt)
-      : Date.now();
-    const subjectId = report.subjectUserId ?? '';
-    const insights: PersonalReportInsights =
-      report.snapshot.personalInsights ??
-      calculatePersonalInsights(report.snapshot.tasks, subjectId, refMs);
-    const p = insights.punctuality;
-
+    const insights = this.personalInsights(report);
     const overviewRows: WorksheetSpec['rows'] = [
-      { cells: [`BÁO CÁO ĐÓNG GÓP CÁ NHÂN — ${report.title}`], kind: 'title' },
+      ...this.headerRows('BÁO CÁO ĐÓNG GÓP CÁ NHÂN', report),
+      { cells: ['I. THÔNG TIN CÁ NHÂN & KỲ ĐÁNH GIÁ'], kind: 'section' },
+      { cells: ['STT', 'Trường thông tin', 'Giá trị'], kind: 'header' },
+      ...this.infoPairs(report, true).map(([k, v], i) => ({ cells: [i + 1, k, v], kind: 'data' as const })),
       { cells: [] },
-      { cells: ['Thông tin cá nhân & kỳ đánh giá'], kind: 'section' },
-      { cells: ['Trường thông tin', 'Giá trị'], kind: 'header' },
-      { cells: ['Mã dự án', report.projectId], kind: 'data' },
-      { cells: ['Thành viên được đánh giá', subjectId || '—'], kind: 'data' },
-      { cells: ['Phiên bản báo cáo', `v${report.version || 1} (Lưu nháp #${report.revision})`], kind: 'data' },
-      { cells: ['Trạng thái báo cáo', REPORT_STATUS_VI[report.status] ?? report.status], kind: 'data' },
-      { cells: ['Phạm vi kỳ báo cáo', formatScopeText(report)], kind: 'data' },
-      { cells: ['Thời điểm chụp số liệu (Giờ VN)', formatVnDateTime(ov.computedAt)], kind: 'data' },
-      { cells: [] },
-      { cells: ['Hiệu suất thực thi & kỷ luật hạn chót cá nhân'], kind: 'section' },
-      { cells: ['Chỉ số cá nhân', 'Giá trị', 'Quy tắc tính'], kind: 'header' },
-      { cells: ['Tổng công việc được giao', ov.total, 'Công việc hiệu lực của thành viên'], kind: 'data' },
-      { cells: ['Đã được Owner duyệt (Done)', ov.done, 'Đã hoàn thành nghiệm thu'], kind: 'data' },
-      { cells: ['Tỷ lệ hoàn thành cá nhân (%)', ov.completionRate, 'Done / Tổng việc được giao'], kind: 'data' },
-      {
-        cells: [
-          'Tỷ lệ nộp đúng hạn (%)',
-          p.onTimeRate ?? '—',
-          'Tính trên các việc đã duyệt có mốc nộp (khác với tỷ lệ hoàn thành)',
-        ],
-        kind: 'data',
-      },
-      {
-        cells: [
-          'Điểm TB công việc đã duyệt (/10)',
-          ov.approvedTaskAverage ?? 'Chưa đủ dữ liệu',
-          'Chưa phải điểm tổng kết cuối đợt (việc chưa duyệt không tính 0)',
-        ],
-        kind: 'data',
-      },
-      { cells: ['Tổng công việc còn mở (chưa Done)', insights.openTasksCount, 'Chờ duyệt + Đang thực hiện + Chưa bắt đầu'], kind: 'data' },
-      { cells: ['Đang nộp · Chờ Owner duyệt (In Review)', insights.awaitingReviewCount, 'Đóng góp đã nộp đang chờ nghiệm thu'], kind: 'data' },
-      { cells: ['Đang thực hiện (In Progress)', insights.inProgressOnlyCount, 'Đang làm, chưa nộp'], kind: 'data' },
-      { cells: ['Chưa bắt đầu (Backlog + To Do)', insights.notStartedCount, 'Chưa bắt đầu triển khai'], kind: 'data' },
-      { cells: ['Đang quá hạn chưa nộp', insights.overdueUnsubmittedCount, 'Chưa nộp và vượt hạn chót'], kind: 'data' },
-      { cells: ['Đúng hạn (10 điểm)', p.onTimeCount, 'Nộp trước hoặc đúng hạn áp dụng'], kind: 'data' },
-      { cells: ['Nộp trễ (0, 24] giờ (9 điểm)', p.lateUpTo24hCount, 'Trừ 1 điểm'], kind: 'data' },
-      { cells: ['Nộp trễ (24, 48] giờ (8 điểm)', p.late24To48hCount, 'Trừ 2 điểm'], kind: 'data' },
-      { cells: ['Nộp trễ (48, 72] giờ (7 điểm)', p.late48To72hCount, 'Trừ 3 điểm'], kind: 'data' },
-      { cells: ['Nộp trễ > 72 giờ (6 điểm)', p.lateOver72hCount, 'Mức trừ tối đa 40%'], kind: 'data' },
-      { cells: ['TB thời gian xử lý cá nhân (giờ)', insights.averageProcessingHours ?? '—', 'Từ tạo đến nộp'], kind: 'data' },
-      { cells: ['TB thời gian chờ duyệt (giờ)', insights.averageReviewWaitHours ?? '—', 'Từ nộp đến duyệt (không tính phạt cá nhân)'], kind: 'data' },
+      { cells: ['II. HIỆU SUẤT THỰC THI & KỶ LUẬT HẠN CHÓT'], kind: 'section' },
+      { cells: ['STT', 'Chỉ số cá nhân', 'Giá trị', 'Quy tắc tính'], kind: 'header' },
+      ...this.personalMetrics(report, insights).map(([k, v, note], i) => ({ cells: [i + 1, k, v, note], kind: 'data' as const })),
     ];
-
+    const qualityNote = this.dataQualityNote(report, true);
+    if (qualityNote) overviewRows.push({ cells: [] }, { cells: [qualityNote], kind: 'note' });
     if (report.ownerComment) {
       overviewRows.push(
         { cells: [] },
-        { cells: ['Nhận xét đánh giá của Owner'], kind: 'section' },
-        { cells: ['Nội dung nhận xét', report.ownerComment], kind: 'data' },
+        { cells: ['III. NHẬN XÉT ĐÁNH GIÁ CỦA OWNER'], kind: 'section' },
+        { cells: [report.ownerComment], kind: 'note' },
       );
     }
 
+    const personalTraces = this.taskTraceMap(report);
     const taskRows: WorksheetSpec['rows'] = [
-      { cells: [`TRUY VẾT TỪNG ĐẦU VIỆC CỦA ${subjectId.toUpperCase()}`], kind: 'title' },
+      ...this.headerRows(`TRUY VẾT TỪNG ĐẦU VIỆC — ${memberLabel(report.subjectUserId).toUpperCase()}`, report),
       {
-        cells: [
-          'Mã công việc',
-          'Tên công việc',
-          'Mức ưu tiên',
-          'Trạng thái',
-          'Ngày tạo (VN)',
-          'Hạn áp dụng (VN)',
-          'Lúc nộp (VN)',
-          'Lúc duyệt (VN)',
-          'Độ trễ (giờ)',
-          'Điểm việc (/10)',
-          'Mức độ đúng hạn',
-          'Yêu cầu bổ sung',
-          'Ghi chú công việc',
-        ],
+        cells: ['STT', 'Mã công việc', 'Tên công việc', 'Mức ưu tiên', 'Trạng thái', 'Ngày tạo (VN)', 'Hạn áp dụng (VN)', 'Lúc nộp (VN)', 'Lúc duyệt (VN)', 'Độ trễ (giờ)', 'Điểm việc (/10)', 'Mức độ đúng hạn', 'Giờ ghi nhận', 'Minh chứng (duyệt/tổng)', 'Yêu cầu bổ sung', 'Ghi chú công việc'],
         kind: 'header',
       },
-      ...insights.taskAssessments.map((ev) => ({
+      ...insights.taskAssessments.map((ev, i) => ({
         kind: 'data' as const,
         cells: [
+          i + 1,
           ev.taskId,
           ev.title ?? '—',
           PRIORITY_LABELS_VI[ev.priority] ?? ev.priority,
@@ -838,6 +636,8 @@ export class ReportsExportService {
           ev.lateHours ?? '—',
           ev.taskScore ?? 'Chưa chấm',
           TIMELINESS_LABELS_VI[ev.timelinessLabel] ?? ev.timelinessLabel,
+          hoursCell(personalTraces.get(ev.taskId)),
+          evidenceCell(personalTraces.get(ev.taskId)),
           ev.requirements.length ? ev.requirements.join('; ') : '—',
           ev.note ?? '—',
         ],
@@ -848,5 +648,304 @@ export class ReportsExportService {
       { name: 'Tổng quan cá nhân', rows: overviewRows },
       { name: 'Chi tiết công việc', rows: taskRows },
     ];
+  }
+
+  // ======================================================================
+  // PDF
+  // ======================================================================
+
+  private traceDetail(ev: { requirements: string[]; note: string | null }, trace?: TaskTrace | null): string | undefined {
+    const parts: string[] = [];
+    if (trace) {
+      parts.push(`Bấm giờ: ${secondsToHours(trace.trackedSeconds)} giờ (${trace.timeEntryCount} phiên) · Minh chứng: ${trace.approvedEvidenceCount}/${trace.evidenceCount} đã duyệt`);
+    }
+    if (ev.requirements.length) parts.push(`Yêu cầu: ${ev.requirements.join('; ')}`);
+    if (ev.note) parts.push(`Ghi chú: ${ev.note}`);
+    return parts.length ? parts.join('   ·   ') : undefined;
+  }
+
+  private buildProjectPdf(report: ReportRecord, canReadAllDetails: boolean): Buffer {
+    const insights = this.projectInsights(report);
+    const ov = report.snapshot.overview;
+    const s = insights.summary;
+    const refMs = this.refMs(report);
+    const pdf = new PdfReport(this.documentTitle(report));
+
+    pdf.cover('Báo cáo tổng thể dự án', report.title, [
+      `Dự án: ${report.projectId}`,
+      `Kỳ báo cáo: ${formatPeriod(report)}`,
+      `Phiên bản v${report.version || 1} · ${REPORT_STATUS_VI[report.status] ?? report.status} · Chụp số liệu lúc ${formatVnDateTime(ov.computedAt)}`,
+    ]);
+
+    pdf.section('Thông tin chung');
+    pdf.infoGrid(this.infoPairs(report, canReadAllDetails));
+
+    pdf.section('Chỉ số tổng hợp');
+    pdf.kpis([
+      { label: 'Tổng công việc', value: String(ov.total), hint: 'Không tính việc hủy' },
+      { label: 'Đã được duyệt (Done)', value: String(ov.done), color: PALETTE.green },
+      { label: 'Tỷ lệ hoàn thành', value: `${ov.completionRate}%`, hint: 'Done / Tổng việc' },
+      { label: 'Tỷ lệ nộp đúng hạn', value: s.onTimeRateAmongScored === null ? '—' : `${s.onTimeRateAmongScored}%`, hint: 'Đúng hạn / Đã duyệt', color: PALETTE.green },
+      { label: 'Cần xử lý ngay', value: String(s.urgentActionCount ?? s.overdueUnsubmittedCount), hint: 'Quá hạn + sắp đến hạn', color: PALETTE.red },
+    ]);
+
+    pdf.section('Biểu đồ tiến độ dự án');
+    pdf.stackedBar('Cơ cấu trạng thái công việc', 'Cơ cấu trạng thái công việc của dự án tại thời điểm chụp số liệu', [
+      { label: 'Đã duyệt', value: ov.done, color: PALETTE.green },
+      { label: 'Chờ duyệt', value: s.awaitingReviewCount, color: PALETTE.amber },
+      { label: 'Đang thực hiện', value: s.inProgressOnlyCount, color: PALETTE.primary },
+      { label: 'Chưa bắt đầu', value: s.notStartedCount, color: PALETTE.slate },
+    ]);
+    pdf.barChart('Chất lượng tiến độ và điểm nghẽn', 'Số công việc theo mức độ đúng hạn và tình trạng cần xử lý (đơn vị: công việc)', [
+      { label: 'Hoàn thành đúng hạn', value: s.approvedOnTimeCount, color: PALETTE.green },
+      { label: 'Hoàn thành nhưng nộp trễ', value: s.approvedLateCount, color: PALETTE.amber },
+      { label: 'Đang chờ Owner duyệt', value: s.awaitingReviewCount, color: PALETTE.primary },
+      { label: 'Sắp đến hạn (trong 72 giờ)', value: s.dueSoonCount ?? 0, color: PALETTE.orange },
+      { label: 'Quá hạn chưa nộp', value: s.overdueUnsubmittedCount, color: PALETTE.red },
+    ]);
+    if (canReadAllDetails && insights.memberBreakdown.length) {
+      pdf.groupedStacked(
+        'Khối lượng và tiến độ theo thành viên',
+        'Số công việc của từng thành viên theo trạng thái (đơn vị: công việc)',
+        [
+          { label: 'Đã duyệt', color: PALETTE.green },
+          { label: 'Chờ duyệt', color: PALETTE.amber },
+          { label: 'Đang làm', color: PALETTE.primary },
+          { label: 'Chưa bắt đầu', color: PALETTE.slate },
+        ],
+        insights.memberBreakdown.map((m) => ({
+          label: memberShort(m.assigneeId),
+          values: [m.doneCount, m.awaitingReviewCount, m.inProgressCount, m.notStartedCount],
+        })),
+      );
+    }
+
+    pdf.section('Bảng chỉ số chi tiết');
+    pdf.table(
+      'Các chỉ số điều phối và tiến độ toàn dự án',
+      [
+        { header: 'STT', weight: 4, align: 'center' },
+        { header: 'Chỉ số', weight: 26 },
+        { header: 'Giá trị', weight: 9, align: 'right' },
+        { header: 'Giải thích nghiệp vụ', weight: 34 },
+      ],
+      this.projectMetrics(report, insights).map(([k, v, note], i) => ({ cells: [i + 1, k, v, note] })),
+    );
+
+    if (canReadAllDetails) {
+      pdf.section('Công việc cần xử lý ngay');
+      pdf.table(
+        'Công việc quá hạn chưa nộp và sắp đến hạn trong 72 giờ',
+        [
+          { header: 'STT', weight: 4, align: 'center' },
+          { header: 'Công việc', weight: 24 },
+          { header: 'Tình trạng', weight: 12 },
+          { header: 'Mức ưu tiên', weight: 9 },
+          { header: 'Người phụ trách', weight: 14 },
+          { header: 'Hạn chót', weight: 11 },
+          { header: 'Trễ / Còn lại', weight: 11 },
+        ],
+        insights.urgentTasks.map((u, i): TableRow => ({
+          cells: [
+            i + 1,
+            `${u.taskId}${u.title ? ` — ${u.title}` : ''}`,
+            u.urgencyType === 'OVERDUE' ? 'Quá hạn chưa nộp' : 'Sắp đến hạn',
+            PRIORITY_LABELS_VI[u.priority] ?? u.priority,
+            memberShort(u.assigneeId),
+            formatVnDateTime(u.dueAt),
+            u.urgencyType === 'OVERDUE' ? `Trễ ${u.overdueDays} ngày` : `Còn ${u.remainingHours} giờ`,
+          ],
+          detail: this.traceDetail(u),
+        })),
+      );
+
+      pdf.section('Phân bổ theo thành viên');
+      pdf.table(
+        'Khối lượng và tiến độ của từng thành viên',
+        [
+          { header: 'STT', weight: 4, align: 'center' },
+          { header: 'Thành viên', weight: 22 },
+          { header: 'Giao', weight: 6, align: 'right' },
+          { header: 'Đã duyệt', weight: 7, align: 'right' },
+          { header: 'Hoàn thành (%)', weight: 9, align: 'right' },
+          { header: 'Đúng hạn', weight: 7, align: 'right' },
+          { header: 'Trễ', weight: 6, align: 'right' },
+          { header: 'Chờ duyệt', weight: 7, align: 'right' },
+          { header: 'Đang làm', weight: 7, align: 'right' },
+          { header: 'Quá hạn', weight: 7, align: 'right' },
+          { header: 'Giờ ghi nhận', weight: 8, align: 'right' },
+          { header: 'Minh chứng', weight: 8, align: 'right' },
+        ],
+        insights.memberBreakdown.map((m, i) => {
+          const trace = this.memberTrace(report, m.assigneeId);
+          return {
+            cells: [i + 1, memberShort(m.assigneeId), m.totalAssigned, m.doneCount, m.completionRate, m.approvedOnTimeCount, m.approvedLateCount, m.awaitingReviewCount, m.inProgressCount, m.overdueUnsubmittedCount, hoursCell(trace), evidenceCell(trace)],
+          };
+        }),
+      );
+
+      const comments = this.memberCommentRows(report, insights);
+      if (comments.length) {
+        pdf.section('Nhận xét theo thành viên');
+        pdf.table(
+          'Nhận xét của Owner dành cho từng thành viên',
+          [
+            { header: 'STT', weight: 4, align: 'center' },
+            { header: 'Thành viên', weight: 16 },
+            { header: 'Nhận xét', weight: 48 },
+            { header: 'Cập nhật', weight: 12 },
+          ],
+          comments.map((c, i) => ({ cells: [i + 1, memberShort(c.memberId), c.content, formatVnDateTime(c.updatedAt)] })),
+        );
+      }
+
+      pdf.section('Truy vết công việc');
+      pdf.table(
+        'Chi tiết từng công việc trong snapshot (dòng phụ: bấm giờ, minh chứng, yêu cầu bổ sung và ghi chú)',
+        [
+          { header: 'STT', weight: 4, align: 'center' },
+          { header: 'Công việc', weight: 22 },
+          { header: 'Người phụ trách', weight: 13 },
+          { header: 'Trạng thái', weight: 11 },
+          { header: 'Hạn áp dụng', weight: 11 },
+          { header: 'Lúc nộp', weight: 11 },
+          { header: 'Trễ (giờ)', weight: 7, align: 'right' },
+          { header: 'Điểm', weight: 6, align: 'right' },
+          { header: 'Phân loại hạn', weight: 12 },
+        ],
+        report.snapshot.tasks
+          .filter((t) => !t.cancelled)
+          .map((t, i): TableRow => {
+            const ev = evaluateTaskAssessment(t, refMs);
+            return {
+              cells: [
+                i + 1,
+                `${ev.taskId}${ev.title ? ` — ${ev.title}` : ''}`,
+                memberShort(t.assigneeId),
+                STATUS_LABELS_VI[ev.status] ?? ev.status,
+                formatVnDateTime(ev.effectiveDueAt),
+                formatVnDateTime(ev.submittedAt),
+                ev.lateHours ?? '—',
+                ev.taskScore ?? '—',
+                TIMELINESS_LABELS_VI[ev.timelinessLabel] ?? ev.timelinessLabel,
+              ],
+              detail: this.traceDetail(ev, t.trace),
+            };
+          }),
+      );
+
+      if (report.ownerComment) {
+        pdf.section('Nhận xét của người lập báo cáo');
+        pdf.paragraph(report.ownerComment, { box: true });
+      }
+    }
+
+    const quality = this.dataQualityNote(report, canReadAllDetails);
+    if (quality) pdf.paragraph(quality, { size: 8.5, color: PALETTE.muted });
+    pdf.signature(vnDateLine(ov.computedAt), 'Người lập báo cáo', canReadAllDetails ? memberLabel(report.createdBy) : '(Owner dự án)');
+    return pdf.finish();
+  }
+
+  private buildPersonalPdf(report: ReportRecord): Buffer {
+    const insights = this.personalInsights(report);
+    const ov = report.snapshot.overview;
+    const p = insights.punctuality;
+    const personalTraces = this.taskTraceMap(report);
+    const pdf = new PdfReport(this.documentTitle(report));
+
+    pdf.cover('Báo cáo đóng góp cá nhân', report.title, [
+      `Thành viên: ${memberLabel(report.subjectUserId)}`,
+      `Kỳ báo cáo: ${formatPeriod(report)}`,
+      `Dự án: ${report.projectId} · Phiên bản v${report.version || 1} · ${REPORT_STATUS_VI[report.status] ?? report.status} · Chụp số liệu lúc ${formatVnDateTime(ov.computedAt)}`,
+    ]);
+
+    pdf.section('Thông tin chung');
+    pdf.infoGrid(this.infoPairs(report, true));
+
+    pdf.section('Chỉ số tổng hợp');
+    pdf.kpis([
+      { label: 'Việc được giao', value: String(ov.total) },
+      { label: 'Đã hoàn thành (Done)', value: String(ov.done), color: PALETTE.green },
+      { label: 'Tỷ lệ hoàn thành', value: `${ov.completionRate}%`, hint: 'Done / Được giao' },
+      { label: 'Tỷ lệ nộp đúng hạn', value: p.onTimeRate === null ? '—' : `${p.onTimeRate}%`, hint: 'Đúng hạn / Đã duyệt', color: PALETTE.green },
+      { label: 'Điểm TB việc đã duyệt', value: ov.approvedTaskAverage === null ? '—' : `${ov.approvedTaskAverage}/10`, hint: 'Chưa là điểm cuối đợt', color: PALETTE.amber },
+    ]);
+
+    pdf.section('Biểu đồ đóng góp');
+    pdf.stackedBar('Tình trạng công việc được giao', `Tình trạng các công việc của ${memberLabel(report.subjectUserId)} tại thời điểm chụp số liệu`, [
+      { label: 'Đã duyệt', value: ov.done, color: PALETTE.green },
+      { label: 'Chờ duyệt', value: insights.awaitingReviewCount, color: PALETTE.amber },
+      { label: 'Đang thực hiện', value: insights.inProgressOnlyCount, color: PALETTE.primary },
+      { label: 'Chưa bắt đầu', value: insights.notStartedCount, color: PALETTE.slate },
+    ]);
+    pdf.barChart('Kỷ luật hạn chót theo thang điểm công việc', 'Số công việc đã duyệt theo mức đúng hạn/trễ hạn và điểm tương ứng (đơn vị: công việc)', [
+      { label: 'Đúng hạn (10 điểm)', value: p.onTimeCount, color: PALETTE.green },
+      { label: 'Trễ đến 24 giờ (9 điểm)', value: p.lateUpTo24hCount, color: PALETTE.primary },
+      { label: 'Trễ 24–48 giờ (8 điểm)', value: p.late24To48hCount, color: PALETTE.amber },
+      { label: 'Trễ 48–72 giờ (7 điểm)', value: p.late48To72hCount, color: PALETTE.orange },
+      { label: 'Trễ > 72 giờ (6 điểm)', value: p.lateOver72hCount, color: PALETTE.red },
+    ]);
+    if (insights.averageProcessingHours !== null || insights.averageReviewWaitHours !== null) {
+      pdf.barChart(
+        'Thời gian trung bình',
+        'Thời gian xử lý (từ lúc tạo đến lúc nộp) và thời gian chờ Owner duyệt (từ lúc nộp đến lúc duyệt), đơn vị: giờ',
+        [
+          { label: 'Xử lý (tạo đến nộp)', value: insights.averageProcessingHours ?? 0, color: PALETTE.primary },
+          { label: 'Chờ duyệt (nộp đến duyệt)', value: insights.averageReviewWaitHours ?? 0, color: PALETTE.slate },
+        ],
+        { unit: ' giờ' },
+      );
+    }
+
+    pdf.section('Bảng chỉ số chi tiết');
+    pdf.table(
+      'Hiệu suất thực thi và kỷ luật hạn chót cá nhân',
+      [
+        { header: 'STT', weight: 4, align: 'center' },
+        { header: 'Chỉ số cá nhân', weight: 26 },
+        { header: 'Giá trị', weight: 10, align: 'right' },
+        { header: 'Quy tắc tính', weight: 33 },
+      ],
+      this.personalMetrics(report, insights).map(([k, v, note], i) => ({ cells: [i + 1, k, v, note] })),
+    );
+
+    pdf.section('Truy vết từng công việc');
+    pdf.table(
+      'Chi tiết và điểm từng công việc (dòng phụ: bấm giờ, minh chứng, yêu cầu bổ sung và ghi chú)',
+      [
+        { header: 'STT', weight: 4, align: 'center' },
+        { header: 'Công việc', weight: 24 },
+        { header: 'Ưu tiên', weight: 8 },
+        { header: 'Trạng thái', weight: 11 },
+        { header: 'Hạn áp dụng', weight: 11 },
+        { header: 'Lúc nộp', weight: 11 },
+        { header: 'Trễ (giờ)', weight: 7, align: 'right' },
+        { header: 'Điểm', weight: 6, align: 'right' },
+        { header: 'Mức độ đúng hạn', weight: 12 },
+      ],
+      insights.taskAssessments.map((ev, i): TableRow => ({
+        cells: [
+          i + 1,
+          `${ev.taskId}${ev.title ? ` — ${ev.title}` : ''}`,
+          PRIORITY_LABELS_VI[ev.priority] ?? ev.priority,
+          STATUS_LABELS_VI[ev.status] ?? ev.status,
+          formatVnDateTime(ev.effectiveDueAt),
+          formatVnDateTime(ev.submittedAt),
+          ev.lateHours ?? '—',
+          ev.taskScore ?? '—',
+          TIMELINESS_LABELS_VI[ev.timelinessLabel] ?? ev.timelinessLabel,
+        ],
+        detail: this.traceDetail(ev, personalTraces.get(ev.taskId)),
+      })),
+    );
+
+    if (report.ownerComment) {
+      pdf.section('Nhận xét đánh giá của Owner');
+      pdf.paragraph(report.ownerComment, { box: true });
+    }
+    const quality = this.dataQualityNote(report, true);
+    if (quality) pdf.paragraph(quality, { size: 8.5, color: PALETTE.muted });
+    pdf.signature(vnDateLine(ov.computedAt), 'Người lập báo cáo', memberLabel(report.createdBy));
+    return pdf.finish();
   }
 }

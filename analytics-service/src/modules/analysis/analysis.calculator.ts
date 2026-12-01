@@ -26,6 +26,16 @@ export interface ApprovedTaskSubmission {
   approvedAt?: string;
 }
 
+/** Mục 63: tổng thời gian đã bấm giờ và số minh chứng gắn với công việc (đọc từ Work DB). */
+export interface TaskTrace {
+  trackedSeconds: number;
+  timeEntryCount: number;
+  evidenceCount: number;
+  approvedEvidenceCount: number;
+}
+
+const TASK_TRACE_KEYS = ['trackedSeconds', 'timeEntryCount', 'evidenceCount', 'approvedEvidenceCount'] as const;
+
 export interface AnalysisTask {
   id: string;
   title?: string;
@@ -39,6 +49,7 @@ export interface AnalysisTask {
   cancelled?: boolean;
   currentSubmission?: CurrentTaskSubmission;
   approvedSubmission?: ApprovedTaskSubmission;
+  trace?: TaskTrace;
 }
 
 export interface OverviewMetrics {
@@ -180,6 +191,7 @@ export interface SnapshotDataQuality {
   sourceExcludedTasks?: { taskId: string; reason: string }[];
   /** Board-only: nguồn chưa lưu lịch sử hạn theo lần nộp, hạn áp dụng = hạn hiện tại của task. */
   dueHistoryUnavailable?: boolean;
+  traceUnavailable?: boolean;
 }
 
 const ISO_TIMESTAMP_PATTERN =
@@ -386,6 +398,24 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
       };
     }
 
+    let trace: TaskTrace | undefined;
+    if (item.trace !== undefined && item.trace !== null) {
+      if (!isPlainRecord(item.trace)) {
+        throw new Error(`Task ${id} trace must be an object`);
+      }
+      const rawTrace = item.trace;
+      const values = TASK_TRACE_KEYS.map((key) => rawTrace[key]);
+      if (values.some((v) => typeof v !== 'number' || !Number.isInteger(v) || v < 0)) {
+        throw new Error(`Task ${id} trace values must be non-negative integers`);
+      }
+      trace = {
+        trackedSeconds: rawTrace.trackedSeconds as number,
+        timeEntryCount: rawTrace.timeEntryCount as number,
+        evidenceCount: rawTrace.evidenceCount as number,
+        approvedEvidenceCount: rawTrace.approvedEvidenceCount as number,
+      };
+    }
+
     normalized.push({
       id,
       ...(title ? { title } : {}),
@@ -399,6 +429,7 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
       ...(item.cancelled !== undefined ? { cancelled: item.cancelled } : {}),
       ...(currentSubmission ? { currentSubmission } : {}),
       ...(approvedSubmission ? { approvedSubmission } : {}),
+      ...(trace ? { trace } : {}),
     });
   }
 
