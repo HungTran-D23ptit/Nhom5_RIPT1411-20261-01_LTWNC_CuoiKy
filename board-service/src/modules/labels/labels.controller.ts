@@ -1,0 +1,72 @@
+import {
+  Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query, UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ProjectAccessContext, ProjectRole } from '../../common/access/project-access.types';
+import { ProjectAccess } from '../../common/decorators/project-access.decorator';
+import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
+import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
+import { TaskPageDto } from '../tasks/task.dto';
+import { CreateLabelDto, SetTaskLabelsDto, UpdateLabelDto } from './label.dto';
+import { LabelsService } from './labels.service';
+
+@ApiTags('Work - Labels')
+@ApiBearerAuth()
+@UseGuards(ProjectMembershipGuard)
+@Controller('work/projects/:projectId')
+export class LabelsController {
+  constructor(private readonly labels: LabelsService) {}
+
+  @Get('labels')
+  @ApiOperation({ summary: 'List the project label catalog' })
+  list(@Param('projectId') projectId: string, @Query() query: TaskPageDto) {
+    return this.labels.list(projectId, query);
+  }
+
+  @Post('labels')
+  @ProjectRoles(ProjectRole.OWNER)
+  @ApiOperation({ summary: 'Create a label in the project' })
+  create(
+    @Param('projectId') projectId: string,
+    @Body() dto: CreateLabelDto,
+    @ProjectAccess() access: ProjectAccessContext,
+  ) {
+    return this.labels.create(projectId, dto, access);
+  }
+
+  @Patch('labels/:labelId')
+  @ProjectRoles(ProjectRole.OWNER)
+  @ApiOperation({ summary: 'Rename or recolor a project label' })
+  update(
+    @Param('projectId') projectId: string,
+    @Param('labelId') labelId: string,
+    @Body() dto: UpdateLabelDto,
+    @ProjectAccess() access: ProjectAccessContext,
+  ) {
+    return this.labels.update(projectId, labelId, dto, access);
+  }
+
+  @Delete('labels/:labelId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ProjectRoles(ProjectRole.OWNER)
+  @ApiOperation({ summary: 'Delete a project label and detach it from active tasks' })
+  remove(
+    @Param('projectId') projectId: string,
+    @Param('labelId') labelId: string,
+    @ProjectAccess() access: ProjectAccessContext,
+  ) {
+    return this.labels.remove(projectId, labelId, access);
+  }
+
+  @Put('tasks/:taskId/labels')
+  @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ApiOperation({ summary: 'Replace the labels assigned to a task' })
+  setTaskLabels(
+    @Param('projectId') projectId: string,
+    @Param('taskId') taskId: string,
+    @Body() dto: SetTaskLabelsDto,
+    @ProjectAccess() access: ProjectAccessContext,
+  ) {
+    return this.labels.setTaskLabels(projectId, taskId, dto, access);
+  }
+}

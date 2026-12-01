@@ -9,11 +9,11 @@ test('dashboard counts each task once while tracking the two kinds of lateness',
   const dueNow = new Date();
   const tasks = [
     { _id: 'overdue', status: 'REVIEW', dueDate: deadline, assigneeIds: ['a', 'a', 'b'], assigneeId: 'a' },
-    { _id: 'late', status: 'COMPLETED', dueDate: deadline, completedAt: dueNow, assigneeId: 'a' },
-    { _id: 'on-time', status: 'DONE', dueDate: deadline, completedAt: deadline, assigneeId: 'b' },
+    { _id: 'late', status: 'COMPLETED', dueDate: deadline, completedAt: dueNow, assigneeId: 'replacement', completedByUserId: 'a' },
+    { _id: 'on-time', status: 'DONE', dueDate: deadline, completedAt: deadline, completedResult: { submittedBy: 'b' } },
     { _id: 'due-now', status: 'IN_PROGRESS', dueDate: dueNow },
     { _id: 'no-deadline' },
-    { _id: 'no-completion-date', status: 'DONE', dueDate: deadline },
+    { _id: 'no-completion-date', status: 'DONE', dueDate: deadline, assigneeId: 'unverified' },
   ];
   const service = new DashboardService({
     db: {
@@ -31,7 +31,7 @@ test('dashboard counts each task once while tracking the two kinds of lateness',
     },
   });
 
-  const stats = await service.getDashboard('project-a');
+  const stats = await service.getDashboard('project-a', true);
 
   assert.equal(stats.generatedAt, now.toISOString());
   assert.equal(stats.totalTasks, 6);
@@ -74,7 +74,7 @@ test('DashboardModule integrates with CommonModule (AuthenticationGuard + Projec
   });
 
   const workspaceServer = createServer((req, res) => {
-    if (req.url === '/projects/project-ok/members/me') {
+    if (req.url === '/projects/project-ok/members/me?requireExistingProject=true') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ data: { userId: 'user-1', role: 'MEMBER' } }));
       return;
@@ -161,6 +161,7 @@ test('DashboardModule integrates with CommonModule (AuthenticationGuard + Projec
       assert.equal(body.data.projectId, 'project-ok');
       assert.equal(body.data.totalTasks, 1);
       assert.equal(body.data.completionRate, 100);
+      assert.deepEqual(body.data.tasksByMember, []);
     }
   } finally {
     if (app) await app.close();

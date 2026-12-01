@@ -6,6 +6,9 @@ export interface AuthenticatedUser {
   readonly accountRole: string;
 }
 
+export type ProjectRole = 'OWNER' | 'MEMBER' | 'VIEWER';
+
 export interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
+  projectRole?: ProjectRole;
 }

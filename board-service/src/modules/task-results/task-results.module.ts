@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { RequirementsEvidenceModule } from '../requirements-evidence/requirements-evidence.module';
 import { WorkSharedModule } from '../work-shared/work-shared.module';
+import { TaskStoreModule } from '../tasks/task-store.module';
 import { TaskResultsController } from './controllers/task-results.controller';
 import {
   TaskResultEntity,
@@ -17,6 +18,7 @@ import { TaskResultSubmissionService } from './services/task-result-submission.s
   imports: [
     RequirementsEvidenceModule,
     WorkSharedModule,
+    TaskStoreModule,
     MongooseModule.forFeature([
       { name: TaskResultEntity.name, schema: TaskResultSchema },
     ]),

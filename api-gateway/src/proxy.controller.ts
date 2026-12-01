@@ -103,7 +103,8 @@ export class ProxyController {
     const headers: Record<string, string> = {
       'content-type': contentType,
     };
-    if (req.headers['content-length']) {
+    // Multipart bodies are streamed unchanged. Axios sizes reserialized bodies.
+    if (isMultipart && req.headers['content-length']) {
       headers['content-length'] = req.headers['content-length'];
     }
 

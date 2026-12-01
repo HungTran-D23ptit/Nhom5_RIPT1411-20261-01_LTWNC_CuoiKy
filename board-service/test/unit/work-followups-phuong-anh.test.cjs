@@ -18,14 +18,24 @@ function task(id, extra = {}) {
 // ---------- (1) yêu cầu đã xóa mềm ----------
 function resourceService(record) {
   const updates = [];
-  const connection = {
-    collection: () => ({
+  const collection = () => ({
       findOne: async () => record,
       updateOne: async (filter, update) => {
         updates.push({ filter, update });
         return { matchedCount: record && !record.deletedAt && filter.deletedAt === null ? 1 : 0 };
       },
-    }),
+    });
+  // Giả lập lọc `deletedAt: null` của Mongo (Đạt chuyển bộ lọc xóa mềm vào truy vấn).
+  const connection = {
+    db: {
+      collection: () => {
+        const c = collection();
+        return {
+          findOne: async (filter) => (filter?.deletedAt === null && record?.deletedAt ? null : c.findOne(filter)),
+          updateOne: c.updateOne,
+        };
+      },
+    },
   };
   return { service: new ProjectResourceService(connection), updates };
 }
@@ -133,19 +143,15 @@ test('notifier never throws', async () => {
 });
 
 function reviewHarness(notifier) {
-  const result = { _id: 'res-1', id: 'res-1', status: TaskResultStatus.PENDING, submittedBy: 'member-1', evidencePolicy: 'OPTIONAL', evidence: [] };
+  // Sau khi ghép develop: việc duyệt chạy trong TaskStore.transaction (phần của Đạt, có test riêng).
+  // Ở đây chỉ kiểm tra móc mục 42: gửi thông báo gỡ chặn SAU khi transaction duyệt thành công.
+  const store = { transaction: async () => ({ id: 'res-1', status: TaskResultStatus.APPROVED }) };
   const service = new TaskResultReviewService(
-    {
-      findOneAndUpdate: () => ({ exec: async () => ({ ...result, status: TaskResultStatus.APPROVED }) }),
-      updateOne: () => ({ exec: async () => ({}) }),
-    },
-    { getResult: async () => result, toResponse: (value) => value },
-    {
-      getTask: async () => ({ id: 'task-1', status: 'REVIEW', dependsOnTaskIds: [] }),
-      getDependencyStates: async () => [],
-      setStatus: async () => undefined,
-    },
-    { findByIds: async () => [] },
+    {},
+    { getResult: async () => undefined, toResponse: (value) => value },
+    store,
+    {},
+    {},
     notifier,
   );
   return service;

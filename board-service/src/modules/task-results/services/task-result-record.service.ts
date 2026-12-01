@@ -1,13 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model } from 'mongoose';
+import type { toKanbanCard } from '../../tasks/task-row';
 import {
   TaskResultDocument,
   TaskResultEntity,
   TaskResultStatus,
 } from '../schemas/task-result.schema';
 
-export type TaskResultResponse = TaskResultEntity & { id: string };
+export type TaskResultResponse = TaskResultEntity & {
+  id: string;
+  task?: ReturnType<typeof toKanbanCard>;
+};
 
 @Injectable()
 export class TaskResultRecordService {
@@ -20,9 +24,10 @@ export class TaskResultRecordService {
     projectId: string,
     taskId: string,
     resultId: string,
+    session?: ClientSession,
   ): Promise<TaskResultDocument> {
     const result = await this.resultModel
-      .findOne({ _id: resultId, projectId, taskId })
+      .findOne({ _id: resultId, projectId, taskId }, null, { session })
       .exec();
     if (!result) {
       throw new NotFoundException('Task result was not found for this task');
@@ -30,16 +35,17 @@ export class TaskResultRecordService {
     return result;
   }
 
-  async hasPending(projectId: string, taskId: string): Promise<boolean> {
+  async hasPending(projectId: string, taskId: string, session: ClientSession): Promise<boolean> {
     const pending = await this.resultModel
       .exists({ projectId, taskId, status: TaskResultStatus.PENDING })
+      .session(session)
       .exec();
     return pending !== null;
   }
 
-  async nextAttempt(projectId: string, taskId: string): Promise<number> {
+  async nextAttempt(projectId: string, taskId: string, session: ClientSession): Promise<number> {
     const latest = await this.resultModel
-      .findOne({ projectId, taskId })
+      .findOne({ projectId, taskId }, null, { session })
       .sort({ attempt: -1 })
       .select({ attempt: 1 })
       .lean()
@@ -65,6 +71,8 @@ export class TaskResultRecordService {
       })),
       evidencePolicy: result.evidencePolicy,
       submittedBy: result.submittedBy,
+      assigneeIdAtSubmission: result.assigneeIdAtSubmission ?? null,
+      dueDateAtSubmission: result.dueDateAtSubmission ?? null,
       status: result.status,
       review: result.review
         ? {

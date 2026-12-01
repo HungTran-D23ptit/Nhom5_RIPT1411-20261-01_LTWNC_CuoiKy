@@ -36,7 +36,7 @@ export class ProjectMembershipGuard implements CanActivate {
       );
     }
 
-    await this.workspaceClient.requireProjectMembership(
+    request.projectRole = await this.workspaceClient.requireProjectMembership(
       projectId,
       userId,
       authorization,

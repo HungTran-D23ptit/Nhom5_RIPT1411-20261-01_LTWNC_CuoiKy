@@ -75,7 +75,14 @@ async function startApp(state) {
       { provide: getModelToken(ExtensionRequestEntity.name), useValue: unused },
       { provide: getModelToken(RequirementEntity.name), useValue: requirementModel },
       { provide: getConnectionToken(), useValue: connection },
-      { provide: WorkspaceClient, useValue: { getProjectRole: async () => state.access.role } },
+      {
+        provide: WorkspaceClient,
+        useValue: {
+          // Guard sau khi ghép develop gọi getProjectMembership (trả userId + role + projectStatus).
+          getProjectMembership: async () => ({ userId: state.access.userId, role: state.access.role, projectStatus: 'ACTIVE' }),
+          getProjectRole: async () => state.access.role,
+        },
+      },
     ],
   })(TestModule);
 

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model } from 'mongoose';
 import {
   ProjectAccessContext,
   ProjectRole,
@@ -43,9 +43,10 @@ export class EvidenceRecordService {
   async getEvidence(
     projectId: string,
     evidenceId: string,
+    session?: ClientSession,
   ): Promise<EvidenceDocument> {
     const evidence = await this.evidenceModel
-      .findOne({ _id: evidenceId, projectId })
+      .findOne({ _id: evidenceId, projectId }, null, { session })
       .exec();
     if (!evidence) {
       throw new NotFoundException('Evidence was not found in this project');
@@ -56,12 +57,13 @@ export class EvidenceRecordService {
   async findByIds(
     projectId: string,
     evidenceIds: string[],
+    session?: ClientSession,
   ): Promise<EvidenceDocument[]> {
     if (evidenceIds.length === 0) {
       return [];
     }
     return this.evidenceModel
-      .find({ projectId, _id: { $in: evidenceIds } })
+      .find({ projectId, _id: { $in: evidenceIds } }, null, { session })
       .exec();
   }
 

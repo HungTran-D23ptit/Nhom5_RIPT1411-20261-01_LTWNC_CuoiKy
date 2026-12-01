@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { TaskStoreModule } from '../tasks/task-store.module';
 import { RequirementsEvidenceController } from './controllers/requirements-evidence.controller';
 import {
   EvidenceEntity,
@@ -19,6 +20,7 @@ import { RequirementEvidenceService } from './services/requirement-evidence.serv
 
 @Module({
   imports: [
+    TaskStoreModule,
     MongooseModule.forFeature([
       { name: EvidenceEntity.name, schema: EvidenceSchema },
       {
