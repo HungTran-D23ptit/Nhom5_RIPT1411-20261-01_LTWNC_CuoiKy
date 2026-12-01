@@ -59,7 +59,7 @@ const protectedRoutes = {
         },
         {
           path: "reports",
-          lazy: async () => ({ Component: (await import("app/pages/projects/ReportsPage")).default }),
+          lazy: async () => ({ Component: (await import("app/pages/projects/ReportsRoute")).default }),
         },
         {
           path: "analytics",

@@ -247,7 +247,9 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
 
   const [type, setType] = useState('PROJECT');
   const [title, setTitle] = useState('');
-  const [subject, setSubject] = useState('demo-member-1');
+  const [subject, setSubject] = useState(projectId === DEFAULT_PROJECT_ID ? 'demo-member-1' : '');
+  const [memberOptions, setMemberOptions] = useState([]);
+  const [shareDraft, setShareDraft] = useState('');
   const [scopeMode, setScopeMode] = useState('ALL');
   const [fromDate, setFromDate] = useState('2026-11-24');
   const [toDate, setToDate] = useState('2026-11-27');
@@ -308,8 +310,30 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
       setErrorCode(null);
       setInitialLoading(true);
       setPage(1);
+      setSubject(projectId === DEFAULT_PROJECT_ID ? 'demo-member-1' : '');
+      setShareDraft('');
     }
   }, [projectId]);
+
+  // Gợi ý mã thành viên (người đang có việc trong dự án) cho ô chọn thành viên và ô chia sẻ.
+  // Khi có API danh sách thành viên kèm tên, thay nguồn gợi ý ở đây.
+  useEffect(() => {
+    let cancelled = false;
+    const sample = projectId === DEFAULT_PROJECT_ID ? Object.keys(SAMPLE_MEMBER_LABELS) : [];
+    setMemberOptions(sample);
+    axios
+      .get(`${base}/analysis/workload`, { skipToast: true })
+      .then((res) => {
+        if (cancelled) return;
+        const rows = unwrap(res);
+        const ids = Array.isArray(rows) ? rows.map((r) => String(r.userId)).filter(Boolean) : [];
+        setMemberOptions([...new Set([...sample, ...ids])]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [base, projectId]);
 
   const loadDetailAndVersions = useCallback(
     async (reportId) => {
@@ -455,6 +479,10 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
       setError('Ngày bắt đầu không được lớn hơn ngày kết thúc.');
       return;
     }
+    if (type === 'PERSONAL' && !subject.trim()) {
+      setError('Chọn hoặc nhập mã thành viên cần thống kê.');
+      return;
+    }
     await run(async () => {
       const scope =
         scopeMode === 'DATE_RANGE'
@@ -473,7 +501,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
           {
             type,
             title,
-            ...(type === 'PERSONAL' ? { subjectUserId: subject } : {}),
+            ...(type === 'PERSONAL' ? { subjectUserId: subject.trim() } : {}),
             scope,
           },
           { skipToast: true },
@@ -521,6 +549,24 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
         );
         setConfirmWorkflow(null);
         await Promise.all([loadDetailAndVersions(targetId), loadList(page)]);
+      },
+      { reloadReportIdOnConflict: targetId },
+    );
+  }
+
+  /* Chia sẻ báo cáo cá nhân: gửi danh sách đầy đủ người được xem (rỗng = thu hồi hết). */
+  async function saveViewerGrants(nextIds) {
+    if (!selected) return;
+    const targetId = selected._id;
+    await run(
+      async () => {
+        await axios.put(
+          `${base}/reports/${targetId}/viewers`,
+          { revision: selected.revision, viewerIds: nextIds },
+          { skipToast: true },
+        );
+        setShareDraft('');
+        await loadDetailAndVersions(targetId);
       },
       { reloadReportIdOnConflict: targetId },
     );
@@ -751,9 +797,17 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
   const canExport = permissions.includes('report.export');
   const canFinalize = permissions.includes('report.finalize');
   const canPublish = permissions.includes('report.publish');
+  const canShare = permissions.includes('report.share');
 
   return (
     <div className="h-full w-full overflow-auto p-4 lg:p-6 space-y-6 bg-[#f8fafc] dark:bg-[#0c111d] print:p-0 print:bg-white">
+      <datalist id="report-member-options">
+        {memberOptions.map((id) => (
+          <option key={id} value={id}>
+            {formatSubjectName(id)}
+          </option>
+        ))}
+      </datalist>
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
         <div>
@@ -902,14 +956,14 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 <label className="text-[11px] font-semibold text-[#475569] dark:text-[#cbd5e1] block mb-1">
                   Thành viên được thống kê
                 </label>
-                <select
+                <input
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
+                  list="report-member-options"
+                  maxLength={120}
+                  placeholder="Chọn hoặc nhập mã thành viên"
                   className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
-                >
-                  <option value="demo-member-1">Thành viên mẫu 1 (demo-member-1)</option>
-                  <option value="demo-member-2">Thành viên mẫu 2 (demo-member-2)</option>
-                </select>
+                />
               </div>
             )}
           </div>
@@ -2267,6 +2321,69 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {/* Chia sẻ báo cáo cá nhân cho thành viên khác (quyền report.share) */}
+              {selected.type === 'PERSONAL' && canShare && Array.isArray(selected.viewerGrants) && (
+                <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-4 space-y-2.5 print:hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
+                      Chia sẻ báo cáo ({selected.viewerGrants.length})
+                    </h3>
+                    <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
+                      Người được chia sẻ chỉ xem được khi báo cáo đã công bố
+                    </span>
+                  </div>
+                  {selected.viewerGrants.length ? (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {selected.viewerGrants.map((id) => (
+                        <li
+                          key={id}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#e2e8f0] bg-white px-2.5 py-0.5 text-[11px] text-[#334155] dark:border-[#1e293b] dark:bg-[#131b2e] dark:text-[#cbd5e1]"
+                        >
+                          {formatSubjectName(id)}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => saveViewerGrants(selected.viewerGrants.filter((v) => v !== id))}
+                            aria-label={`Thu hồi quyền xem của ${formatSubjectName(id)}`}
+                            className="text-[#94a3b8] hover:text-[#ef4444] cursor-pointer disabled:opacity-50"
+                          >
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-[11px] text-[#94a3b8]">Chưa chia sẻ cho ai. Chỉ {formatSubjectName(selected.subjectUserId)} và người quản lý báo cáo xem được.</p>
+                  )}
+                  <form
+                    className="flex flex-wrap items-center gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const id = shareDraft.trim();
+                      if (!id || selected.viewerGrants.includes(id)) return;
+                      saveViewerGrants([...selected.viewerGrants, id]);
+                    }}
+                  >
+                    <input
+                      id="report-share-member"
+                      value={shareDraft}
+                      onChange={(e) => setShareDraft(e.target.value)}
+                      list="report-member-options"
+                      maxLength={120}
+                      placeholder="Mã thành viên được xem"
+                      className="h-8 min-w-0 flex-1 px-3 rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy || !shareDraft.trim()}
+                      className="h-8 px-3 rounded-lg border border-[#3f76ff] bg-white dark:bg-[#131b2e] text-xs font-semibold text-[#3f76ff] hover:bg-[#f8fafc] dark:hover:bg-[#1e293b] cursor-pointer transition-colors disabled:opacity-50"
+                    >
+                      Chia sẻ
+                    </button>
+                  </form>
                 </div>
               )}
 
