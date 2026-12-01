@@ -2,9 +2,8 @@ require('reflect-metadata');
 const assert = require('node:assert/strict');
 const { before, after, test } = require('node:test');
 const { createServer } = require('node:http');
-const { ConflictException, Global, Module, ValidationPipe } = require('@nestjs/common');
+const { ConflictException, Module, ValidationPipe } = require('@nestjs/common');
 const { NestFactory } = require('@nestjs/core');
-const { getConnectionToken } = require('@nestjs/mongoose');
 const { DocumentBuilder, SwaggerModule } = require('@nestjs/swagger');
 
 let app;
@@ -211,17 +210,9 @@ before(async () => {
     },
   };
 
-  const workConnection = getConnectionToken('work');
-  class FixtureWorkDbModule {}
-  Global()(FixtureWorkDbModule);
-  Module({
-    providers: [{ provide: workConnection, useValue: {} }],
-    exports: [workConnection],
-  })(FixtureWorkDbModule);
-
   class HttpReportsTestModule {}
   Module({
-    imports: [CommonModule, FixtureWorkDbModule, AnalysisModule],
+    imports: [CommonModule, AnalysisModule],
     controllers: [ReportsController],
     providers: [
       { provide: ReportsRepository, useValue: inMemoryRepo },
@@ -599,8 +590,7 @@ test('HTTP source-deletion protection across DRAFT/FINALIZED/PUBLISHED children,
     );
     assert.equal(cleanV4.status, 200);
   } else {
-    // Deletion can win before the source is read or before its version reservation.
-    assert.ok([404, 409].includes(concCreateRes.status));
+    assert.equal(concCreateRes.status, 409);
     assert.equal(concDelRes.status, 200);
     assert.equal(store.has(v4._id), false);
   }

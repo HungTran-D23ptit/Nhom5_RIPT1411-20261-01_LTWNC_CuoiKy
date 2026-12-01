@@ -28,7 +28,6 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   const activity = client.db(activityName);
   const project = 'main-project';
   const otherProject = 'other-project';
-  const reportProject = 'report-project';
   const apps = [];
   const auth = createServer((req, res) => {
     try {
@@ -75,10 +74,9 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     { projectId: project, userId: 'departed', role: 'MEMBER', deletedAt: new Date() },
     { projectId: otherProject, userId: 'owner', role: 'OWNER' },
     { projectId: otherProject, userId: 'outsider', role: 'MEMBER' },
-    { projectId: reportProject, userId: 'owner', role: 'OWNER' },
   ]);
   await workspace.collection('projects').insertMany(
-    [project, otherProject, reportProject].map((_id) => ({ _id, status: 'ACTIVE' })),
+    [project, otherProject].map((_id) => ({ _id, status: 'ACTIVE' })),
   );
   await work.collection('tasks').insertMany([
     { _id: 'legacy', projectId: project, code: 'TASK-000041', title: 'Legacy',
@@ -114,14 +112,10 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   let boardApp = apps.at(-1);
   const analyticsFactory = require('../../../analytics-service/node_modules/@nestjs/core').NestFactory;
   const analyticsCommon = require('../../../analytics-service/node_modules/@nestjs/common');
-  const { AnalyticsPermissionsService, ANALYTICS_PERMISSIONS } =
-    require('../../../analytics-service/dist/common/access/analytics-permissions.service');
   process.env.MONGO_URI = uri(reportsName);
   const analyticsModule = require('../../../analytics-service/dist/app/app.module').AppModule;
   process.env.ANALYTICS_SERVICE_URL = await start(analyticsFactory, analyticsModule, (app) => {
     app.useGlobalPipes(new analyticsCommon.ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
-    // Exercise real snapshot persistence without changing the separate permissions integration.
-    app.get(AnalyticsPermissionsService).resolve = async () => ({ mode: 'integrated', permissions: ANALYTICS_PERMISSIONS });
   });
   const gatewayFactory = require('../../../api-gateway/node_modules/@nestjs/core').NestFactory;
   const gateway = await start(gatewayFactory, require('../../../api-gateway/dist/app.module').AppModule);
@@ -140,7 +134,8 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   }
 
   const dates = { startDate: '2026-12-01', dueDate: '2026-12-01' };
-  const create = async (title, options) => (await api('POST', '/tasks', { body: { title, ...dates }, status: 201, ...options })).body;
+  const create = async (title, { assigneeId, ...options } = {}) =>
+    (await api('POST', '/tasks', { body: { title, ...dates, assigneeId }, status: 201, ...options })).body;
   const detail = async (id, user) => (await api('GET', `/tasks/${id}`, { user, status: 200 })).body;
   const assign = (id, version, assigneeId, options = {}) =>
     api('PATCH', `/tasks/${id}/assignee`, { body: { version, assigneeId }, status: 200, ...options });
@@ -161,11 +156,19 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   for (const dueDate of ['2026-11-30', '2026-02-30']) {
     await api('POST', '/tasks', { body: { title: 'Invalid', ...dates, dueDate }, status: 400 });
   }
+  await api('POST', '/tasks', { body: { title: 'No due date', startDate: dates.startDate }, status: 400 });
+  await api('POST', '/tasks', { body: { title: 'Multiple assignees', ...dates, assigneeIds: ['alice', 'bob'] }, status: 400 });
+  await api('POST', '/tasks', { user: 'alice', body: { title: 'Delegation', ...dates, assigneeId: 'bob' }, status: 403 });
+  await api('POST', '/tasks', { body: { title: 'Assign Viewer', ...dates, assigneeId: 'viewer' }, status: 403 });
 
   const tasks = await Promise.all(Array.from({ length: 8 }, (_, index) => create(`Task ${index}`, { user: 'alice' })));
   assert.equal(new Set(tasks.map((task) => task.code)).size, tasks.length);
   assert.ok(tasks.every((task) => Number(task.code.split('-')[1]) > 41));
   const task = tasks[0];
+  const storedTask = await work.collection('tasks').findOne({ _id: new ObjectId(task.id) });
+  assert.equal(storedTask.assigneeId, 'alice');
+  assert.equal('assigneeIds' in storedTask, false);
+  assert.deepEqual(storedTask.dependsOnTaskIds, []);
   await api('GET', `/tasks/${task.id}`, { projectId: otherProject, status: 404 });
   await api('PATCH', `/tasks/${task.id}`, { user: 'alice', body: { version: 1, priority: 'HIGH' }, status: 403 });
   const edits = await Promise.all(['First edit', 'Second edit'].map((title) =>
@@ -176,35 +179,33 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   await api('PATCH', `/tasks/${task.id}`, { body: { version: 2, dueDate: dates.dueDate }, status: 400 });
   for (const user of ['viewer', 'departed', 'outsider']) await assign(task.id, 2, user, { status: 403 });
   await assign(task.id, 2, 'bob', { user: 'bob', status: 403 });
-  await assign(task.id, 2, 'alice', { user: 'alice' });
-  const same = await assign(task.id, 3, 'alice', { user: 'alice' });
-  assert.equal(same.body.version, 3);
+  const same = await assign(task.id, 2, 'alice', { user: 'alice' });
+  assert.equal(same.body.version, 2);
 
   const result = await api('POST', `/tasks/${task.id}/results`, { user: 'alice', body: { summary: 'Alice finished' }, status: 201 });
   assert.equal(result.body.assigneeIdAtSubmission, 'alice');
   assert.equal(result.body.dueDateAtSubmission, '2026-12-01T16:59:59.999Z');
   await api('POST', `/tasks/${task.id}/results/${result.body.id}/reviews`, { body: { decision: 'APPROVED' }, status: 200 });
   assert.equal((await detail(task.id)).completedByUserId, 'alice');
-  const mainReport = '/api/analytics/projects/main-project/reports';
-  const snapshot = await api('POST', mainReport, { body: { type: 'PROJECT', title: 'Before handover' }, status: 201 });
-  const snapshotId = snapshot.body.data?._id ?? snapshot.body.data?.id ?? snapshot.body._id;
-  assert.ok(snapshotId);
-  await reopen(task.id, 5);
-  await assign(task.id, 6, 'bob');
+  await reports.collection('reports').insertOne({
+    projectId: project,
+    snapshot: { dataSource: 'BOARD', tasks: [{ id: task.id, assigneeId: 'alice' }] },
+  });
+  await reopen(task.id, 4);
+  await assign(task.id, 5, 'bob');
   const retained = await api('GET', `/tasks/${task.id}/results/${result.body.id}`, { status: 200 });
   assert.equal(retained.body.submittedBy, 'alice');
   assert.equal(retained.body.assigneeIdAtSubmission, 'alice');
-  const saved = await reports.collection('reports').findOne({ _id: new ObjectId(snapshotId) });
-  assert.equal(saved.snapshot.tasks.find((item) => item.id === task.id).assigneeId, 'alice');
   assert.equal((await detail(task.id)).assigneeId, 'bob');
   assert.equal((await detail(task.id)).completedByUserId, null);
   const history = (await api('GET', `/tasks/${task.id}/history?limit=20`, { user: 'viewer', status: 200 })).body.items;
   assert.deepEqual(history.map((entry) => entry.action), [
-    'REASSIGNED', 'REOPENED', 'RESULT_APPROVED', 'RESULT_SUBMITTED', 'ASSIGNED', 'UPDATED', 'CREATED',
+    'REASSIGNED', 'REOPENED', 'RESULT_APPROVED', 'RESULT_SUBMITTED', 'UPDATED', 'CREATED',
   ]);
   assert.deepEqual(history[0].changes.assignees, { before: ['alice'], after: ['bob'] });
   assert.equal(history[0].occurredAt, (await detail(task.id)).assignedAt);
   assert.equal(history[1].reason, 'Follow-up work');
+  assert.deepEqual(history.at(-1).changes.assigneeId, { before: null, after: 'alice' });
 
   await work.collection('tasks').insertMany([
     { _id: 'predecessor', projectId: project, status: 'DONE', assigneeId: 'alice' },
@@ -235,7 +236,8 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   });
   await api('POST', pendingReview, { body: { decision: 'APPROVED' }, status: 200 });
 
-  const free = await create('Removable');
+  const free = await create('Removable', { assigneeId: 'bob' });
+  assert.equal(free.assigneeId, 'bob');
   await remove(free.id, 1, { status: 204 });
   await api('GET', `/tasks/${free.id}`, { status: 404 });
   await api('GET', `/tasks/${free.id}/history`, { user: 'viewer', status: 404 });
@@ -253,7 +255,7 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
   assert.ok(evidence.body.id);
   const evidenceBlock = await remove(withReferences.id, 2, { status: 409 });
   assert.deepEqual(evidenceBlock.body.blockers.map((entry) => entry.type), ['REQUIREMENTS', 'EVIDENCE']);
-  const resultBlock = await remove(task.id, 7, { status: 409 });
+  const resultBlock = await remove(task.id, 6, { status: 409 });
   assert.deepEqual(resultBlock.body.blockers.map((entry) => entry.type), ['TASK_RESULTS', 'REPORTS']);
 
   const evidenceRace = await create('Evidence race');
@@ -270,24 +272,12 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     await remove(evidenceRace.id, 2, { status: 409 });
   }
 
-  const reportTask = await create('Report race', { projectId: reportProject });
-  const [raceReport, raceDelete] = await Promise.all([
-    api('POST', `/api/analytics/projects/${reportProject}/reports`, { body: { type: 'PROJECT', title: 'Concurrent snapshot' } }),
-    remove(reportTask.id, 1, { projectId: reportProject }),
-  ]);
-  if (raceDelete.status === 204) assert.ok([409, 422].includes(raceReport.status));
-  else {
-    assert.equal(raceReport.status, 201);
-    assert.equal(raceDelete.body.blockers[0].type, 'REPORTS');
-  }
-
   const rollback = await create('Rollback test', { user: 'alice' });
-  await assign(rollback.id, 1, 'alice', { user: 'alice' });
   await work.command({ collMod: 'task_history', validator: { $nor: [{ taskId: rollback.id, action: 'RESULT_SUBMITTED' }] } });
   await api('POST', `/tasks/${rollback.id}/results`, { user: 'alice', body: { summary: 'Must roll back' }, status: 500 });
   const unchanged = await detail(rollback.id);
   assert.equal(unchanged.status, 'TODO');
-  assert.equal(unchanged.version, 2);
+  assert.equal(unchanged.version, 1);
   assert.equal(await work.collection('task_results').countDocuments({ taskId: rollback.id }), 0);
 
   await t.test('checklist enforces the project and task state, keeps history, and does not complete tasks', async () => {
@@ -377,16 +367,15 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     assert.deepEqual(labels.items.map((item) => item.id), [keep.id, label.id]);
 
     const task = await create('Report [alpha].*', { user: 'alice' });
-    await assign(task.id, 1, 'alice', { user: 'alice' });
     const taskLabels = `/tasks/${task.id}/labels`;
     const select = (labelIds, options = {}) => api('PUT', taskLabels, {
-      user: 'alice', body: { labelIds, version: 2 }, ...options,
+      user: 'alice', body: { labelIds, version: 1 }, ...options,
     });
     await select([other.id], { status: 404 });
     await select([label.id], { user: 'bob', status: 403 });
     await select([label.id], { user: 'viewer', status: 403 });
     const assigned = await select([keep.id, label.id, label.id.toUpperCase()], { status: 200 });
-    assert.deepEqual(assigned.body, { labelIds: [keep.id, label.id], version: 3 });
+    assert.deepEqual(assigned.body, { labelIds: [keep.id, label.id], version: 2 });
 
     const newObjectId = new ObjectId();
     await workspace.collection('project_members').insertOne({ projectId: newObjectId, userId: 'owner', role: 'OWNER' });
@@ -457,7 +446,7 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     assert.ok([200, 404].includes(updated.status));
     assert.deepEqual((await detail(raceTask.id)).labelIds, []);
     assert.deepEqual((await detail(task.id)).labelIds, [keep.id]);
-    assert.equal((await detail(task.id)).version, 4);
+    assert.equal((await detail(task.id)).version, 3);
     assert.equal((await api('GET', combined, { status: 200 })).body.meta.total, 0);
     assert.equal(await work.collection('tasks').countDocuments({
       _id: { $in: bulkTasks.map((item) => item._id) }, labelIds: [], version: 2,
@@ -1006,7 +995,7 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
 
     const feed = `/api/activities/projects/${projectId}`;
     assert.deepEqual((await progress(feed, 'viewer')).body.items, []);
-    const card = await create('Create a feed entry', { projectId, user: 'alice' });
+    const card = await create('Create a feed entry', { projectId });
     const first = await assign(card.id, card.version, 'alice', { projectId });
     await assign(card.id, first.body.version, 'alice', { projectId });
     const board = (await progress('/kanban')).body;
@@ -1026,7 +1015,7 @@ test('Work tasks through Gateway with a real MongoDB replica set', { skip: !repl
     }
     const latest = (await progress(`${feed}?limit=2`, 'viewer')).body;
     assert.equal(latest.meta.total, 3);
-    assert.deepEqual(latest.items.map(({ action }) => action), ['TASK_MOVED', 'TASK_ASSIGNED']);
+    assert.deepEqual(latest.items.map(({ action }) => action), ['TASK_MOVED', 'TASK_REASSIGNED']);
     assert.equal((await progress(`${feed}?action=TASK_CREATED`, 'alice')).body.items[0].entityId, card.id);
     assert.equal((await progress(`/api/activities/projects/${otherProject}`)).body.items
       .some(({ entityId }) => entityId === card.id), false);

@@ -4,7 +4,6 @@ import { CommonModule } from '../../common/common.module';
 import { AnalysisModule } from '../analysis/analysis.module';
 import { ReportsController } from './controllers/reports.controller';
 import { ReportsRepository } from './repositories/reports.repository';
-import { ReportTaskReferences } from './repositories/report-task-references';
 import { ReportSeries, ReportSeriesSchema } from './schemas/report-series.schema';
 import { Report, ReportSchema } from './schemas/report.schema';
 import { ReportsExportService } from './services/reports-export.service';
@@ -21,7 +20,7 @@ import { ReportsService } from './services/reports.service';
     ]),
   ],
   controllers: [ReportsController],
-  providers: [ReportsMigrationService, ReportsRepository, ReportTaskReferences, ReportsExportService, ReportsService],
+  providers: [ReportsMigrationService, ReportsRepository, ReportsExportService, ReportsService],
   exports: [ReportsService, ReportsMigrationService, ReportsExportService],
 })
 export class ReportsModule {}

@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Model } from 'mongoose';
-import { ReportTaskReferences } from './report-task-references';
+import { Model } from 'mongoose';
 import {
   CreateReportInput,
   ReportAuditChangesRecord,
@@ -62,7 +61,6 @@ export class ReportsRepository {
     private readonly seriesModel?: Model<ReportSeriesDocument>,
     @Optional()
     lockOptions?: ReportsRepositoryLockOptions,
-    private readonly taskReferences?: ReportTaskReferences,
   ) {
     this.lockLeaseMs = Math.max(100, lockOptions?.lockLeaseMs ?? DEFAULT_SERIES_LOCK_LEASE_MS);
     this.nowMs = lockOptions?.now ?? (() => Date.now());
@@ -532,12 +530,7 @@ export class ReportsRepository {
 
     let createdObj: ReportRecord;
     try {
-      const insert = async (session?: ClientSession) => session
-        ? (await this.reportModel.create([input], { session }))[0]
-        : this.reportModel.create(input);
-      const created = this.taskReferences
-        ? await this.taskReferences.write(input.projectId, input.snapshot, insert)
-        : await insert();
+      const created = await this.reportModel.create(input);
       createdObj = created.toObject() as unknown as ReportRecord;
     } catch (error: unknown) {
       if (this.seriesModel && reservationLinkId) {
@@ -765,7 +758,7 @@ export class ReportsRepository {
       invalidatedAiStatus: params.invalidatedAiStatus,
     };
 
-    const refresh = async (session?: ClientSession) => this.reportModel
+    const updated = await this.reportModel
       .findOneAndUpdate(
         {
           _id: params.reportId,
@@ -790,13 +783,10 @@ export class ReportsRepository {
             },
           },
         },
-        { new: true, runValidators: true, ...(session ? { session } : {}) },
+        { new: true, runValidators: true },
       )
       .lean();
 
-    const updated = this.taskReferences
-      ? await this.taskReferences.write(params.projectId, params.snapshot, refresh)
-      : await refresh();
     return (updated as unknown as ReportRecord | null) ?? null;
   }
 

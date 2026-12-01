@@ -39,7 +39,7 @@ All routes below use the gateway prefix `/api/work/projects/:projectId`.
 | Method | Route | Body or query |
 |---|---|---|
 | GET | `/tasks` | `q`, `assigneeId`, `labelId`, `status`, `dueFrom`, `dueTo`, `page`, `limit` |
-| POST | `/tasks` | `title`, `startDate`, `dueDate`, optional `description` and `priority` |
+| POST | `/tasks` | `title`, `startDate`, `dueDate`, optional `assigneeId`, `description` and `priority` |
 | GET | `/tasks/:taskId` | Returns `version`, `labelIds` and `blockedByTaskIds` |
 | PATCH | `/tasks/:taskId` | `version` and allowed fields |
 | GET | `/task-calendar` | `from`, `to`, optional `page` and `limit` |
@@ -53,13 +53,14 @@ the interval in Vietnam time and returns date-only values. Detail returns
 timestamps. Use the task's `id` in URLs and its `code` for display. Task codes
 are globally unique. The counter can have gaps when creates abort.
 
-Owner and Member can create an unassigned task. Viewer can read active
-tasks, the calendar and history. For a `TODO` or `IN_PROGRESS` task, Owner can
-edit title, description, priority and start date, and assign any active Owner
-or Member. Member can edit only title and description when assigned to the
-task or when they created it and it remains unassigned. Member can claim
-only an unassigned task they created. The due date after creation belongs to
-the extension workflow.
+Every new task has one assignee. The assignee defaults to the creator.
+Owner can set `assigneeId` to any active Owner or Member. Member can create
+tasks assigned to themselves. Viewer can read active tasks, the calendar and
+history. For a `TODO` or `IN_PROGRESS` task, Owner can edit title, description,
+priority and start date and change the assignee. Member can edit the title and
+description of tasks they are assigned to or legacy unassigned tasks they
+created. A Member can claim a legacy unassigned task they created. After
+creation, an Owner-approved extension changes the due date.
 
 Task mutation endpoints for existing tasks require the current
 version. A stale request returns `409 TASK_VERSION_CONFLICT` with

@@ -68,7 +68,7 @@ export class TasksController {
   @Post('tasks')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
-  @ApiOperation({ summary: 'Create an unassigned task' })
+  @ApiOperation({ summary: 'Create a task with one assignee and a due date' })
   create(
     @Param('projectId') projectId: string,
     @Body() dto: CreateTaskDto,

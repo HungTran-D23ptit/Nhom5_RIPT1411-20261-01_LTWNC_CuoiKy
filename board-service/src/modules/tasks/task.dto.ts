@@ -48,6 +48,14 @@ export class CreateTaskDto {
   @ApiProperty({ example: '2026-12-05' })
   @IsString()
   dueDate!: string;
+
+  @ApiPropertyOptional({ maxLength: 128, description: 'Defaults to the task creator' })
+  @Trim()
+  @WhenProvided()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  assigneeId?: string;
 }
 
 export class TaskVersionDto {

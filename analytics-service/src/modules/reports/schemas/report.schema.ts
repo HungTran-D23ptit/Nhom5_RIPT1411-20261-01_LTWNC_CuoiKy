@@ -84,14 +84,14 @@ export class SnapshotTask {
   @Prop({ maxlength: 1000 })
   note?: string;
 
-  @Prop({ type: String, default: null })
-  assigneeId!: string | null;
+  @Prop({ required: true })
+  assigneeId!: string;
 
   @Prop({ type: String, required: true, enum: TASK_STATUSES })
   status!: TaskStatus;
 
-  @Prop({ type: String, default: null })
-  dueAt!: string | null;
+  @Prop({ required: true })
+  dueAt!: string;
 
   @Prop()
   createdAt?: string;
@@ -334,7 +334,6 @@ export class Report {
 
 export type ReportDocument = HydratedDocument<Report>;
 export const ReportSchema = SchemaFactory.createForClass(Report);
-ReportSchema.index({ projectId: 1, 'snapshot.tasks.id': 1 });
 ReportSchema.path('snapshot').validate(function (snapshot?: ReportSnapshot) {
   if (!snapshot) return false;
   if (snapshot.scope === 'DATE_RANGE') return Boolean(snapshot.dateRange);

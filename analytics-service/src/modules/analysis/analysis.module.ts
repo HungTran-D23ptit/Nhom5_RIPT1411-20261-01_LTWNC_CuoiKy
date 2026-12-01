@@ -1,65 +1,15 @@
 import { Controller, Get, Injectable, Module, Param, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectConnection } from '@nestjs/mongoose';
-import { Connection, mongo } from 'mongoose';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CommonModule } from '../../common/common.module';
 import { AnalyticsPermissionsService } from '../../common/access/analytics-permissions.service';
 import { AuthUser } from '../../common/decorators/auth-user.decorator';
 import { AuthenticatedUser } from '../../common/auth/auth.types';
-import { AnalysisTask, calculateOverview, TASK_PRIORITIES, TaskPriority, TaskStatus, validateSourceTasks } from './analysis.calculator';
-import { completionUser, taskResultLookup, workAssignees, workIds, WorkTask } from './work-task-data';
-
-function iso(date?: Date | null): string | undefined {
-  return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
-}
-
-function reportStatus(status?: string): TaskStatus {
-  switch (status?.toUpperCase()) {
-    case 'BACKLOG': return 'BACKLOG';
-    case 'IN_PROGRESS': return 'IN_PROGRESS';
-    case 'IN_REVIEW':
-    case 'REVIEW': return 'IN_REVIEW';
-    case 'COMPLETED':
-    case 'DONE': return 'DONE';
-    default: return 'TODO';
-  }
-}
-
-function toAnalysisTask(task: WorkTask): AnalysisTask {
-  const status = reportStatus(task.status);
-  const approved = task.completedResult;
-  const pending = task.pendingResult;
-  const approvedSubmissionAt = iso(approved?.createdAt);
-  const approvedDueAt = iso(approved?.dueDateAtSubmission);
-  const pendingSubmissionAt = iso(pending?.createdAt);
-  const requirementIds = [task.requirementId, ...(task.requirementIds ?? [])].filter(Boolean).map(String);
-  return {
-    id: String(task._id),
-    title: task.title?.slice(0, 300),
-    note: task.description?.slice(0, 1000),
-    priority: TASK_PRIORITIES.find((priority: TaskPriority) => priority === task.priority),
-    requirements: [...new Set(requirementIds)].slice(0, 30),
-    assigneeId: status === 'DONE' ? completionUser(task) : workAssignees(task)[0] ?? null,
-    status,
-    dueAt: iso(task.dueDate) ?? null,
-    createdAt: iso(task.createdAt),
-    cancelled: task.cancelled === true || ['CANCELLED', 'CANCELED'].includes(task.status?.toUpperCase() ?? ''),
-    ...(pendingSubmissionAt && { currentSubmission: {
-      submittedAt: pendingSubmissionAt, dueAt: iso(pending?.dueDateAtSubmission),
-    } }),
-    ...(approvedSubmissionAt && approvedDueAt && { approvedSubmission: {
-      submittedAt: approvedSubmissionAt, dueAt: approvedDueAt, approvedAt: iso(approved?.review?.reviewedAt),
-    } }),
-  };
-}
+import { AnalysisTask, calculateOverview, validateSourceTasks } from './analysis.calculator';
 
 @Injectable()
 export class AnalysisSource {
-  constructor(
-    private readonly config: ConfigService,
-    @InjectConnection('work') private readonly work: Connection,
-  ) {}
+  constructor(private readonly config: ConfigService) {}
 
   async tasks(projectId: string): Promise<AnalysisTask[]> {
     if (
@@ -139,20 +89,7 @@ export class AnalysisSource {
         },
       ];
     }
-    try {
-      const tasks = await this.work.db!.collection('tasks').aggregate<WorkTask>([
-        { $match: { projectId: { $in: workIds(projectId) }, deletedAt: null } },
-        ...taskResultLookup('APPROVED'),
-        ...taskResultLookup('PENDING'),
-        { $sort: { _id: 1 } },
-      ], { maxTimeMS: 1500 }).toArray();
-      return tasks.map(toAnalysisTask);
-    } catch (error) {
-      if (error instanceof mongo.MongoError) {
-        throw new ServiceUnavailableException('Work task data is unavailable');
-      }
-      throw error;
-    }
+    throw new ServiceUnavailableException('Board analytics source is not integrated yet');
   }
 }
 
@@ -207,12 +144,12 @@ export class AnalysisController {
     @AuthUser() user: AuthenticatedUser,
   ) {
     await this.access.require(user, projectId, 'analytics.view');
-    const counts = new Map<string, number>();
-    for (const task of await this.loadValidatedTasks(projectId)) {
-      if (task.cancelled || task.status === 'DONE' || !task.assigneeId) continue;
-      counts.set(task.assigneeId, (counts.get(task.assigneeId) ?? 0) + 1);
-    }
-    return [...counts].map(([userId, taskCount]) => ({ userId, taskCount }));
+    const tasks = (await this.loadValidatedTasks(projectId)).filter((t) => !t.cancelled);
+    calculateOverview(tasks);
+    return [...new Set(tasks.map((t) => t.assigneeId))].map((userId) => ({
+      userId,
+      taskCount: tasks.filter((t) => t.assigneeId === userId).length,
+    }));
   }
 }
 
