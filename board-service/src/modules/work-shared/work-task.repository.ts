@@ -1,13 +1,16 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Collection, Document, Filter, ObjectId } from 'mongodb';
 import { Connection } from 'mongoose';
 import { idFilter, idToString } from '../../common/utils/id-filter';
+import { TaskStore } from '../tasks/task-store.service';
 
 /**
  * Đọc/ghi tối thiểu trên collection `tasks` (Work DB) cho các tính năng 40–46.
  * Không định nghĩa lại schema task (thuộc phần Task của nhóm) — chỉ đọc các trường
- * chung và chỉ ghi `dependsOnTaskIds`, `dueDate`, `dueDateHistory`, `updatedAt`.
+ * chung và chỉ ghi `dependsOnTaskIds`, `dueDate`, `dueDateHistory`.
+ * Mọi thao tác GHI đi qua `TaskStore` của phần Task (Đạt): chạy trong transaction có khóa dự án,
+ * tăng `version` của task (chống ghi đè đồng thời) và ghi `task_history`.
  */
 export interface TaskRecord extends Document {
   _id: string | ObjectId;
@@ -103,7 +106,15 @@ const TASK_PROJECTION = {
 
 @Injectable()
 export class WorkTaskRepository {
-  constructor(@InjectConnection() private readonly connection: Connection) {}
+  constructor(
+    @InjectConnection() private readonly connection: Connection,
+    @Optional() private readonly store?: TaskStore,
+  ) {}
+
+  private requireStore(): TaskStore {
+    if (!this.store) throw new Error('TaskStore is not available');
+    return this.store;
+  }
 
   async find(projectId: string, taskId: string): Promise<WorkTask | null> {
     const record = await this.tasks().findOne(this.taskFilter(projectId, taskId), {
@@ -144,14 +155,23 @@ export class WorkTaskRepository {
     return records.map(toWorkTask);
   }
 
-  async setDependencies(projectId: string, taskId: string, prerequisiteIds: string[]): Promise<void> {
-    const result = await this.tasks().updateOne(
-      { ...this.taskFilter(projectId, taskId), deletedAt: null } as Filter<TaskRecord>,
-      { $set: { dependsOnTaskIds: prerequisiteIds, updatedAt: new Date() } },
-    );
-    if (result.matchedCount === 0) {
-      throw new NotFoundException('Task was not found in this project');
-    }
+  /** Mục 41–43: ghi danh sách task tiền đề (qua TaskStore: tăng version + lịch sử `UPDATED`). */
+  async setDependencies(
+    projectId: string,
+    taskId: string,
+    prerequisiteIds: string[],
+    actorId: string,
+  ): Promise<void> {
+    const store = this.requireStore();
+    await store.transaction(projectId, async (session) => {
+      const task = await store.get(projectId, taskId, session);
+      await store.change(
+        projectId,
+        task,
+        { action: 'UPDATED', actorId, fields: { dependsOnTaskIds: prerequisiteIds } },
+        session,
+      );
+    });
   }
 
   /**
@@ -164,18 +184,34 @@ export class WorkTaskRepository {
     expectedDueDate: Date | null,
     entry: DueDateHistoryEntry,
   ): Promise<boolean> {
-    const result = await this.tasks().updateOne(
-      {
-        ...this.taskFilter(projectId, taskId),
-        deletedAt: null,
-        dueDate: expectedDueDate,
-      } as Filter<TaskRecord>,
-      {
-        $set: { dueDate: entry.newDueDate, updatedAt: entry.changedAt },
-        $push: { dueDateHistory: entry },
-      } as never,
-    );
-    return result.modifiedCount === 1;
+    const store = this.requireStore();
+    return store.transaction(projectId, async (session) => {
+      const task = await store.get(projectId, taskId, session);
+      const current = task.dueDate instanceof Date ? task.dueDate.getTime() : null;
+      const expected = expectedDueDate ? expectedDueDate.getTime() : null;
+      if (current !== expected) return false;
+      // Đổi hạn qua TaskStore (tăng version + ghi task_history `UPDATED` kèm lý do gia hạn).
+      const updated = await store.change(
+        projectId,
+        task,
+        {
+          action: 'UPDATED',
+          actorId: entry.changedBy,
+          occurredAt: entry.changedAt,
+          reason: `Gia hạn đã duyệt (${entry.extensionRequestId}): ${entry.reason}`.slice(0, 1000),
+          fields: { dueDate: entry.newDueDate },
+          references: { extensionRequestId: { before: null, after: entry.extensionRequestId } },
+        },
+        session,
+      );
+      // Lịch sử hạn dùng cho báo cáo (hạn có hiệu lực tại lúc nộp) — cùng transaction.
+      await store.tasks.updateOne(
+        { _id: updated._id },
+        { $push: { dueDateHistory: entry } } as never,
+        { session },
+      );
+      return true;
+    });
   }
 
   private taskFilter(projectId: string, taskId: string): Filter<TaskRecord> {

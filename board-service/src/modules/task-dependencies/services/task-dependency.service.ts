@@ -54,7 +54,7 @@ export class TaskDependencyService {
     const ids = [...new Set(prerequisiteIds.map((id) => id.trim()))];
     const projectTasks = await this.tasks.listProject(projectId);
     validatePrerequisites(task.id, ids, projectTasks);
-    await this.tasks.setDependencies(projectId, task.id, ids);
+    await this.tasks.setDependencies(projectId, task.id, ids, access.userId);
     const updated = { ...task, dependsOnTaskIds: ids };
     return buildDependencyView(updated, projectTasks.map((t) => (t.id === task.id ? updated : t)));
   }
@@ -63,7 +63,7 @@ export class TaskDependencyService {
     const task = await this.tasks.requireActive(projectId, taskId);
     assertCanEditDependencies(task, access);
     const ids = task.dependsOnTaskIds.filter((id) => id !== prerequisiteId);
-    await this.tasks.setDependencies(projectId, task.id, ids);
+    await this.tasks.setDependencies(projectId, task.id, ids, access.userId);
     const updated = { ...task, dependsOnTaskIds: ids };
     const projectTasks = await this.tasks.listProject(projectId);
     return buildDependencyView(updated, projectTasks.map((t) => (t.id === task.id ? updated : t)));
