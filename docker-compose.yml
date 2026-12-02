@@ -8,7 +8,7 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: dev
       MONGO_INITDB_ROOT_PASSWORD: dev
-      MONGO_INITDB_DATABASE: ptit_groupwork
+      MONGO_INITDB_DATABASE: ptit_groupwork_auth
     volumes:
       - mongodb_data:/data/db
     healthcheck:
@@ -45,7 +45,6 @@ services:
     volumes:
       - ./auth-service:/app
       - /app/node_modules
-      - /app/dist
     ports:
       - "9101:9001"
     environment:
@@ -53,7 +52,7 @@ services:
       - APP_NAME=auth-service
       - HTTP_PORT=9001
       - HTTP_HOST=0.0.0.0
-      - MONGO_URI=${MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork?authSource=admin}
+      - MONGO_URI=${AUTH_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_auth?authSource=admin}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379}
       - ACCESS_TOKEN_SECRET_KEY=${JWT_SECRET:-ptit_groupwork_super_secret_jwt_key_2026}
       - ACCESS_TOKEN_EXPIRED=${JWT_EXPIRES_IN:-1d}
@@ -109,17 +108,27 @@ services:
       - "3001:3001"
     environment:
       - PORT=3001
-      - MONGO_URI=${MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork?authSource=admin}
       - AUTH_SERVICE_URL=http://auth-service:9001
+      - BOARD_SERVICE_URL=http://board-service:3002
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-ptit_groupwork_internal_token_2026}
+      - MONGO_URI=${WORKSPACE_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_workspace?authSource=admin}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379}
       - JWT_SECRET=${JWT_SECRET:-ptit_groupwork_super_secret_jwt_key_2026}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-1d}
       - REGISTER_OTP_EXPIRE_IN=${REGISTER_OTP_EXPIRE_IN:-300}
+      - MAIL_HOST=${MAIL_HOST:-smtp.gmail.com}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_SECURE=${MAIL_SECURE:-false}
+      - MAIL_USERNAME=${MAIL_USERNAME:-}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+      - MAIL_FROM=${MAIL_FROM:-no-reply@ptit.edu.vn}
     depends_on:
       mongodb:
         condition: service_healthy
       redis:
         condition: service_healthy
+      auth-service:
+        condition: service_started
     networks:
       - kanban-net
 
@@ -148,8 +157,6 @@ services:
       workspace-service:
         condition: service_started
       activity-service:
-        condition: service_started
-      analytics-service:
         condition: service_started
     networks:
       - kanban-net
@@ -183,20 +190,23 @@ services:
     ports:
       - "3004:3004"
     environment:
-      - NODE_ENV=${NODE_ENV:-development}
       - PORT=3004
-      - MONGO_URI=${ANALYTICS_MONGO_URI:-mongodb://dev:dev@mongodb:27017/groupwork_analytics?authSource=admin}
-      - WORK_MONGO_URI=${WORK_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_work?authSource=admin}
+      - NODE_ENV=development
+      - MONGO_URI=${ANALYTICS_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_analytics?authSource=admin}
       - AUTH_SERVICE_URL=http://auth-service:9001
       - AUTH_TIMEOUT_MS=3000
       - WORKSPACE_SERVICE_URL=http://workspace-service:3001
-      - ANALYTICS_DEV_MODE=${ANALYTICS_DEV_MODE:-false}
+      - BOARD_SERVICE_URL=http://board-service:3002
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-ptit_groupwork_internal_token_2026}
+      - ANALYTICS_DEV_MODE=false
     depends_on:
       mongodb:
         condition: service_healthy
       auth-service:
         condition: service_started
       workspace-service:
+        condition: service_started
+      board-service:
         condition: service_started
     networks:
       - kanban-net

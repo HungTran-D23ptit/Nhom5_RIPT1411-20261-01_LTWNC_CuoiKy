@@ -4,6 +4,7 @@ import { ProjectAccessContext } from '../../../common/access/project-access.type
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { WORK_ROLES } from '../../work-shared/work-policy';
 import { TimeEntryQueryDto, TimerNoteDto } from '../dtos/time-entry.dto';
@@ -18,6 +19,7 @@ export class TimeTrackingController {
 
   @Post('tasks/:taskId/time-entries/start')
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ResponseMessage('Bắt đầu bấm giờ công việc thành công')
   @LogActivity<TimeEntryResponse>({
     action: 'TIMER_STARTED',
     entityType: 'TASK',
@@ -40,6 +42,7 @@ export class TimeTrackingController {
   @Post('tasks/:taskId/time-entries/stop')
   @HttpCode(HttpStatus.OK)
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ResponseMessage('Dừng bấm giờ công việc thành công')
   @LogActivity<TimeEntryResponse>({
     action: 'TIMER_STOPPED',
     entityType: 'TASK',
@@ -59,6 +62,7 @@ export class TimeTrackingController {
   }
 
   @Get('tasks/:taskId/time-entries')
+  @ResponseMessage('Lấy danh sách thời gian làm việc của công việc thành công')
   @ApiOperation({ summary: 'List time entries of a task with total time per member' })
   list(@Param('projectId') projectId: string, @Param('taskId') taskId: string, @Query() query: TimeEntryQueryDto) {
     return this.service.list(projectId, taskId, query);
@@ -78,12 +82,14 @@ export class TimeTrackingController {
   }
 
   @Get('time-entries/running')
+  @ResponseMessage('Lấy phiên bấm giờ đang chạy thành công')
   @ApiOperation({ summary: 'Get my running timer (any task), or null' })
   running(@ProjectAccess() access: ProjectAccessContext) {
     return this.service.myRunning(access);
   }
 
   @Get('time-entries/summary')
+  @ResponseMessage('Lấy tổng hợp thời gian làm việc của dự án thành công')
   @ApiOperation({ summary: 'Total tracked time per task and member in the project' })
   summary(@Param('projectId') projectId: string) {
     return this.service.projectSummary(projectId);

@@ -17,6 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { AuthenticatedUser } from '../../../common/access/project-access.types';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { AuthenticatedUserGuard } from '../../../common/guards/authenticated-user.guard';
 import {
   NotificationQueryDto,
@@ -36,6 +37,7 @@ export class NotificationsController {
   ) {}
 
   @Get()
+  @ResponseMessage('Lấy danh sách thông báo thành công')
   @ApiOperation({ summary: 'List my notifications, newest first' })
   findMany(
     @CurrentUser() user: AuthenticatedUser,
@@ -45,6 +47,7 @@ export class NotificationsController {
   }
 
   @Get('unread-count')
+  @ResponseMessage('Lấy số lượng thông báo chưa đọc thành công')
   @ApiOperation({ summary: 'Count my unread notifications' })
   countUnread(
     @CurrentUser() user: AuthenticatedUser,
@@ -54,6 +57,7 @@ export class NotificationsController {
   }
 
   @Patch('read-all')
+  @ResponseMessage('Đánh dấu tất cả thông báo đã đọc thành công')
   @ApiOperation({ summary: 'Mark all (or one project) notifications as read' })
   markAllRead(
     @CurrentUser() user: AuthenticatedUser,
@@ -63,6 +67,7 @@ export class NotificationsController {
   }
 
   @Patch(':notificationId/read')
+  @ResponseMessage('Đánh dấu thông báo đã đọc thành công')
   @ApiOperation({ summary: 'Mark one notification as read' })
   markRead(
     @CurrentUser() user: AuthenticatedUser,
@@ -73,6 +78,7 @@ export class NotificationsController {
 
   @Post(':notificationId/open')
   @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Mở đối tượng thông báo thành công')
   @ApiOperation({
     summary:
       'Open the target object after re-checking project membership and existence',

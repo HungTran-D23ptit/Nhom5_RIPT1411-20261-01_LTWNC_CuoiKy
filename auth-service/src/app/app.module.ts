@@ -19,7 +19,7 @@ import { AppController } from './app.controller';
                 uri:
                     configService.get<string>('MONGO_URI') ||
                     process.env.MONGO_URI ||
-                    'mongodb://dev:dev@localhost:27017/ptit_groupwork?authSource=admin',
+                    'mongodb://dev:dev@localhost:27017/ptit_groupwork_auth?authSource=admin',
             }),
         }),
         CommonModule,

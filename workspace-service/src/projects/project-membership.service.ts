@@ -1,23 +1,33 @@
 import {
+  ConflictException,
   ForbiddenException,
   GatewayTimeoutException,
-  HttpException,
   Injectable,
+  NotFoundException,
   ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
-import { InjectConnection } from '@nestjs/mongoose';
-import { Connection, mongo, Types } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model, mongo, Types } from 'mongoose';
+import { AuthClientService } from '../common/auth-client.service';
+import { BoardClientService } from '../common/board-client.service';
+import {
+  TransferOwnershipDto,
+  UpdateMemberRoleDto,
+} from '../dtos/member-invitation.dto';
+import { ProjectDocument, ProjectEntity } from '../schemas/project.schema';
+import {
+  ProjectMemberDocument,
+  ProjectMemberEntity,
+} from '../schemas/project-member.schema';
 
-interface AuthVerification {
-  valid?: boolean;
-  user?: { id?: string };
-}
-
-interface ProjectMembership {
+interface RawProjectMembership {
+  _id?: Types.ObjectId | string;
   projectId: string | Types.ObjectId;
   userId: string | Types.ObjectId;
+  email?: string;
+  displayName?: string;
   role: string;
+  joinedAt?: Date;
   deletedAt?: Date | null;
 }
 
@@ -29,10 +39,15 @@ interface ProjectRecord {
 
 @Injectable()
 export class ProjectMembershipService {
-  private readonly authUrl = (process.env.AUTH_SERVICE_URL || 'http://localhost:9001')
-    .replace(/\/+$/, '');
-
-  constructor(@InjectConnection() private readonly connection: Connection) {}
+  constructor(
+    @InjectConnection() private readonly connection: Connection,
+    @InjectModel(ProjectEntity.name)
+    private readonly projectModel: Model<ProjectDocument>,
+    @InjectModel(ProjectMemberEntity.name)
+    private readonly memberModel: Model<ProjectMemberDocument>,
+    private readonly authClient: AuthClientService,
+    private readonly boardClient: BoardClientService,
+  ) {}
 
   async getMyMembership(
     projectId: string,
@@ -40,116 +55,322 @@ export class ProjectMembershipService {
     includeProjectStatus = false,
     requireExistingProject = false,
   ) {
-    const userId = await this.getAuthenticatedUserId(authorization);
-    const role = await this.getActiveRole(projectId, userId);
-    if (!includeProjectStatus && !requireExistingProject) return { userId, role };
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const role = await this.getActiveRole(projectId, user.id);
+    if (!includeProjectStatus && !requireExistingProject) {
+      return { userId: user.id, role };
+    }
 
     const project = await this.getProject(projectId);
     if (requireExistingProject && !project) {
-      throw new ForbiddenException('You cannot access this project');
+      throw new ForbiddenException('Bạn không có quyền truy cập dự án này');
     }
-    if (!includeProjectStatus) return { userId, role };
-    if (project && (typeof project.status !== 'string' || !project.status.trim())) {
-      throw new ServiceUnavailableException('Project status has not been configured');
+    if (!includeProjectStatus) {
+      return { userId: user.id, role };
     }
-    return { userId, role, projectStatus: project?.status ?? null };
+    if (
+      project &&
+      (typeof project.status !== 'string' || !project.status.trim())
+    ) {
+      throw new ServiceUnavailableException(
+        'Trạng thái dự án chưa được cấu hình hợp lệ',
+      );
+    }
+    return { userId: user.id, role, projectStatus: project?.status ?? null };
   }
 
-  async getMyProjects(authorization: string | undefined, workspaceId?: string) {
-    const userId = await this.getAuthenticatedUserId(authorization);
-    const projects = await this.connection.db.collection<ProjectMembership>('project_members')
-      .aggregate<{ projectId: string }>([
-        { $match: {
-          userId: this.idFilter(userId),
-          deletedAt: null,
-          role: { $in: ['OWNER', 'MEMBER', 'VIEWER'] },
-        } },
-        { $set: {
-          projectKeys: { $setDifference: [[
-            '$projectId',
-            { $toString: '$projectId' },
-            { $convert: { input: '$projectId', to: 'objectId', onError: null } },
-          ], [null]] },
-        } },
-        { $lookup: {
-          from: 'projects',
-          localField: 'projectKeys',
-          foreignField: '_id',
-          pipeline: [
-            { $match: {
+  async getMyProjects(
+    authorization: string | undefined,
+    workspaceId?: string,
+  ) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const projects = await this.connection.db
+      .collection<RawProjectMembership>('project_members')
+      .aggregate<{ projectId: string }>(
+        [
+          {
+            $match: {
+              userId: this.idFilter(user.id),
               deletedAt: null,
-              ...(workspaceId !== undefined && { workspaceId: this.idFilter(workspaceId) }),
-            } },
-            { $project: { _id: 1 } },
-          ],
-          as: 'projects',
-        } },
-        { $unwind: '$projects' },
-        { $group: { _id: '$projects._id' } },
-        { $project: { _id: 0, projectId: { $toString: '$_id' } } },
-      ], { maxTimeMS: 500 }).toArray().catch((error: unknown) => this.throwProjectLookupError(error));
-    return { userId, projectIds: projects.map(({ projectId }) => projectId) };
+              role: { $in: ['OWNER', 'MEMBER', 'VIEWER'] },
+            },
+          },
+          {
+            $set: {
+              projectKeys: {
+                $setDifference: [
+                  [
+                    '$projectId',
+                    { $toString: '$projectId' },
+                    {
+                      $convert: {
+                        input: '$projectId',
+                        to: 'objectId',
+                        onError: null,
+                      },
+                    },
+                  ],
+                  [null],
+                ],
+              },
+            },
+          },
+          {
+            $lookup: {
+              from: 'projects',
+              localField: 'projectKeys',
+              foreignField: '_id',
+              pipeline: [
+                {
+                  $match: {
+                    deletedAt: null,
+                    ...(workspaceId !== undefined && {
+                      workspaceId: this.idFilter(workspaceId),
+                    }),
+                  },
+                },
+                { $project: { _id: 1 } },
+              ],
+              as: 'projects',
+            },
+          },
+          { $unwind: '$projects' },
+          { $group: { _id: '$projects._id' } },
+          { $project: { _id: 0, projectId: { $toString: '$_id' } } },
+        ],
+        { maxTimeMS: 500 },
+      )
+      .toArray()
+      .catch((error: unknown) => this.throwProjectLookupError(error));
+
+    return {
+      userId: user.id,
+      projectIds: projects.map(({ projectId }) => projectId),
+    };
   }
 
-  private getProject(projectId: string) {
-    return this.connection.db.collection<ProjectRecord>('projects').findOne(
-      { _id: this.idFilter(projectId), deletedAt: null },
-      { projection: { status: 1 }, maxTimeMS: 500 },
-    ).catch((error: unknown) => this.throwProjectLookupError(error));
-  }
-
-  private throwProjectLookupError(error: unknown): never {
-    if (error instanceof mongo.MongoOperationTimeoutError ||
-        (error instanceof mongo.MongoServerError && [50, 262].includes(Number(error.code)))) {
-      throw new GatewayTimeoutException('Project lookup timed out');
-    }
-    throw new ServiceUnavailableException('Project lookup is unavailable');
-  }
-
-  async getMember(projectId: string, targetUserId: string, authorization: string | undefined) {
+  async getMember(
+    projectId: string,
+    targetUserId: string,
+    authorization: string | undefined,
+  ) {
     const caller = await this.getMyMembership(projectId, authorization);
     if (caller.role !== 'OWNER') {
-      throw new ForbiddenException('Only a project Owner can look up another member');
+      throw new ForbiddenException(
+        'Chỉ Owner của dự án mới có quyền tra cứu thông tin thành viên khác',
+      );
     }
-    return { userId: targetUserId, role: await this.getActiveRole(projectId, targetUserId) };
+    return {
+      userId: targetUserId,
+      role: await this.getActiveRole(projectId, targetUserId),
+    };
   }
 
-  async getMembers(projectId: string, authorization: string | undefined) {
-    const caller = await this.getMyMembership(projectId, authorization, false, true);
-    if (caller.role !== 'OWNER') {
-      throw new ForbiddenException('Only a project Owner can list project memberships');
-    }
-    const memberships = await this.connection.db.collection<ProjectMembership>('project_members')
-      .find({
-        projectId: this.idFilter(projectId),
-        deletedAt: null,
-        role: { $in: ['OWNER', 'MEMBER', 'VIEWER'] },
-      }, { projection: { userId: 1, role: 1 }, maxTimeMS: 500 })
+  async listMembers(projectId: string, authorization: string | undefined) {
+    await this.getMyMembership(projectId, authorization, false, true);
+
+    const memberships = await this.connection.db
+      .collection<RawProjectMembership>('project_members')
+      .find(
+        {
+          projectId: this.idFilter(projectId),
+          deletedAt: null,
+          role: { $in: ['OWNER', 'MEMBER', 'VIEWER'] },
+        },
+        {
+          projection: {
+            userId: 1,
+            role: 1,
+            email: 1,
+            displayName: 1,
+            joinedAt: 1,
+          },
+          maxTimeMS: 500,
+        },
+      )
       .sort({ _id: 1 })
       .toArray()
       .catch((error: unknown) => this.throwProjectLookupError(error));
-    const members = new Map<string, string>();
-    for (const { userId, role } of memberships) {
-      if (typeof userId !== 'string' && !(userId instanceof Types.ObjectId)) continue;
-      const id = String(userId);
+
+    const members = new Map<
+      string,
+      {
+        userId: string;
+        role: string;
+        email?: string;
+        displayName?: string;
+        joinedAt?: Date;
+      }
+    >();
+
+    for (const record of memberships) {
+      if (
+        typeof record.userId !== 'string' &&
+        !(record.userId instanceof Types.ObjectId)
+      ) {
+        continue;
+      }
+      const id = String(record.userId);
       const key = Types.ObjectId.isValid(id) ? id.toLowerCase() : id;
-      if (key && !members.has(key)) members.set(key, role);
+      if (key && !members.has(key)) {
+        members.set(key, {
+          userId: key,
+          role: record.role,
+          ...(record.email ? { email: record.email } : {}),
+          ...(record.displayName ? { displayName: record.displayName } : {}),
+          ...(record.joinedAt ? { joinedAt: record.joinedAt } : {}),
+        });
+      }
     }
-    return { members: [...members].map(([userId, role]) => ({ userId, role })) };
+
+    return { members: [...members.values()] };
   }
 
-  async getEvidencePolicy(projectId: string, authorization: string | undefined) {
-    await this.getMyMembership(projectId, authorization);
-    const policy = await this.connection.db.collection('project_evidence_policies').findOne(
-      { projectId: this.idFilter(projectId) },
-      { projection: { _id: 0, mode: 1, supplementDeadlineHours: 1 }, maxTimeMS: 500 },
+  async updateMemberRole(
+    projectId: string,
+    targetUserId: string,
+    authorization: string | undefined,
+    dto: UpdateMemberRoleDto,
+  ) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const { project, oid } = await this.requireOwnerAndOpenProject(
+      projectId,
+      user.id,
     );
-    return policy ?? { mode: 'OPTIONAL' };
+
+    const target = await this.memberModel
+      .findOne({ projectId: oid, userId: targetUserId, deletedAt: null })
+      .exec();
+    if (!target) {
+      throw new NotFoundException('Không tìm thấy thành viên trong dự án');
+    }
+    if (target.role === 'OWNER' || target.userId === project.ownerId) {
+      throw new ConflictException(
+        'Không thể hạ quyền trực tiếp của Owner, hãy dùng chức năng chuyển quyền Owner',
+      );
+    }
+
+    target.role = dto.role;
+    await target.save();
+    return target.toObject();
+  }
+
+  async transferOwnership(
+    projectId: string,
+    authorization: string | undefined,
+    dto: TransferOwnershipDto,
+  ) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const { project, oid, ownerMember } = await this.requireOwnerAndOpenProject(
+      projectId,
+      user.id,
+    );
+
+    if (dto.newOwnerUserId === user.id) {
+      throw new ConflictException('Bạn hiện đã là Owner của dự án này');
+    }
+
+    const newOwner = await this.memberModel
+      .findOne({
+        projectId: oid,
+        userId: dto.newOwnerUserId,
+        deletedAt: null,
+      })
+      .exec();
+    if (!newOwner) {
+      throw new NotFoundException(
+        'Người nhận quyền phải là thành viên đang hoạt động trong dự án',
+      );
+    }
+
+    newOwner.role = 'OWNER';
+    ownerMember.role = 'MEMBER';
+    project.ownerId = newOwner.userId;
+
+    await Promise.all([newOwner.save(), ownerMember.save(), project.save()]);
+
+    return {
+      projectId: project._id.toString(),
+      previousOwnerId: user.id,
+      newOwnerId: newOwner.userId,
+    };
+  }
+
+  async leaveProject(projectId: string, authorization: string | undefined) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    if (!Types.ObjectId.isValid(projectId)) {
+      throw new NotFoundException('Không tìm thấy dự án');
+    }
+    const oid = new Types.ObjectId(projectId);
+    const membership = await this.memberModel
+      .findOne({ projectId: oid, userId: user.id, deletedAt: null })
+      .exec();
+    if (!membership) {
+      throw new ForbiddenException('Bạn không phải thành viên của dự án này');
+    }
+    if (membership.role === 'OWNER') {
+      throw new ConflictException(
+        'Owner không thể rời dự án trước khi chuyển quyền Owner cho thành viên khác',
+      );
+    }
+
+    membership.deletedAt = new Date();
+    await membership.save();
+
+    const taskCheck = await this.inspectAssignedTasks(projectId, user.id);
+
+    return {
+      left: true,
+      projectId,
+      userId: user.id,
+      ...taskCheck,
+    };
+  }
+
+  async removeMember(
+    projectId: string,
+    targetUserId: string,
+    authorization: string | undefined,
+  ) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const { oid } = await this.requireOwnerAndOpenProject(projectId, user.id);
+
+    const target = await this.memberModel
+      .findOne({ projectId: oid, userId: targetUserId, deletedAt: null })
+      .exec();
+    if (!target) {
+      throw new NotFoundException('Không tìm thấy thành viên trong dự án');
+    }
+    if (target.role === 'OWNER' || targetUserId === user.id) {
+      throw new ConflictException('Không thể loại Owner ra khỏi dự án');
+    }
+
+    target.deletedAt = new Date();
+    await target.save();
+
+    const taskCheck = await this.inspectAssignedTasks(projectId, targetUserId);
+
+    return {
+      removed: true,
+      projectId,
+      removedUserId: targetUserId,
+      ...taskCheck,
+    };
+  }
+
+  private getProject(projectId: string) {
+    return this.connection.db
+      .collection<ProjectRecord>('projects')
+      .findOne(
+        { _id: this.idFilter(projectId), deletedAt: null },
+        { projection: { status: 1 }, maxTimeMS: 500 },
+      )
+      .catch((error: unknown) => this.throwProjectLookupError(error));
   }
 
   private async getActiveRole(projectId: string, userId: string) {
     const membership = await this.connection.db
-      .collection<ProjectMembership>('project_members')
+      .collection<RawProjectMembership>('project_members')
       .findOne(
         {
           projectId: this.idFilter(projectId),
@@ -157,54 +378,95 @@ export class ProjectMembershipService {
           deletedAt: null,
         },
         { projection: { _id: 0, role: 1 }, maxTimeMS: 500 },
-      ).catch((error: unknown) => this.throwProjectLookupError(error));
+      )
+      .catch((error: unknown) => this.throwProjectLookupError(error));
 
     const role = membership?.role;
     if (role !== 'OWNER' && role !== 'MEMBER' && role !== 'VIEWER') {
-      throw new ForbiddenException('You are not a member of this project');
+      throw new ForbiddenException('Bạn không phải thành viên của dự án này');
     }
     return role;
   }
 
-  private async getAuthenticatedUserId(authorization: string | undefined): Promise<string> {
-    if (!authorization || !/^Bearer\s+\S+$/i.test(authorization)) {
-      throw new UnauthorizedException('A bearer access token is required');
+  private throwProjectLookupError(error: unknown): never {
+    if (
+      error instanceof mongo.MongoOperationTimeoutError ||
+      (error instanceof mongo.MongoServerError &&
+        [50, 262].includes(Number(error.code)))
+    ) {
+      throw new GatewayTimeoutException('Truy vấn dữ liệu dự án quá thời gian quy định');
+    }
+    throw new ServiceUnavailableException('Không thể truy vấn dữ liệu dự án vào lúc này');
+  }
+
+  private async inspectAssignedTasks(projectId: string, userId: string) {
+    const result = await this.boardClient.getProjectTasks(projectId);
+    if (!result.available) {
+      return {
+        taskHandlingStatus: 'PENDING' as const,
+        affectedTaskIds: [] as string[],
+        affectedTaskCount: 0,
+      };
     }
 
-    const signal = AbortSignal.timeout(1000);
-    let verification: AuthVerification;
-    try {
-      const response = await fetch(`${this.authUrl}/auth/verify`, {
-        headers: { authorization },
-        redirect: 'error',
-        signal,
-      });
-      if (response.status === 401) {
-        throw new UnauthorizedException('Auth rejected the access token');
+    const affected = result.tasks.filter((task) => {
+      const status =
+        typeof task.status === 'string' ? task.status.toUpperCase() : '';
+      if (status === 'DONE' || status === 'COMPLETED') {
+        return false;
       }
-      if (!response.ok) {
-        throw new ServiceUnavailableException('Auth service is unavailable');
-      }
-      const body: AuthVerification & { data?: AuthVerification } = await response.json();
-      verification = body?.data ?? body;
-    } catch (error) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-      if (signal.aborted) {
-        throw new GatewayTimeoutException('Auth service timed out');
-      }
-      throw new ServiceUnavailableException('Auth service is unavailable');
-    }
+      const assignees = new Set<string>([
+        ...(Array.isArray(task.assigneeIds) ? task.assigneeIds : []),
+        ...(typeof task.assigneeId === 'string' && task.assigneeId
+          ? [task.assigneeId]
+          : []),
+      ]);
+      return assignees.has(userId);
+    });
 
-    const userId = verification?.user?.id;
-    if (verification?.valid !== true || typeof userId !== 'string' || !userId) {
-      throw new ServiceUnavailableException('Auth returned an invalid verification response');
+    const affectedTaskIds = affected.map((t) => String(t._id));
+    return {
+      taskHandlingStatus:
+        affectedTaskIds.length > 0
+          ? ('REASSIGN_REQUIRED' as const)
+          : ('CLEAR' as const),
+      affectedTaskIds,
+      affectedTaskCount: affectedTaskIds.length,
+    };
+  }
+
+  private async requireOwnerAndOpenProject(projectId: string, userId: string) {
+    if (!Types.ObjectId.isValid(projectId)) {
+      throw new NotFoundException('Không tìm thấy dự án');
     }
-    return userId;
+    const oid = new Types.ObjectId(projectId);
+    const project = await this.projectModel
+      .findOne({ _id: oid, deletedAt: null })
+      .exec();
+    if (!project) {
+      throw new NotFoundException('Không tìm thấy dự án');
+    }
+    const ownerMember = await this.memberModel
+      .findOne({ projectId: oid, userId, deletedAt: null })
+      .exec();
+    if (!ownerMember || ownerMember.role !== 'OWNER') {
+      throw new ForbiddenException(
+        'Chỉ Owner của dự án mới được thực hiện hành động này',
+      );
+    }
+    if (project.status === 'CLOSED') {
+      throw new ConflictException(
+        'Dự án đang đóng (chỉ đọc), không thể thay đổi thành viên hoặc phân quyền',
+      );
+    }
+    return { project, oid, ownerMember };
   }
 
   private idFilter(value: string): { $in: (string | Types.ObjectId)[] } {
-    return { $in: Types.ObjectId.isValid(value) ? [value, new Types.ObjectId(value)] : [value] };
+    return {
+      $in: Types.ObjectId.isValid(value)
+        ? [value, new Types.ObjectId(value)]
+        : [value],
+    };
   }
 }

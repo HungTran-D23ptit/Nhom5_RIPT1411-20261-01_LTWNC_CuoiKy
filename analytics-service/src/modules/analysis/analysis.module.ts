@@ -6,6 +6,7 @@ import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger'
 import { CommonModule } from '../../common/common.module';
 import { AnalyticsPermissionsService } from '../../common/access/analytics-permissions.service';
 import { AuthUser } from '../../common/decorators/auth-user.decorator';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { AuthenticatedUser } from '../../common/auth/auth.types';
 import { AnalysisTask, calculateOverview, validateSourceTasks } from './analysis.calculator';
 import {
@@ -213,6 +214,7 @@ export class AnalysisController {
   }
 
   @Get('capabilities')
+  @ResponseMessage('Lấy quyền phân tích và báo cáo của người dùng thành công')
   @ApiOperation({ summary: 'Resolve effective analytics/report permissions for current user in project' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   async capabilities(
@@ -223,6 +225,7 @@ export class AnalysisController {
   }
 
   @Get('overview')
+  @ResponseMessage('Lấy tổng quan phân tích dự án thành công')
   @ApiOperation({ summary: 'Compute live project task overview without date filtering' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   async overview(
@@ -239,6 +242,7 @@ export class AnalysisController {
   }
 
   @Get('workload')
+  @ResponseMessage('Lấy phân bổ khối lượng công việc theo thành viên thành công')
   @ApiOperation({ summary: 'Compute active task workload grouped by assignee' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   async workload(

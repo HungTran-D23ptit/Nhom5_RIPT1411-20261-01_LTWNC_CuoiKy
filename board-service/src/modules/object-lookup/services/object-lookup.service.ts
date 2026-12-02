@@ -21,6 +21,27 @@ export interface WorkObjectReference {
   taskId: string | null;
 }
 
+export interface WorkTaskSummary {
+  _id: string;
+  title?: string;
+  status?: string;
+  dueDate?: Date | string | null;
+  completedAt?: Date | string | null;
+  assigneeId?: string | null;
+  assigneeIds?: string[];
+}
+
+export interface InternalProjectTask {
+  _id: string;
+  title?: string;
+  status?: string;
+  dueDate?: Date | string | null;
+  completedAt?: Date | string | null;
+  assigneeId?: string | null;
+  assigneeIds?: string[];
+  completedByUserId?: string | null;
+}
+
 const COLLECTIONS: Readonly<Record<NotificationTargetType, string>> = {
   TASK: 'tasks',
   TASK_RESULT: 'task_results',
@@ -61,5 +82,43 @@ export class ObjectLookupService {
       title: typeof record.title === 'string' ? record.title : null,
       taskId: typeof record.taskId === 'string' ? record.taskId : null,
     };
+  }
+
+  async listProjectTasks(projectId: string): Promise<InternalProjectTask[]> {
+    const records = await this.connection
+      .collection<Document>('tasks')
+      .find(
+        {
+          projectId: idFilter(projectId),
+          deletedAt: null,
+        },
+        {
+          projection: {
+            title: 1,
+            status: 1,
+            dueDate: 1,
+            completedAt: 1,
+            assigneeId: 1,
+            assigneeIds: 1,
+            completedByUserId: 1,
+          },
+          maxTimeMS: 1500,
+        },
+      )
+      .toArray();
+
+    return records.map((record) => ({
+      _id: idToString(record._id),
+      title: typeof record.title === 'string' ? record.title : undefined,
+      status: typeof record.status === 'string' ? record.status : undefined,
+      dueDate: record.dueDate ?? null,
+      completedAt: record.completedAt ?? null,
+      assigneeId: typeof record.assigneeId === 'string' ? record.assigneeId : null,
+      assigneeIds: Array.isArray(record.assigneeIds) ? record.assigneeIds : [],
+      completedByUserId:
+        typeof record.completedByUserId === 'string'
+          ? record.completedByUserId
+          : null,
+    }));
   }
 }

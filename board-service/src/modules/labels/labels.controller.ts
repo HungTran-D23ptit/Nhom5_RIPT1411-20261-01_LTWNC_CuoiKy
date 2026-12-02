@@ -5,6 +5,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ProjectAccessContext, ProjectRole } from '../../common/access/project-access.types';
 import { ProjectAccess } from '../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
 import { TaskPageDto } from '../tasks/task.dto';
 import { CreateLabelDto, SetTaskLabelsDto, UpdateLabelDto } from './label.dto';
@@ -18,6 +19,7 @@ export class LabelsController {
   constructor(private readonly labels: LabelsService) {}
 
   @Get('labels')
+  @ResponseMessage('Lấy danh sách nhãn dự án thành công')
   @ApiOperation({ summary: 'List the project label catalog' })
   list(@Param('projectId') projectId: string, @Query() query: TaskPageDto) {
     return this.labels.list(projectId, query);
@@ -25,6 +27,7 @@ export class LabelsController {
 
   @Post('labels')
   @ProjectRoles(ProjectRole.OWNER)
+  @ResponseMessage('Tạo nhãn dự án thành công')
   @ApiOperation({ summary: 'Create a label in the project' })
   create(
     @Param('projectId') projectId: string,
@@ -36,6 +39,7 @@ export class LabelsController {
 
   @Patch('labels/:labelId')
   @ProjectRoles(ProjectRole.OWNER)
+  @ResponseMessage('Cập nhật nhãn dự án thành công')
   @ApiOperation({ summary: 'Rename or recolor a project label' })
   update(
     @Param('projectId') projectId: string,
@@ -60,6 +64,7 @@ export class LabelsController {
 
   @Put('tasks/:taskId/labels')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ResponseMessage('Cập nhật nhãn cho công việc thành công')
   @ApiOperation({ summary: 'Replace the labels assigned to a task' })
   setTaskLabels(
     @Param('projectId') projectId: string,

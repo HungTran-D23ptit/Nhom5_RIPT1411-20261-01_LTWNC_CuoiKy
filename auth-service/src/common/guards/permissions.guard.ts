@@ -30,7 +30,7 @@ export class PermissionsGuard implements CanActivate {
         const user = request.user;
 
         if (!user) {
-            throw new ForbiddenException('Bạn không có quyền thực hiện hành động này');
+            throw new ForbiddenException('Bạn không có quyền truy cập chức năng này');
         }
 
         if (user.role === 'ADMIN') {
@@ -46,7 +46,7 @@ export class PermissionsGuard implements CanActivate {
         const hasPermission = requiredPermissions.some((code) => userPermissions.includes(code));
 
         if (!hasPermission) {
-            throw new ForbiddenException('Bạn không có quyền thực hiện hành động này');
+            throw new ForbiddenException('Bạn không có quyền truy cập chức năng này');
         }
 
         return true;

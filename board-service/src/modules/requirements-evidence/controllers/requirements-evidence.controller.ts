@@ -30,6 +30,7 @@ import {
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { EvidenceLinkSubmitDto } from '../dtos/evidence-link-submit.dto';
 import { EvidenceQueryDto } from '../dtos/evidence-query.dto';
@@ -99,6 +100,7 @@ export class RequirementsEvidenceController {
   ) {}
 
   @Post('requirements/:requirementId/evidence-links')
+  @ResponseMessage('Liên kết yêu cầu với công việc và minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @LogActivity<{ requirementId: string; taskId: string; evidenceId: string }>({
     action: 'REQUIREMENT_EVIDENCE_LINKED',
@@ -129,6 +131,7 @@ export class RequirementsEvidenceController {
   }
 
   @Get('requirements/:requirementId/evidence-links')
+  @ResponseMessage('Lấy danh sách minh chứng của yêu cầu thành công')
   @ApiOperation({ summary: 'List evidence links for a requirement' })
   findRequirementLinks(
     @Param('projectId') projectId: string,
@@ -141,6 +144,7 @@ export class RequirementsEvidenceController {
   }
 
   @Delete('requirements/:requirementId/evidence-links/:linkId')
+  @ResponseMessage('Gỡ liên kết minh chứng khỏi yêu cầu thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @LogActivity<{ requirementId: string; taskId: string; evidenceId: string }>({
     action: 'REQUIREMENT_EVIDENCE_UNLINKED',
@@ -172,6 +176,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('requirements/:requirementId/acceptance')
+  @ResponseMessage('Xác nhận hoàn thành yêu cầu thành công')
   @ProjectRoles(ProjectRole.OWNER)
   @HttpCode(HttpStatus.OK)
   @LogActivity<{ requirementId: string }>({
@@ -200,6 +205,7 @@ export class RequirementsEvidenceController {
   }
 
   @Get('evidence')
+  @ResponseMessage('Lấy danh sách minh chứng dự án thành công')
   @ApiOperation({
     summary: 'List and filter project evidence',
     description:
@@ -213,6 +219,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('evidence')
+  @ResponseMessage('Nộp tệp minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @evidenceActivity('EVIDENCE_SUBMITTED', 'Submitted')
   @UseInterceptors(evidenceFileInterceptor())
@@ -254,6 +261,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('evidence/link')
+  @ResponseMessage('Nộp liên kết minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @evidenceActivity('EVIDENCE_SUBMITTED', 'Submitted')
   @ApiOperation({
@@ -272,6 +280,7 @@ export class RequirementsEvidenceController {
   }
 
   @Get('evidence/:evidenceId')
+  @ResponseMessage('Lấy chi tiết minh chứng thành công')
   @ApiOperation({ summary: 'Get project evidence details and revision history' })
   findOne(
     @Param('projectId') projectId: string,
@@ -292,6 +301,7 @@ export class RequirementsEvidenceController {
   }
 
   @Patch('evidence/:evidenceId')
+  @ResponseMessage('Cập nhật minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @evidenceActivity('EVIDENCE_UPDATED', 'Updated')
   @UseInterceptors(evidenceFileInterceptor())
@@ -316,6 +326,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('evidence/:evidenceId/withdraw')
+  @ResponseMessage('Thu hồi minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @HttpCode(HttpStatus.OK)
   @evidenceActivity('EVIDENCE_WITHDRAWN', 'Withdrew')
@@ -333,6 +344,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('evidence/:evidenceId/replacements')
+  @ResponseMessage('Thay thế phiên bản minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @evidenceActivity('EVIDENCE_REPLACED', 'Replaced')
   @UseInterceptors(evidenceFileInterceptor())
@@ -357,6 +369,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('evidence/:evidenceId/reviews')
+  @ResponseMessage('Duyệt minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER)
   @HttpCode(HttpStatus.OK)
   @LogActivity<EvidenceResponse>({

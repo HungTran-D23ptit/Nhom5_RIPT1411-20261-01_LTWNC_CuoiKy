@@ -23,6 +23,7 @@ import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { RequireActiveProject } from '../../../common/decorators/active-project.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { TaskResultQueryDto } from '../dtos/task-result-query.dto';
 import { TaskResultReviewDto } from '../dtos/task-result-review.dto';
@@ -45,6 +46,7 @@ export class TaskResultsController {
   ) {}
 
   @Post()
+  @ResponseMessage('Nộp kết quả công việc thành công')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @LogActivity<TaskResultResponse>({
@@ -78,6 +80,7 @@ export class TaskResultsController {
   }
 
   @Get()
+  @ResponseMessage('Lấy lịch sử nộp và duyệt kết quả công việc thành công')
   @ApiOperation({
     summary: 'List the submission and review history of a task',
     description: 'Newest attempt first; history entries are immutable.',
@@ -91,6 +94,7 @@ export class TaskResultsController {
   }
 
   @Get(':resultId')
+  @ResponseMessage('Lấy chi tiết bản nộp kết quả công việc thành công')
   @ApiOperation({ summary: 'Get one task result submission' })
   findOne(
     @Param('projectId') projectId: string,
@@ -101,6 +105,7 @@ export class TaskResultsController {
   }
 
   @Post(':resultId/reviews')
+  @ResponseMessage('Duyệt kết quả công việc thành công')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)
   @HttpCode(HttpStatus.OK)

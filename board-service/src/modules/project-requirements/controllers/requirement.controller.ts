@@ -4,6 +4,7 @@ import { ProjectAccessContext } from '../../../common/access/project-access.type
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { WORK_ROLES } from '../../work-shared/work-policy';
 import { CreateRequirementDto, RequirementQueryDto, UpdateRequirementDto } from '../dtos/requirement.dto';
@@ -27,6 +28,7 @@ export class RequirementController {
 
   @Post()
   @ProjectRoles(...WORK_ROLES.managers)
+  @ResponseMessage('Tạo yêu cầu dự án thành công')
   @log('REQUIREMENT_CREATED', 'Created')
   @ApiOperation({ summary: 'Create a project requirement (Owner); code REQ-xxx is assigned automatically' })
   create(@Param('projectId') projectId: string, @Body() dto: CreateRequirementDto, @ProjectAccess() access: ProjectAccessContext) {
@@ -34,12 +36,14 @@ export class RequirementController {
   }
 
   @Get()
+  @ResponseMessage('Lấy danh sách yêu cầu dự án thành công')
   @ApiOperation({ summary: 'List requirements with acceptance state and evidence link counts' })
   list(@Param('projectId') projectId: string, @Query() query: RequirementQueryDto) {
     return this.service.list(projectId, query);
   }
 
   @Get(':requirementId')
+  @ResponseMessage('Lấy chi tiết yêu cầu dự án thành công')
   @ApiOperation({ summary: 'Get one requirement' })
   get(@Param('projectId') projectId: string, @Param('requirementId') requirementId: string) {
     return this.service.get(projectId, requirementId);
@@ -47,6 +51,7 @@ export class RequirementController {
 
   @Patch(':requirementId')
   @ProjectRoles(...WORK_ROLES.managers)
+  @ResponseMessage('Cập nhật yêu cầu dự án thành công')
   @log('REQUIREMENT_UPDATED', 'Updated')
   @ApiOperation({ summary: 'Update a requirement (Owner); accepted requirements are locked' })
   @ApiResponse({ status: 409, description: 'Requirement already accepted' })
@@ -61,6 +66,7 @@ export class RequirementController {
 
   @Delete(':requirementId')
   @ProjectRoles(...WORK_ROLES.managers)
+  @ResponseMessage('Xóa yêu cầu dự án thành công')
   @log('REQUIREMENT_DELETED', 'Deleted')
   @ApiOperation({ summary: 'Soft delete a requirement (Owner); blocked when evidence is linked' })
   @ApiResponse({ status: 409, description: 'Requirement has linked evidence' })

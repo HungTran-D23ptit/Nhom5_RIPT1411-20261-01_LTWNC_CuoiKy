@@ -48,7 +48,6 @@ export class ResponseInterceptor implements NestInterceptor {
 
                         return {
                             status: statusCode,
-                            statusCode,
                             success: true,
                             message: finalMessage,
                             data: transformedData ?? null,
@@ -64,9 +63,10 @@ export class ResponseInterceptor implements NestInterceptor {
         statusCode: number,
     ): Promise<string> {
         if (messageKey) {
-            return this.i18n.translate(messageKey, {
-                defaultValue: this.getDefaultMessageKey(statusCode),
+            const translated = await this.i18n.translate(messageKey, {
+                defaultValue: messageKey,
             });
+            return typeof translated === 'string' && translated ? translated : messageKey;
         }
         return this.i18n.translate(this.getDefaultMessageKey(statusCode));
     }

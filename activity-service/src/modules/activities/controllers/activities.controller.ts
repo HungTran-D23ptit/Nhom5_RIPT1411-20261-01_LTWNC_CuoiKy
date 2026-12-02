@@ -5,6 +5,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { ActivityQueryDto } from '../dtos/activity-query.dto';
 import { ActivityQueryService } from '../services/activity-query.service';
@@ -18,6 +19,7 @@ export class ActivitiesController {
   constructor(private readonly queryService: ActivityQueryService) {}
 
   @Get()
+  @ResponseMessage('Lấy danh sách nhật ký hoạt động dự án thành công')
   @ApiOperation({ summary: 'List project activity, newest first (read-only)' })
   findMany(
     @Param('projectId') projectId: string,
@@ -27,6 +29,7 @@ export class ActivitiesController {
   }
 
   @Get(':activityId')
+  @ResponseMessage('Lấy chi tiết nhật ký hoạt động thành công')
   @ApiOperation({ summary: 'Get one activity entry of the project' })
   findOne(
     @Param('projectId') projectId: string,

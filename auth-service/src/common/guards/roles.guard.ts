@@ -30,13 +30,13 @@ export class RolesGuard implements CanActivate {
         const user = request.user;
 
         if (!user || !user.role) {
-            throw new ForbiddenException('User role not found');
+            throw new ForbiddenException('Không tìm thấy vai trò của người dùng');
         }
 
         const hasRole = requiredRoles.includes(user.role);
 
         if (!hasRole) {
-            throw new ForbiddenException('Insufficient permissions');
+            throw new ForbiddenException('Bạn không có quyền truy cập chức năng này');
         }
 
         return true;

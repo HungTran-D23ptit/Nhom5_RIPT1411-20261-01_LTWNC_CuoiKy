@@ -3,13 +3,10 @@ import { Type } from 'class-transformer';
 
 export abstract class ApiBaseResponseDto {
   @ApiProperty({ description: 'HTTP status code', example: 200 })
-  statusCode!: number;
+  status!: number;
 
-  @ApiProperty({
-    description: 'ISO-8601 response timestamp',
-    example: '2026-11-29T00:00:00.000Z',
-  })
-  timestamp!: string;
+  @ApiProperty({ description: 'Indicates request success', example: true })
+  success!: boolean;
 
   @ApiProperty({ description: 'Response message', example: 'OK' })
   message!: string;
@@ -17,19 +14,16 @@ export abstract class ApiBaseResponseDto {
 
 export class ApiErrorResponseDto {
   @ApiProperty({ example: 400 })
-  statusCode!: number;
+  status!: number;
+
+  @ApiProperty({ example: false })
+  success!: boolean;
 
   @ApiProperty({ example: 'Validation failed' })
   message!: string;
 
-  @ApiProperty({ example: '2026-11-29T00:00:00.000Z' })
-  timestamp!: string;
-
-  @ApiProperty({ example: '/analytics/projects/demo-analytics/reports' })
-  path!: string;
-
-  @ApiProperty({ example: 'POST' })
-  method!: string;
+  @ApiProperty({ required: false })
+  detail?: unknown;
 }
 
 export function SwaggerResponse<TModel>(model: new () => TModel) {

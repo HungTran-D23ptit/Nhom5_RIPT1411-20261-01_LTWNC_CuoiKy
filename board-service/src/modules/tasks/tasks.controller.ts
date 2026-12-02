@@ -29,6 +29,7 @@ import {
 import { ProjectAccess, RequireExistingProject } from '../../common/decorators/project-access.decorator';
 import { RequireActiveProject } from '../../common/decorators/active-project.decorator';
 import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
 import {
   AssignTaskDto,
@@ -57,6 +58,7 @@ export class TasksController {
   ) {}
 
   @Get('tasks')
+  @ResponseMessage('Lấy danh sách công việc dự án thành công')
   @ApiOperation({
     summary: 'List project tasks matching the combined filters',
     description: 'Use view=list to sort or group rows. Undated tasks appear last.',
@@ -68,6 +70,7 @@ export class TasksController {
   @Post('tasks')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ResponseMessage('Tạo công việc thành công')
   @ApiOperation({ summary: 'Create a task with one assignee and a due date' })
   create(
     @Param('projectId') projectId: string,
@@ -78,6 +81,7 @@ export class TasksController {
   }
 
   @Get('tasks/:taskId')
+  @ResponseMessage('Lấy chi tiết công việc thành công')
   @ApiOperation({ summary: 'Read a task and its unfinished prerequisites' })
   detail(
     @Param('projectId') projectId: string,
@@ -88,6 +92,7 @@ export class TasksController {
 
   @Patch('tasks/:taskId')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ResponseMessage('Cập nhật công việc thành công')
   @ApiOperation({
     summary: 'Update allowed task fields using its current version',
   })
@@ -101,6 +106,7 @@ export class TasksController {
   }
 
   @Get('task-calendar')
+  @ResponseMessage('Lấy lịch công việc dự án thành công')
   @ApiOperation({
     summary: 'List tasks overlapping a date range in this project',
   })
@@ -113,6 +119,7 @@ export class TasksController {
 
   @Get('my-tasks')
   @RequireExistingProject()
+  @ResponseMessage('Lấy danh sách công việc của bạn trong dự án thành công')
   @ApiTags('Work - My Tasks')
   @ApiOperation({
     summary: 'List tasks assigned to the current user in this project',
@@ -134,6 +141,7 @@ export class TasksController {
 
   @Get('timeline')
   @RequireExistingProject()
+  @ResponseMessage('Lấy tiến độ dòng thời gian dự án thành công')
   @ApiTags('Work - Timeline')
   @ApiOperation({
     summary: 'Read a project task timeline and its unscheduled tasks',
@@ -150,6 +158,7 @@ export class TasksController {
   }
 
   @Get('tasks/:taskId/history')
+  @ResponseMessage('Lấy lịch sử thay đổi công việc thành công')
   @ApiOperation({ summary: 'Read versioned task changes, newest first' })
   history(
     @Param('projectId') projectId: string,
@@ -162,6 +171,7 @@ export class TasksController {
 
   @Patch('tasks/:taskId/assignee')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ResponseMessage('Giao hoặc bàn giao công việc thành công')
   @ApiOperation({
     summary: 'Assign or hand over a task using its current version',
   })
@@ -191,6 +201,7 @@ export class TasksController {
   @RequireActiveProject()
   @HttpCode(HttpStatus.OK)
   @ProjectRoles(ProjectRole.OWNER)
+  @ResponseMessage('Mở lại công việc thành công')
   @ApiOperation({ summary: 'Reopen a completed task with a reason' })
   reopen(
     @Param('projectId') projectId: string,

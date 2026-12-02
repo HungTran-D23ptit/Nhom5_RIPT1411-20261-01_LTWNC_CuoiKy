@@ -6,6 +6,7 @@ import {
 import { ProjectAccessContext, ProjectRole } from '../../common/access/project-access.types';
 import { ProjectAccess, RequireExistingProject } from '../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
 import { ProjectAlertsService } from './project-alerts.service';
 import { PersonalProgressDto, ProjectAlertsDto, ProjectAlertsQueryDto, TeamProgressDto } from './project-insights.dto';
@@ -24,6 +25,7 @@ export class ProjectInsightsController {
   constructor(private readonly alerts: ProjectAlertsService, private readonly progress: ProjectProgressService) {}
 
   @Get('alerts')
+  @ResponseMessage('Lấy danh sách cảnh báo dự án thành công')
   @ApiOperation({ summary: 'List project alerts within the current member’s read scope' })
   @ApiBadRequestResponse({ description: 'Invalid alert type, due-soon window, or pagination' })
   @ApiOkResponse({ type: ProjectAlertsDto })
@@ -37,6 +39,7 @@ export class ProjectInsightsController {
 
   @Get('progress')
   @ProjectRoles(ProjectRole.OWNER)
+  @ResponseMessage('Lấy tiến độ và khối lượng công việc của nhóm thành công')
   @ApiOperation({ summary: 'Read progress and current workload for each member as project Owner' })
   @ApiOkResponse({ type: TeamProgressDto })
   teamProgress(@Param('projectId') projectId: string, @ProjectAccess() access: ProjectAccessContext) {
@@ -45,6 +48,7 @@ export class ProjectInsightsController {
 
   @Get('progress/me')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ResponseMessage('Lấy tiến độ công việc cá nhân thành công')
   @ApiOperation({
     summary: 'Read the authenticated member’s progress and current workload',
     description: 'The member is determined from the Bearer token.',
@@ -56,7 +60,7 @@ export class ProjectInsightsController {
     @ProjectAccess() access: ProjectAccessContext,
     @Query('userId') userId?: unknown,
   ) {
-    if (userId !== undefined) throw new BadRequestException('userId is determined by the authenticated user');
+    if (userId !== undefined) throw new BadRequestException('Không được truyền userId, hệ thống tự xác định theo tài khoản đăng nhập');
     return this.progress.personal(projectId, access.userId);
   }
 }

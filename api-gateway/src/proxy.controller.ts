@@ -13,6 +13,10 @@ import { firstValueFrom } from 'rxjs';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 
+const RETRYABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const MAX_GET_ATTEMPTS = 2;
+const RETRY_DELAY_MS = 150;
+
 @ApiTags('Microservices Proxy')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
@@ -23,6 +27,7 @@ export class ProxyController {
   private readonly boardUrl: string;
   private readonly activityUrl: string;
   private readonly analyticsUrl: string;
+  private readonly timeoutMs: number;
 
   constructor(private readonly httpService: HttpService) {
     this.authUrl =
@@ -34,11 +39,15 @@ export class ProxyController {
       process.env.ACTIVITY_SERVICE_URL || 'http://localhost:3003';
     this.analyticsUrl =
       process.env.ANALYTICS_SERVICE_URL || 'http://localhost:3004';
+    this.timeoutMs = parseInt(process.env.PROXY_TIMEOUT_MS || '5000', 10);
   }
 
   private resolveTarget(
     path: string,
   ): { base: string; targetPath: string } | null {
+    if (path.startsWith('/api/internal')) {
+      return null;
+    }
     if (
       path.startsWith('/api/auth') ||
       path.startsWith('/api/user') ||
@@ -48,13 +57,16 @@ export class ProxyController {
     ) {
       return { base: this.authUrl, targetPath: path.replace('/api', '') };
     }
-    if (path.startsWith('/api/workspaces')) {
+    if (
+      path.startsWith('/api/workspaces') ||
+      path.startsWith('/api/projects')
+    ) {
       return { base: this.workspaceUrl, targetPath: path.replace('/api', '') };
     }
     if (
       path.startsWith('/api/boards') ||
       path.startsWith('/api/tasks') ||
-      path.startsWith('/api/work/')
+      path.startsWith('/api/work')
     ) {
       return { base: this.boardUrl, targetPath: path.replace('/api', '') };
     }
@@ -70,6 +82,17 @@ export class ProxyController {
     return null;
   }
 
+  private isTimeoutError(error: AxiosError): boolean {
+    return error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
+  }
+
+  private isTransientError(error: AxiosError): boolean {
+    if (!error.response) {
+      return true;
+    }
+    return error.response.status >= 500;
+  }
+
   @All('*')
   @ApiOperation({
     summary: 'Định tuyến request tới microservice đích và xác thực JWT token',
@@ -81,7 +104,6 @@ export class ProxyController {
     if (!resolved) {
       return res.status(HttpStatus.NOT_FOUND).json({
         status: HttpStatus.NOT_FOUND,
-        statusCode: HttpStatus.NOT_FOUND,
         success: false,
         message: `Đường dẫn ${req.method} ${rawPath} không tồn tại trên API Gateway`,
       });
@@ -100,10 +122,10 @@ export class ProxyController {
       .toLowerCase()
       .startsWith('multipart/form-data');
     const isFileDownload = rawPath.endsWith('/file');
+
     const headers: Record<string, string> = {
       'content-type': contentType,
     };
-    // Multipart bodies are streamed unchanged. Axios sizes reserialized bodies.
     if (isMultipart && req.headers['content-length']) {
       headers['content-length'] = req.headers['content-length'];
     }
@@ -127,59 +149,99 @@ export class ProxyController {
       headers['x-user-permissions'] = req.headers['x-user-permissions'] as string;
     }
 
-    try {
-      const response = await firstValueFrom(
-        this.httpService.request({
-          method: req.method.toUpperCase() as Method,
-          url: targetUrl,
-          headers,
-          data: isMultipart
-            ? req
-            : ['POST', 'PUT', 'PATCH'].includes(req.method)
-              ? req.body
-              : undefined,
-          responseType: isFileDownload ? 'arraybuffer' : 'json',
-          maxBodyLength: 11 * 1024 * 1024,
-          timeout: 5000,
-        }),
-      );
+    const maxAttempts =
+      !isMultipart && RETRYABLE_METHODS.has(req.method.toUpperCase())
+        ? MAX_GET_ATTEMPTS
+        : 1;
+    let lastError: AxiosError | null = null;
 
-      if (isFileDownload) {
-        const contentTypeHeader = response.headers['content-type'];
-        const dispositionHeader =
-          response.headers['content-disposition'];
-        if (typeof contentTypeHeader === 'string') {
-          res.setHeader('content-type', contentTypeHeader);
-        }
-        if (typeof dispositionHeader === 'string') {
-          res.setHeader('content-disposition', dispositionHeader);
-        }
-        return res.status(response.status).send(response.data);
-      }
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const response = await firstValueFrom(
+          this.httpService.request({
+            method: req.method.toUpperCase() as Method,
+            url: targetUrl,
+            headers,
+            data: isMultipart
+              ? req
+              : ['POST', 'PUT', 'PATCH'].includes(req.method)
+                ? req.body
+                : undefined,
+            responseType: isFileDownload ? 'arraybuffer' : 'json',
+            maxBodyLength: 11 * 1024 * 1024,
+            timeout: this.timeoutMs,
+          }),
+        );
 
-      return res.status(response.status).json(response.data);
-    } catch (error) {
-      const axiosError = error as AxiosError;
-      if (axiosError.response) {
         if (isFileDownload) {
-          const errorContentType = axiosError.response.headers['content-type'];
-          if (typeof errorContentType === 'string') {
-            res.setHeader('content-type', errorContentType);
+          const contentTypeHeader = response.headers['content-type'];
+          const dispositionHeader = response.headers['content-disposition'];
+          if (typeof contentTypeHeader === 'string') {
+            res.setHeader('content-type', contentTypeHeader);
+          }
+          if (typeof dispositionHeader === 'string') {
+            res.setHeader('content-disposition', dispositionHeader);
+          }
+          return res.status(response.status).send(response.data);
+        }
+
+        return res.status(response.status).json(response.data);
+      } catch (error) {
+        const axiosError = error as AxiosError;
+        lastError = axiosError;
+
+        if (axiosError.response && axiosError.response.status < 500) {
+          if (isFileDownload) {
+            const errorContentType = axiosError.response.headers['content-type'];
+            if (typeof errorContentType === 'string') {
+              res.setHeader('content-type', errorContentType);
+            }
+            return res
+              .status(axiosError.response.status)
+              .send(axiosError.response.data);
           }
           return res
             .status(axiosError.response.status)
-            .send(axiosError.response.data);
+            .json(axiosError.response.data);
+        }
+
+        if (attempt < maxAttempts && this.isTransientError(axiosError)) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, RETRY_DELAY_MS * attempt),
+          );
+          continue;
+        }
+        break;
+      }
+    }
+
+    if (lastError?.response) {
+      if (isFileDownload) {
+        const errorContentType = lastError.response.headers['content-type'];
+        if (typeof errorContentType === 'string') {
+          res.setHeader('content-type', errorContentType);
         }
         return res
-          .status(axiosError.response.status)
-          .json(axiosError.response.data);
+          .status(lastError.response.status)
+          .send(lastError.response.data);
       }
-      return res.status(HttpStatus.SERVICE_UNAVAILABLE).json({
-        status: HttpStatus.SERVICE_UNAVAILABLE,
-        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+      return res
+        .status(lastError.response.status)
+        .json(lastError.response.data);
+    }
+
+    if (lastError && this.isTimeoutError(lastError)) {
+      return res.status(HttpStatus.GATEWAY_TIMEOUT).json({
+        status: HttpStatus.GATEWAY_TIMEOUT,
         success: false,
-        message: `Dịch vụ tại ${resolved.base} hiện không khả dụng`,
+        message: `Dịch vụ tại ${resolved.base} phản hồi quá thời gian quy định`,
       });
     }
+
+    return res.status(HttpStatus.SERVICE_UNAVAILABLE).json({
+      status: HttpStatus.SERVICE_UNAVAILABLE,
+      success: false,
+      message: `Dịch vụ tại ${resolved.base} hiện không khả dụng`,
+    });
   }
 }

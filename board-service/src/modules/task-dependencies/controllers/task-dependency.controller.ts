@@ -4,6 +4,7 @@ import { ProjectAccessContext } from '../../../common/access/project-access.type
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { WORK_ROLES } from '../../work-shared/work-policy';
 import { SetDependenciesDto } from '../dtos/set-dependencies.dto';
@@ -28,6 +29,7 @@ export class TaskDependencyController {
   constructor(private readonly service: TaskDependencyService) {}
 
   @Get('tasks/:taskId/dependencies')
+  @ResponseMessage('Lấy danh sách phụ thuộc của công việc thành công')
   @ApiOperation({ summary: 'Prerequisites, dependents and blocked state of a task' })
   get(@Param('projectId') projectId: string, @Param('taskId') taskId: string) {
     return this.service.get(projectId, taskId);
@@ -35,6 +37,7 @@ export class TaskDependencyController {
 
   @Put('tasks/:taskId/dependencies')
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ResponseMessage('Cập nhật phụ thuộc công việc thành công')
   @logDependencies
   @ApiOperation({ summary: 'Replace the prerequisites of a task (Owner or task assignee)' })
   @ApiResponse({ status: 400, description: 'Self dependency or prerequisite not in project' })
@@ -50,6 +53,7 @@ export class TaskDependencyController {
 
   @Delete('tasks/:taskId/dependencies/:prerequisiteTaskId')
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ResponseMessage('Gỡ phụ thuộc công việc thành công')
   @logDependencies
   @ApiOperation({ summary: 'Remove one prerequisite from a task' })
   remove(
@@ -62,12 +66,14 @@ export class TaskDependencyController {
   }
 
   @Get('dependencies/blocked')
+  @ResponseMessage('Lấy danh sách công việc đang bị chặn bởi phụ thuộc thành công')
   @ApiOperation({ summary: 'Tasks currently blocked by unfinished prerequisites' })
   blocked(@Param('projectId') projectId: string) {
     return this.service.blocked(projectId);
   }
 
   @Get('dependencies/issues')
+  @ResponseMessage('Lấy danh sách vấn đề phụ thuộc công việc thành công')
   @ApiOperation({ summary: 'Invalid dependencies and effects of deleted/reopened prerequisites' })
   issues(@Param('projectId') projectId: string) {
     return this.service.issues(projectId);

@@ -89,6 +89,7 @@ export class AuthPublicController {
 
     @PublicRoute()
     @Post('logout')
+    @MessageKey('Đăng xuất thành công')
     @ApiBearerAuth('accessToken')
     @ApiOperation({
         summary: 'Logout and revoke session',
@@ -103,6 +104,7 @@ export class AuthPublicController {
 
     @PublicRoute()
     @Post('revoke')
+    @MessageKey('Thu hồi phiên đăng nhập thành công')
     @ApiBearerAuth('accessToken')
     @ApiOperation({
         summary: 'Revoke JWT session',
@@ -117,6 +119,7 @@ export class AuthPublicController {
 
     @PublicRoute()
     @Get('verify')
+    @MessageKey('Xác thực token thành công')
     @ApiBearerAuth('accessToken')
     @ApiOperation({
         summary: 'Verify JWT token',
@@ -135,6 +138,7 @@ export class AuthPublicController {
 
     @PublicRoute()
     @Post('forgot-password')
+    @MessageKey('Đã gửi mã OTP khôi phục mật khẩu qua email')
     @ApiOperation({
         summary: 'Request password reset',
         description: 'Generate 6-digit OTP in Redis and send password reset email',
@@ -145,6 +149,7 @@ export class AuthPublicController {
 
     @PublicRoute()
     @Post('reset-password')
+    @MessageKey('Đặt lại mật khẩu thành công')
     @ApiOperation({
         summary: 'Reset password with OTP',
         description: 'Verify OTP code from Redis and set a new password',
@@ -155,6 +160,7 @@ export class AuthPublicController {
 
     @UserAndAdmin()
     @Post('change-password')
+    @MessageKey('Đổi mật khẩu thành công')
     @ApiOperation({
         summary: 'Change password for logged-in user',
         description: 'Verify old password, update new password, and revoke current session',

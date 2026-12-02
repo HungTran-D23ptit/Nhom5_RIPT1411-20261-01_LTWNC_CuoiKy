@@ -8,6 +8,7 @@ import { HttpExceptionFilter } from './filters/http-exception.filter';
 import { InternalServiceGuard } from './guards/internal-service.guard';
 import { ProjectMembershipGuard } from './guards/project-membership.guard';
 import { ActivityLogInterceptor } from './interceptors/activity-log.interceptor';
+import { ResponseInterceptor } from './interceptors/response.interceptor';
 import {
   ActivityOutboxEntity,
   ActivityOutboxSchema,
@@ -31,6 +32,7 @@ import { FileStorageService } from './storage/file-storage.service';
     InternalServiceGuard,
     FileStorageService,
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
+    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ActivityLogInterceptor },
   ],
   exports: [

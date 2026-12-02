@@ -8,6 +8,7 @@ import { ProjectAccessContext, ProjectRole } from '../../common/access/project-a
 import { RequireActiveProject } from '../../common/decorators/active-project.decorator';
 import { ProjectAccess } from '../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
 import { TaskPlacementDto } from '../tasks/task.dto';
 import {
@@ -28,12 +29,14 @@ export class KanbanController {
   constructor(private readonly kanban: KanbanService) {}
 
   @Get('kanban')
+  @ResponseMessage('Lấy dữ liệu bảng Kanban thành công')
   @ApiOperation({ summary: 'Read the board and the first page of cards in each column' })
   board(@Param('projectId') projectId: string, @Query() query: KanbanQueryDto) {
     return this.kanban.board(projectId, query.cardsPerColumn);
   }
 
   @Get('kanban/columns/:columnId/tasks')
+  @ResponseMessage('Lấy danh sách thẻ trong cột Kanban thành công')
   @ApiOperation({ summary: 'Read the next page of cards in one Kanban column' })
   @ApiOkResponse({ description: 'Column ID, cards, and the next cursor' })
   @ApiConflictResponse({ description: 'The card used by the cursor has left this column' })
@@ -48,6 +51,7 @@ export class KanbanController {
   @Post('kanban/columns')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)
+  @ResponseMessage('Tạo cột Kanban thành công')
   @ApiOperation({ summary: 'Add a column to a workflow status group' })
   create(@Param('projectId') projectId: string, @Body() dto: CreateColumnDto) {
     return this.kanban.createColumn(projectId, dto);
@@ -56,6 +60,7 @@ export class KanbanController {
   @Patch('kanban/columns/:columnId')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)
+  @ResponseMessage('Đổi tên cột Kanban thành công')
   @ApiOperation({ summary: 'Rename a column within its workflow group' })
   rename(@Param('projectId') projectId: string, @Param('columnId') columnId: string, @Body() dto: RenameColumnDto) {
     return this.kanban.renameColumn(projectId, columnId, dto);
@@ -64,6 +69,7 @@ export class KanbanController {
   @Put('kanban/columns/order')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)
+  @ResponseMessage('Cập nhật thứ tự cột Kanban thành công')
   @ApiOperation({ summary: 'Replace the display order of all columns' })
   reorder(@Param('projectId') projectId: string, @Body() dto: ReorderColumnsDto) {
     return this.kanban.reorderColumns(projectId, dto);
@@ -83,6 +89,7 @@ export class KanbanController {
   @Patch('tasks/:taskId/placement')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ResponseMessage('Di chuyển vị trí công việc trên bảng Kanban thành công')
   @ApiOperation({
     summary: 'Move a task to a column and position using its current version',
     description: 'Submit, review or reopen through the corresponding task workflow when required.',

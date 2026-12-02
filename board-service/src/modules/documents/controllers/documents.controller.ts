@@ -29,6 +29,7 @@ import {
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { MIME_EXTENSIONS } from '../../../common/storage/file-types';
 import { createFileUploadInterceptor } from '../../../common/storage/file-upload.interceptor';
@@ -68,6 +69,7 @@ export class DocumentsController {
   ) {}
 
   @Get()
+  @ResponseMessage('Lấy danh sách tài liệu dự án thành công')
   @ApiOperation({
     summary: 'Search, filter, sort, and paginate the project document library',
   })
@@ -80,6 +82,7 @@ export class DocumentsController {
 
   @Post()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ResponseMessage('Tải lên tài liệu thành công')
   @UseInterceptors(createFileUploadInterceptor(DOCUMENT_MIME_TYPES))
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -108,6 +111,7 @@ export class DocumentsController {
   }
 
   @Get(':documentId')
+  @ResponseMessage('Lấy chi tiết tài liệu thành công')
   @ApiOperation({ summary: 'Get document metadata and version history' })
   findOne(
     @Param('projectId') projectId: string,
@@ -128,6 +132,7 @@ export class DocumentsController {
   }
 
   @Patch(':documentId')
+  @ResponseMessage('Cập nhật tài liệu thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @UseInterceptors(createFileUploadInterceptor(DOCUMENT_MIME_TYPES))
   @ApiConsumes('multipart/form-data', 'application/json')
@@ -164,6 +169,7 @@ export class DocumentsController {
   }
 
   @Delete(':documentId')
+  @ResponseMessage('Xóa tài liệu thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @HttpCode(HttpStatus.NO_CONTENT)
   @LogActivity<void>({
@@ -188,6 +194,7 @@ export class DocumentsController {
   }
 
   @Post(':documentId/evidence')
+  @ResponseMessage('Gắn tài liệu làm minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @LogActivity<EvidenceResponse>({
     action: 'DOCUMENT_LINKED_AS_EVIDENCE',
@@ -221,6 +228,7 @@ export class DocumentsController {
   }
 
   @Get(':documentId/evidence')
+  @ResponseMessage('Lấy danh sách minh chứng liên kết tài liệu thành công')
   @ApiOperation({ summary: 'List evidence that references this document' })
   findEvidence(
     @Param('projectId') projectId: string,
