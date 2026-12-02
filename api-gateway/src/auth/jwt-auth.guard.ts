@@ -3,6 +3,8 @@ import {
   CanActivate,
   ExecutionContext,
   UnauthorizedException,
+  GatewayTimeoutException,
+  ServiceUnavailableException,
   OnModuleDestroy,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
@@ -100,26 +102,7 @@ export class JwtAuthGuard implements CanActivate, OnModuleDestroy {
           throw new UnauthorizedException('Phiên đăng nhập này đã bị thu hồi');
         }
       } else {
-        try {
-          const verifyRes = await firstValueFrom(
-            this.httpService.get(`${this.authUrl}/auth/verify`, {
-              headers: { Authorization: `Bearer ${token}` },
-              timeout: 3000,
-            }),
-          );
-          const payloadData = verifyRes.data?.data || verifyRes.data;
-          if (!payloadData || !payloadData.valid) {
-            throw new UnauthorizedException(
-              'Phiên đăng nhập không hợp lệ hoặc đã bị thu hồi',
-            );
-          }
-        } catch (err: any) {
-          if (err.response && err.response.status === 401) {
-            throw new UnauthorizedException(
-              err.response.data?.message || 'Phiên đăng nhập đã bị thu hồi',
-            );
-          }
-        }
+        await this.verifyWithAuthService(token);
       }
 
       const userData = decoded.data || decoded;
@@ -143,11 +126,63 @@ export class JwtAuthGuard implements CanActivate, OnModuleDestroy {
 
       return true;
     } catch (err: any) {
-      if (err instanceof UnauthorizedException) {
+      if (
+        err instanceof UnauthorizedException ||
+        err instanceof GatewayTimeoutException ||
+        err instanceof ServiceUnavailableException
+      ) {
         throw err;
       }
-      throw new UnauthorizedException(err.message || 'Mã xác thực JWT không hợp lệ');
+      if (err?.name === 'TokenExpiredError') {
+        throw new UnauthorizedException('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại');
+      }
+      if (err?.name === 'JsonWebTokenError') {
+        throw new UnauthorizedException('Mã xác thực JWT không hợp lệ');
+      }
+      throw new UnauthorizedException('Mã xác thực JWT không hợp lệ hoặc đã hết hạn');
     }
+  }
+
+  private async verifyWithAuthService(token: string): Promise<void> {
+    const maxAttempts = 2;
+    let lastError: any = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        const verifyRes = await firstValueFrom(
+          this.httpService.get(`${this.authUrl}/auth/verify`, {
+            headers: { Authorization: `Bearer ${token}` },
+            timeout: 3000,
+          }),
+        );
+        const payloadData = verifyRes.data?.data || verifyRes.data;
+        if (!payloadData || !payloadData.valid) {
+          throw new UnauthorizedException(
+            'Phiên đăng nhập không hợp lệ hoặc đã bị thu hồi',
+          );
+        }
+        return;
+      } catch (err: any) {
+        if (err instanceof UnauthorizedException) {
+          throw err;
+        }
+        if (err?.response && err.response.status === 401) {
+          throw new UnauthorizedException(
+            err.response.data?.message || 'Phiên đăng nhập đã bị thu hồi',
+          );
+        }
+        lastError = err;
+        const isTransient = !err?.response || err.response.status >= 500;
+        if (attempt < maxAttempts && isTransient) {
+          await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+          continue;
+        }
+        break;
+      }
+    }
+    if (lastError?.code === 'ECONNABORTED' || lastError?.code === 'ETIMEDOUT') {
+      throw new GatewayTimeoutException('Dịch vụ xác thực phản hồi quá thời gian');
+    }
+    throw new ServiceUnavailableException('Dịch vụ xác thực hiện không khả dụng');
   }
 
   private isPublicRoute(method: string, path: string): boolean {

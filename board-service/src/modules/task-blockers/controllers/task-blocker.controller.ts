@@ -4,6 +4,7 @@ import { ProjectAccessContext } from '../../../common/access/project-access.type
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { WORK_ROLES } from '../../work-shared/work-policy';
 import { BlockerQueryDto, CreateBlockerDto, ResolveBlockerDto } from '../dtos/task-blocker.dto';
@@ -18,6 +19,7 @@ export class TaskBlockerController {
 
   @Post('tasks/:taskId/blockers')
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ResponseMessage('Báo cáo trở ngại công việc thành công')
   @LogActivity<TaskBlockerResponse>({
     action: 'TASK_BLOCKER_REPORTED',
     entityType: 'TASK',
@@ -37,12 +39,14 @@ export class TaskBlockerController {
   }
 
   @Get('tasks/:taskId/blockers')
+  @ResponseMessage('Lấy danh sách trở ngại của công việc thành công')
   @ApiOperation({ summary: 'List blockers of a task' })
   listForTask(@Param('projectId') projectId: string, @Param('taskId') taskId: string, @Query() query: BlockerQueryDto) {
     return this.service.listForTask(projectId, taskId, query);
   }
 
   @Get('blockers')
+  @ResponseMessage('Lấy danh sách trở ngại của dự án thành công')
   @ApiOperation({ summary: 'List blockers in the project (filter OPEN to see what is stuck)' })
   listForProject(@Param('projectId') projectId: string, @Query() query: BlockerQueryDto) {
     return this.service.listForProject(projectId, query);
@@ -51,6 +55,7 @@ export class TaskBlockerController {
   @Post('tasks/:taskId/blockers/:blockerId/resolve')
   @HttpCode(HttpStatus.OK)
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ResponseMessage('Giải quyết trở ngại công việc thành công')
   @LogActivity<TaskBlockerResponse>({
     action: 'TASK_BLOCKER_RESOLVED',
     entityType: 'TASK',

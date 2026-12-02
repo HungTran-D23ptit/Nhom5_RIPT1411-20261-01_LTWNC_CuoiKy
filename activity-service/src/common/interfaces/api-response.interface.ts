@@ -1,10 +1,8 @@
 export interface ApiErrorResponse {
-  statusCode: number;
-  error: string;
+  status: number;
+  success: false;
   message: string;
-  timestamp: string;
-  path: string;
-  method: string;
+  detail?: unknown;
 }
 
 export interface PaginationMeta {
@@ -12,6 +10,8 @@ export interface PaginationMeta {
   page: number;
   limit: number;
   totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
 }
 
 export interface Paginated<TItem> {

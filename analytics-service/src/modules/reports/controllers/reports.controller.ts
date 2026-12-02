@@ -17,6 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { AuthenticatedUser } from '../../../common/auth/auth.types';
 import { AuthUser } from '../../../common/decorators/auth-user.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ApiErrorResponseDto, SwaggerResponse } from '../../../common/dtos/api-response.dto';
 import { CreateReportVersionDto } from '../dtos/create-report-version.dto';
 import { CreateReportDto } from '../dtos/create-report.dto';
@@ -52,6 +53,7 @@ export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Post()
+  @ResponseMessage('Tạo báo cáo thành công')
   @ApiOperation({ summary: 'Create a PROJECT or PERSONAL snapshot report (v1, DRAFT)' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiCreatedResponse({ type: SwaggerResponse(ReportDetailResponseDto) })
@@ -66,6 +68,7 @@ export class ReportsController {
   }
 
   @Get()
+  @ResponseMessage('Lấy danh sách báo cáo thành công')
   @ApiOperation({ summary: 'List visible reports in project with pagination' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiOkResponse({ type: SwaggerResponse(ReportListResponseDto) })
@@ -79,6 +82,7 @@ export class ReportsController {
   }
 
   @Get(':reportId')
+  @ResponseMessage('Lấy chi tiết báo cáo thành công')
   @ApiOperation({ summary: 'Get report detail (redacts task snapshot for public PROJECT readers)' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
@@ -93,6 +97,7 @@ export class ReportsController {
   }
 
   @Get(':reportId/versions')
+  @ResponseMessage('Lấy lịch sử phiên bản báo cáo thành công')
   @ApiOperation({ summary: 'List visible versions in the same report series filtered by caller permissions' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
@@ -131,6 +136,7 @@ export class ReportsController {
 
   @Post(':reportId/refresh')
   @HttpCode(200)
+  @ResponseMessage('Làm mới dữ liệu báo cáo thành công')
   @ApiOperation({ summary: 'Refresh snapshot of a DRAFT report atomically with optimistic revision and reset aiStatus to PENDING' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
@@ -149,6 +155,7 @@ export class ReportsController {
   }
 
   @Post(':reportId/versions')
+  @ResponseMessage('Tạo phiên bản báo cáo mới thành công')
   @ApiOperation({ summary: 'Create a new DRAFT version in the same report series without modifying the previous version' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
@@ -167,6 +174,7 @@ export class ReportsController {
   }
 
   @Patch(':reportId')
+  @ResponseMessage('Cập nhật báo cáo thành công')
   @ApiOperation({ summary: 'Update draft title or ownerComment with optimistic revision concurrency' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
@@ -185,6 +193,7 @@ export class ReportsController {
 
   @Post(':reportId/finalize')
   @HttpCode(200)
+  @ResponseMessage('Chốt báo cáo thành công')
   @ApiOperation({ summary: 'Finalize a DRAFT report (DRAFT -> FINALIZED); content becomes locked' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
@@ -202,6 +211,7 @@ export class ReportsController {
 
   @Post(':reportId/publish')
   @HttpCode(200)
+  @ResponseMessage('Công bố báo cáo thành công')
   @ApiOperation({ summary: 'Publish a FINALIZED report (FINALIZED -> PUBLISHED) to members per permissions' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
@@ -218,6 +228,7 @@ export class ReportsController {
   }
 
   @Put(':reportId/member-comments/:memberId')
+  @ResponseMessage('Cập nhật nhận xét thành viên trong báo cáo thành công')
   @ApiOperation({ summary: 'Set (or clear with empty content) the Owner comment for one member in a DRAFT project report' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
@@ -237,6 +248,7 @@ export class ReportsController {
   }
 
   @Put(':reportId/viewers')
+  @ResponseMessage('Cập nhật danh sách chia sẻ báo cáo thành công')
   @ApiOperation({ summary: 'Share a PERSONAL report: replace the list of members allowed to view it (empty revokes all)' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
@@ -254,6 +266,7 @@ export class ReportsController {
   }
 
   @Delete(':reportId')
+  @ResponseMessage('Xóa báo cáo thành công')
   @ApiOperation({ summary: 'Delete a DRAFT report matching expected revision' })
   @ApiParam({ name: 'projectId', example: 'demo-analytics' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })

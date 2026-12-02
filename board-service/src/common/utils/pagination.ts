@@ -16,13 +16,16 @@ export function toPage<TSource, TItem>(
   page: PageRequest,
   map: (document: TSource) => TItem,
 ): Paginated<TItem> {
+  const totalPages = Math.ceil(total / page.limit);
   return {
     items: documents.map(map),
     meta: {
       total,
       page: page.page,
       limit: page.limit,
-      totalPages: Math.ceil(total / page.limit),
+      totalPages,
+      hasNextPage: page.page < totalPages,
+      hasPreviousPage: page.page > 1,
     },
   };
 }

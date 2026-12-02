@@ -18,7 +18,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    let message = 'Internal server error';
+    let message = 'Lỗi máy chủ nội bộ';
     let detail: any = undefined;
 
     if (exception instanceof HttpException) {
@@ -33,9 +33,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
       }
     }
 
+    if (message === 'Unauthorized') {
+      message = 'Vui lòng đăng nhập để tiếp tục';
+    } else if (message === 'Forbidden resource' || message === 'Forbidden') {
+      message = 'Bạn không có quyền truy cập chức năng này';
+    } else if (message === 'Internal server error') {
+      message = 'Lỗi máy chủ nội bộ';
+    }
+
     response.status(status).json({
       status,
-      statusCode: status,
       success: false,
       message,
       ...(detail !== undefined ? { detail } : {}),

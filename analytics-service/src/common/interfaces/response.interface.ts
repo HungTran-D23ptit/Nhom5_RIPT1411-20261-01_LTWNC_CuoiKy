@@ -1,6 +1,6 @@
 export interface IApiBaseResponse {
-  statusCode: number;
-  timestamp: string;
+  status: number;
+  success: boolean;
   message: string | string[];
 }
 
@@ -9,6 +9,5 @@ export interface IApiResponse<T = unknown> extends IApiBaseResponse {
 }
 
 export interface IErrorResponse extends IApiBaseResponse {
-  path: string;
-  method: string;
+  detail?: unknown;
 }

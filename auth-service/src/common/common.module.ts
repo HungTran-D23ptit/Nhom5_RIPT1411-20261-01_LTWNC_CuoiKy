@@ -45,7 +45,7 @@ import { UserEntity, UserSchema } from 'src/modules/user/schemas/user.schema';
                 HTTP_VERSION: Joi.number().valid(1, 2).default(1),
                 SENTRY_DSN: Joi.string().allow('').optional(),
                 MONGO_URI: Joi.string()
-                    .default('mongodb://dev:dev@localhost:27017/ptit_groupwork?authSource=admin'),
+                    .default('mongodb://dev:dev@localhost:27017/ptit_groupwork_auth?authSource=admin'),
                 DATABASE_URL: Joi.string().allow('').optional(),
                 ACCESS_TOKEN_SECRET_KEY: Joi.string()
                     .min(16)

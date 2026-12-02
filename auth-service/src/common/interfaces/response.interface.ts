@@ -1,6 +1,5 @@
 export interface IApiBaseResponse {
     status: number;
-    statusCode?: number;
     success: boolean;
     message: string | string[];
 }

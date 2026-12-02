@@ -42,7 +42,7 @@ export class AuthJwtAccessGuard extends AuthGuard('jwt-access') {
         }
 
         if (err || !user) {
-            throw new UnauthorizedException('Access token is invalid or expired');
+            throw new UnauthorizedException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
         }
 
         return user;

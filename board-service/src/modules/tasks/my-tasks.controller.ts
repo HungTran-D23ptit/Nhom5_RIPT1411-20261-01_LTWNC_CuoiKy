@@ -9,6 +9,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { MyTasksDto } from './task.dto';
 import { TaskQueryService } from './task-query.service';
 import { MyTasksResponseDto } from './task-view.dto';
@@ -20,6 +21,7 @@ export class MyTasksController {
   constructor(private readonly tasks: TaskQueryService) {}
 
   @Get()
+  @ResponseMessage('Lấy danh sách công việc được giao cho bạn thành công')
   @ApiOperation({
     summary: 'List tasks assigned to the current user across accessible projects',
     description: 'Optionally limit scope to one workspace. Sort by due date with undated tasks last.',

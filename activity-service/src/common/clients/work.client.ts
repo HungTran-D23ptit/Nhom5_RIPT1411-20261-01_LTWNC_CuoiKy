@@ -41,13 +41,18 @@ export class WorkClient {
     try {
       const response = await withRetry(() =>
         firstValueFrom(
-          this.httpService.get<WorkObjectReference>(url, {
+          this.httpService.get<
+            WorkObjectReference | { data?: WorkObjectReference }
+          >(url, {
             headers: { [INTERNAL_TOKEN_HEADER]: readInternalToken() },
             timeout: 3000,
           }),
         ),
       );
-      return response.data;
+      const body = response.data;
+      return body && typeof body === 'object' && 'data' in body && body.data
+        ? body.data
+        : (body as WorkObjectReference);
     } catch (error: unknown) {
       if (isAxiosError(error) && error.response?.status === 404) {
         return null;

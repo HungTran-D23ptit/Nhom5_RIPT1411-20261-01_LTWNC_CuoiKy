@@ -38,6 +38,33 @@ function translateValidatorMsg(msg: string): string {
     if (msg.includes('must be a string')) {
         return 'Dữ liệu nhập vào phải là chuỗi ký tự';
     }
+    if (msg.includes('must be a boolean')) {
+        return 'Dữ liệu nhập vào phải là giá trị đúng/sai';
+    }
+    if (msg.includes('must be an integer') || msg.includes('must be a number')) {
+        return 'Dữ liệu nhập vào phải là số hợp lệ';
+    }
+    if (msg.includes('must be an array')) {
+        return 'Dữ liệu nhập vào phải là danh sách hợp lệ';
+    }
+    if (msg.includes('must be one of the following values')) {
+        return 'Giá trị lựa chọn không hợp lệ';
+    }
+    if (msg.includes('should not exist')) {
+        return 'Yêu cầu chứa trường dữ liệu không được phép';
+    }
+    if (msg === 'Unauthorized') {
+        return 'Vui lòng đăng nhập để tiếp tục';
+    }
+    if (msg === 'Forbidden resource' || msg === 'Forbidden') {
+        return 'Bạn không có quyền truy cập chức năng này';
+    }
+    if (msg === 'Not Found') {
+        return 'Không tìm thấy tài nguyên yêu cầu';
+    }
+    if (msg === 'Internal server error') {
+        return 'Lỗi máy chủ nội bộ';
+    }
     return msg;
 }
 
@@ -85,7 +112,6 @@ export class ResponseExceptionFilter implements ExceptionFilter {
 
         const errorResponse: IErrorResponse = {
             status: statusCode,
-            statusCode,
             success: false,
             message,
             ...(detail !== undefined ? { detail } : {}),

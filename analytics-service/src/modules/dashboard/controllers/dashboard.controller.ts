@@ -10,6 +10,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { AuthenticatedRequest } from '../../../common/auth/auth.types';
 import { DashboardStats } from '../dtos/dashboard-stats.dto';
@@ -23,6 +24,7 @@ export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get()
+  @ResponseMessage('Lấy thống kê tổng quan dự án thành công')
   @ApiOperation({ summary: 'Get project dashboard statistics through the API Gateway' })
   @ApiParam({ name: 'projectId', type: String })
   @ApiOkResponse({ type: DashboardStats })

@@ -7,6 +7,7 @@ import { HttpExceptionFilter } from './filters/http-exception.filter';
 import { AuthenticatedUserGuard } from './guards/authenticated-user.guard';
 import { InternalServiceGuard } from './guards/internal-service.guard';
 import { ProjectMembershipGuard } from './guards/project-membership.guard';
+import { ResponseInterceptor } from './interceptors/response.interceptor';
 import { ResponseTimeInterceptor } from './interceptors/response-time.interceptor';
 
 @Global()
@@ -19,6 +20,7 @@ import { ResponseTimeInterceptor } from './interceptors/response-time.intercepto
     ProjectMembershipGuard,
     InternalServiceGuard,
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
+    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ResponseTimeInterceptor },
   ],
   exports: [

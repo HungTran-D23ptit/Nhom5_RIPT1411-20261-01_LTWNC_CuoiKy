@@ -5,13 +5,10 @@ export abstract class ApiBaseResponseDto {
     @ApiProperty({ description: 'HTTP Status code', example: 200 })
     status: number;
 
-    @ApiProperty({ description: 'HTTP Status code (alias)', example: 200, required: false })
-    statusCode?: number;
-
     @ApiProperty({ description: 'Indicates request success', example: true })
     success: boolean;
 
-    @ApiProperty({ description: 'Response message', example: 'Success' })
+    @ApiProperty({ description: 'Response message', example: 'OK' })
     message: string;
 }
 

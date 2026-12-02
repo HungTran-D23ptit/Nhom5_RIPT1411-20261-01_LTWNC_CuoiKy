@@ -4,6 +4,7 @@ import { ProjectAccessContext } from '../../../common/access/project-access.type
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
+import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
 import { WORK_ROLES } from '../../work-shared/work-policy';
 import { CreateExtensionRequestDto, DecideExtensionDto, ExtensionQueryDto } from '../dtos/extension-request.dto';
@@ -19,6 +20,7 @@ export class TaskExtensionController {
 
   @Post('tasks/:taskId/extension-requests')
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ResponseMessage('Gửi yêu cầu gia hạn công việc thành công')
   @LogActivity<ExtensionRequestResponse>({
     action: 'TASK_EXTENSION_REQUESTED',
     entityType: 'TASK',
@@ -39,12 +41,14 @@ export class TaskExtensionController {
   }
 
   @Get('tasks/:taskId/extension-requests')
+  @ResponseMessage('Lấy lịch sử yêu cầu gia hạn của công việc thành công')
   @ApiOperation({ summary: 'Extension request history of a task' })
   listForTask(@Param('projectId') projectId: string, @Param('taskId') taskId: string, @Query() query: ExtensionQueryDto) {
     return this.service.listForTask(projectId, taskId, query);
   }
 
   @Get('extension-requests')
+  @ResponseMessage('Lấy danh sách yêu cầu gia hạn trong dự án thành công')
   @ApiOperation({ summary: 'Extension requests in the project (filter PENDING for the Owner inbox)' })
   listForProject(@Param('projectId') projectId: string, @Query() query: ExtensionQueryDto) {
     return this.service.listForProject(projectId, query);
@@ -53,6 +57,7 @@ export class TaskExtensionController {
   @Post('tasks/:taskId/extension-requests/:requestId/decision')
   @HttpCode(HttpStatus.OK)
   @ProjectRoles(...WORK_ROLES.managers)
+  @ResponseMessage('Xử lý yêu cầu gia hạn công việc thành công')
   @LogActivity<ExtensionRequestResponse>({
     action: 'TASK_EXTENSION_DECIDED',
     entityType: 'TASK',
@@ -88,6 +93,7 @@ export class TaskExtensionController {
   @Post('tasks/:taskId/extension-requests/:requestId/cancel')
   @HttpCode(HttpStatus.OK)
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ResponseMessage('Hủy yêu cầu gia hạn công việc thành công')
   @ApiOperation({ summary: 'Cancel my pending extension request' })
   cancel(
     @Param('projectId') projectId: string,

@@ -21,10 +21,15 @@ async function bootstrap() {
   );
 
   const config = new DocumentBuilder()
-    .setTitle('Workspace & Identity Service')
-    .setDescription('APIs cho Không gian làm việc, Tài khoản & Xác thực người dùng')
-    .setVersion('1.0')
-    .addTag('Authentication & Account')
+    .setTitle('Workspace Service')
+    .setDescription(
+      'APIs quản lý Không gian làm việc, Tùy chọn cá nhân, Dự án, Chính sách minh chứng, Thành viên, Phân quyền & Lời mời',
+    )
+    .setVersion('1.1')
+    .addTag('Workspaces & Preferences')
+    .addTag('Projects & Policies')
+    .addTag('Project Members & Permissions')
+    .addTag('Project Invitations')
     .addTag('Health')
     .addBearerAuth()
     .build();

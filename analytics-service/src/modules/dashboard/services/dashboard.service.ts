@@ -1,10 +1,8 @@
+import { Injectable } from '@nestjs/common';
 import {
-  GatewayTimeoutException,
-  Injectable,
-  ServiceUnavailableException,
-} from '@nestjs/common';
-import { InjectConnection } from '@nestjs/mongoose';
-import { Connection, mongo } from 'mongoose';
+  WorkClient,
+  WorkProjectTask,
+} from '../../../common/clients/work.client';
 import {
   CompletedLateTaskSummary,
   DashboardStats,
@@ -12,7 +10,6 @@ import {
   OverdueTaskSummary,
   TaskStatusCounts,
 } from '../dtos/dashboard-stats.dto';
-import { approvedTaskResultLookup, completionUser, workAssignees, workIds, WorkTask } from '../work-task-data';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STATUS_BUCKETS = {
@@ -26,9 +23,12 @@ type TaskStatus = keyof typeof STATUS_BUCKETS;
 
 @Injectable()
 export class DashboardService {
-  constructor(@InjectConnection('work') private readonly connection: Connection) {}
+  constructor(private readonly workClient: WorkClient) {}
 
-  async getDashboard(projectId: string, includeMemberStats: boolean): Promise<DashboardStats> {
+  async getDashboard(
+    projectId: string,
+    includeMemberStats = true,
+  ): Promise<DashboardStats> {
     const now = new Date();
     const tasksByStatus: TaskStatusCounts = {
       todo: 0,
@@ -41,97 +41,67 @@ export class DashboardService {
     const members = new Map<string, MemberTaskStats>();
     let totalTasks = 0;
 
-    if (!this.connection?.db) {
-      throw new ServiceUnavailableException('Work database is unavailable');
-    }
+    const tasks = await this.workClient.getProjectTasks(projectId);
 
-    const tasks = this.connection.db.collection('tasks').aggregate<WorkTask>(
-      [
-        { $match: { projectId: { $in: workIds(projectId) }, deletedAt: null } },
-        ...approvedTaskResultLookup(),
-        {
-          $project: {
-            title: 1,
-            status: 1,
-            dueDate: 1,
-            completedAt: 1,
-            assigneeId: 1,
-            assigneeIds: 1,
-            completedByUserId: 1,
-            completedResult: 1,
-          },
-        },
-      ],
-      { maxTimeMS: 1500 },
-    );
+    for (const task of tasks) {
+      const status = this.normalizeStatus(task.status);
+      const done = status === 'DONE';
+      totalTasks += 1;
+      tasksByStatus[STATUS_BUCKETS[status]] += 1;
 
-    try {
-      for await (const task of tasks) {
-        const status = this.normalizeStatus(task.status);
-        const done = status === 'DONE';
-        totalTasks += 1;
-        tasksByStatus[STATUS_BUCKETS[status]] += 1;
+      const completedBy =
+        done && typeof task.completedByUserId === 'string' && task.completedByUserId
+          ? task.completedByUserId
+          : null;
+      const assigneeIds = done && completedBy ? [completedBy] : this.getAssigneeIds(task);
+      const dueDate = this.parseDate(task.dueDate);
+      const completedAt = this.parseDate(task.completedAt);
+      const overdue = status !== 'DONE' && dueDate !== null && dueDate < now;
+      const completedLate =
+        done && dueDate !== null && completedAt !== null && completedAt > dueDate;
 
-        const completedBy = done ? completionUser(task) : null;
-        const assigneeIds = done ? (completedBy ? [completedBy] : []) : workAssignees(task);
-        const dueDate = task.dueDate instanceof Date ? task.dueDate : null;
-        const completedAt = task.completedAt instanceof Date ? task.completedAt : null;
-        const overdue = status !== 'DONE' && dueDate !== null && dueDate < now;
-        const completedLate =
-          done && dueDate !== null && completedAt !== null && completedAt > dueDate;
-
-        if (dueDate !== null && (overdue || completedLate)) {
-          const summary = {
-            taskId: String(task._id),
-            title: typeof task.title === 'string' ? task.title : '',
-            dueDate: dueDate.toISOString(),
-            assigneeIds,
-          };
-          if (status !== 'DONE' && overdue) {
-            overdueTasks.push({
-              ...summary,
-              status,
-              daysOverdue: Math.ceil((now.getTime() - dueDate.getTime()) / DAY_MS),
-            });
-          } else if (completedAt !== null) {
-            completedLateTasks.push({
-              ...summary,
-              completedAt: completedAt.toISOString(),
-              daysLate: Math.ceil((completedAt.getTime() - dueDate.getTime()) / DAY_MS),
-            });
-          }
-        }
-
-        if (!includeMemberStats) continue;
-        for (const userId of assigneeIds) {
-          const member = members.get(userId) ?? {
-            userId,
-            total: 0,
-            done: 0,
-            overdue: 0,
-            completedLate: 0,
-          };
-          member.total += 1;
-          member.done += Number(done);
-          member.overdue += Number(overdue);
-          member.completedLate += Number(completedLate);
-          members.set(userId, member);
+      if (dueDate !== null && (overdue || completedLate)) {
+        const summary = {
+          taskId: String(task._id),
+          title: typeof task.title === 'string' ? task.title : '',
+          dueDate: dueDate.toISOString(),
+          assigneeIds,
+        };
+        if (status !== 'DONE' && overdue) {
+          overdueTasks.push({
+            ...summary,
+            status,
+            daysOverdue: Math.ceil((now.getTime() - dueDate.getTime()) / DAY_MS),
+          });
+        } else if (completedAt !== null) {
+          completedLateTasks.push({
+            ...summary,
+            completedAt: completedAt.toISOString(),
+            daysLate: Math.ceil(
+              (completedAt.getTime() - dueDate.getTime()) / DAY_MS,
+            ),
+          });
         }
       }
-    } catch (error) {
-      if (
-        error instanceof mongo.MongoOperationTimeoutError ||
-        (error instanceof mongo.MongoServerError && error.code === 50)
-      ) {
-        throw new GatewayTimeoutException('Work database query timed out');
+
+      if (!includeMemberStats) {
+        continue;
       }
-      if (
-        error instanceof mongo.MongoNetworkError ||
-        error instanceof mongo.MongoServerSelectionError
-      ) {
-        throw new ServiceUnavailableException('Work database is unavailable');
+
+      for (const userId of assigneeIds) {
+        const member = members.get(userId) ?? {
+          userId,
+          total: 0,
+          done: 0,
+          overdue: 0,
+          completedLate: 0,
+        };
+        member.total += 1;
+        member.done += Number(done);
+        member.overdue += Number(overdue);
+        member.completedLate += Number(completedLate);
+        members.set(userId, member);
       }
-      throw error;
     }
 
     return {
@@ -140,10 +110,27 @@ export class DashboardService {
       totalTasks,
       tasksByStatus,
       overdueTasks: { count: overdueTasks.length, tasks: overdueTasks },
-      completedLateTasks: { count: completedLateTasks.length, tasks: completedLateTasks },
-      completionRate: totalTasks === 0 ? 0 : (tasksByStatus.done / totalTasks) * 100,
-      tasksByMember: [...members.values()].sort((a, b) => a.userId.localeCompare(b.userId)),
+      completedLateTasks: {
+        count: completedLateTasks.length,
+        tasks: completedLateTasks,
+      },
+      completionRate:
+        totalTasks === 0 ? 0 : (tasksByStatus.done / totalTasks) * 100,
+      tasksByMember: [...members.values()].sort((a, b) =>
+        a.userId.localeCompare(b.userId),
+      ),
     };
+  }
+
+  private parseDate(value: unknown): Date | null {
+    if (value instanceof Date) {
+      return Number.isNaN(value.getTime()) ? null : value;
+    }
+    if (typeof value === 'string' && value.trim().length > 0) {
+      const parsed = new Date(value);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+    return null;
   }
 
   private normalizeStatus(status: unknown): TaskStatus {
@@ -160,4 +147,11 @@ export class DashboardService {
     }
   }
 
+  private getAssigneeIds(task: WorkProjectTask): string[] {
+    const ids = Array.isArray(task.assigneeIds) ? task.assigneeIds : [];
+    const assignees = [...ids, task.assigneeId].filter(
+      (id): id is string => typeof id === 'string' && id.length > 0,
+    );
+    return [...new Set(assignees)];
+  }
 }

@@ -12,22 +12,11 @@ import { ReportsModule } from '../modules/reports/reports.module';
 @Module({
   imports: [
     CommonModule,
-
     MongooseModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         uri: configService.getOrThrow<string>('MONGO_URI'),
         serverSelectionTimeoutMS: 5000,
-      }),
-    }),
-    MongooseModule.forRootAsync({
-      connectionName: 'work',
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        uri:
-          configService.get<string>('WORK_MONGO_URI') ||
-          'mongodb://dev:dev@localhost:27017/ptit_groupwork_work?authSource=admin',
-        serverSelectionTimeoutMS: 1500,
       }),
     }),
     DashboardModule,

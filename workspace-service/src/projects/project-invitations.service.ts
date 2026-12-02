@@ -1,0 +1,324 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  GoneException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { v4 as uuidv4 } from 'uuid';
+import { AuthClientService } from '../common/auth-client.service';
+import { MailService } from '../common/mail.service';
+import {
+  AcceptInvitationDto,
+  InviteMemberDto,
+} from '../dtos/member-invitation.dto';
+import {
+  ProjectInvitationDocument,
+  ProjectInvitationEntity,
+} from '../schemas/project-invitation.schema';
+import {
+  ProjectMemberDocument,
+  ProjectMemberEntity,
+} from '../schemas/project-member.schema';
+import { ProjectDocument, ProjectEntity } from '../schemas/project.schema';
+import {
+  WorkspaceDocument,
+  WorkspaceEntity,
+} from '../schemas/workspace.schema';
+
+@Injectable()
+export class ProjectInvitationsService {
+  constructor(
+    @InjectModel(ProjectInvitationEntity.name)
+    private readonly invitationModel: Model<ProjectInvitationDocument>,
+    @InjectModel(ProjectMemberEntity.name)
+    private readonly memberModel: Model<ProjectMemberDocument>,
+    @InjectModel(ProjectEntity.name)
+    private readonly projectModel: Model<ProjectDocument>,
+    @InjectModel(WorkspaceEntity.name)
+    private readonly workspaceModel: Model<WorkspaceDocument>,
+    private readonly authClient: AuthClientService,
+    private readonly mailService: MailService,
+  ) {}
+
+  async createInvitation(
+    projectId: string,
+    authorization: string | undefined,
+    dto: InviteMemberDto,
+  ) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const { project, oid } = await this.requireOwnerAndOpenProject(
+      projectId,
+      user.id,
+    );
+
+    const normalizedEmail = dto.email.toLowerCase().trim();
+    await this.markExpiredInvitations(oid);
+
+    const existingMember = await this.memberModel
+      .findOne({
+        projectId: oid,
+        email: normalizedEmail,
+        deletedAt: null,
+      })
+      .lean()
+      .exec();
+    if (existingMember) {
+      throw new ConflictException('Email này đã là thành viên của dự án');
+    }
+
+    const existingPending = await this.invitationModel
+      .findOne({
+        projectId: oid,
+        email: normalizedEmail,
+        status: 'PENDING',
+      })
+      .lean()
+      .exec();
+    if (existingPending) {
+      throw new ConflictException(
+        'Đã có lời mời đang chờ xác nhận cho email này',
+      );
+    }
+
+    const expiresInHours = dto.expiresInHours ?? 72;
+    const expiresAt = new Date(Date.now() + expiresInHours * 3600 * 1000);
+    const token = uuidv4();
+    const role = dto.role || 'MEMBER';
+
+    const invitation = await this.invitationModel.create({
+      projectId: oid,
+      email: normalizedEmail,
+      role,
+      token,
+      invitedBy: user.id,
+      status: 'PENDING',
+      expiresAt,
+      acceptedAt: null,
+    });
+
+    const emailSent = await this.mailService.sendProjectInvitation({
+      to: normalizedEmail,
+      projectName: project.name,
+      role,
+      token,
+      expiresAt,
+    });
+
+    return {
+      ...invitation.toObject(),
+      emailSent,
+    };
+  }
+
+  async listInvitations(projectId: string, authorization: string | undefined) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const { oid } = await this.requireOwner(projectId, user.id);
+
+    await this.markExpiredInvitations(oid);
+
+    return this.invitationModel
+      .find({ projectId: oid })
+      .sort({ createdAt: -1 })
+      .lean()
+      .exec();
+  }
+
+  async acceptInvitation(
+    authorization: string | undefined,
+    dto: AcceptInvitationDto,
+  ) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const invitation = await this.invitationModel
+      .findOne({ token: dto.token.trim() })
+      .exec();
+    if (!invitation) {
+      throw new NotFoundException('Lời mời không tồn tại hoặc mã không hợp lệ');
+    }
+
+    if (invitation.status === 'REVOKED') {
+      throw new ConflictException('Lời mời này đã bị thu hồi');
+    }
+    if (invitation.status === 'ACCEPTED') {
+      throw new ConflictException('Lời mời này đã được chấp nhận trước đó');
+    }
+    if (
+      invitation.status === 'EXPIRED' ||
+      invitation.expiresAt.getTime() < Date.now()
+    ) {
+      if (invitation.status !== 'EXPIRED') {
+        invitation.status = 'EXPIRED';
+        await invitation.save();
+      }
+      throw new GoneException('Lời mời đã hết hạn');
+    }
+
+    if (user.email && invitation.email !== user.email.toLowerCase()) {
+      throw new ForbiddenException(
+        'Lời mời này được gửi cho địa chỉ email khác với tài khoản đang đăng nhập',
+      );
+    }
+
+    const project = await this.projectModel
+      .findOne({ _id: invitation.projectId, deletedAt: null })
+      .lean()
+      .exec();
+    if (!project) {
+      throw new NotFoundException('Dự án không còn tồn tại');
+    }
+    if (project.status === 'CLOSED') {
+      throw new ConflictException('Dự án đã đóng, không thể tham gia lúc này');
+    }
+
+    await this.memberModel.findOneAndUpdate(
+      { projectId: invitation.projectId, userId: user.id },
+      {
+        $set: {
+          projectId: invitation.projectId,
+          userId: user.id,
+          email: user.email || invitation.email,
+          displayName: user.name,
+          role: invitation.role,
+          joinedAt: new Date(),
+          deletedAt: null,
+        },
+      },
+      { upsert: true, new: true },
+    );
+
+    await this.workspaceModel.updateOne(
+      { _id: project.workspaceId },
+      { $addToSet: { memberIds: user.id } },
+    );
+
+    invitation.status = 'ACCEPTED';
+    invitation.acceptedAt = new Date();
+    await invitation.save();
+
+    return {
+      accepted: true,
+      projectId: invitation.projectId.toString(),
+      role: invitation.role,
+      userId: user.id,
+    };
+  }
+
+  async resendInvitation(
+    projectId: string,
+    invitationId: string,
+    authorization: string | undefined,
+  ) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const { project, oid } = await this.requireOwnerAndOpenProject(
+      projectId,
+      user.id,
+    );
+
+    if (!Types.ObjectId.isValid(invitationId)) {
+      throw new NotFoundException('Không tìm thấy lời mời');
+    }
+    const invitation = await this.invitationModel
+      .findOne({ _id: new Types.ObjectId(invitationId), projectId: oid })
+      .exec();
+    if (!invitation) {
+      throw new NotFoundException('Không tìm thấy lời mời');
+    }
+    if (invitation.status === 'ACCEPTED') {
+      throw new ConflictException('Không thể gửi lại lời mời đã được chấp nhận');
+    }
+    if (invitation.status === 'REVOKED') {
+      throw new ConflictException('Không thể gửi lại lời mời đã bị thu hồi');
+    }
+
+    invitation.token = uuidv4();
+    invitation.status = 'PENDING';
+    invitation.expiresAt = new Date(Date.now() + 72 * 3600 * 1000);
+    await invitation.save();
+
+    const emailSent = await this.mailService.sendProjectInvitation({
+      to: invitation.email,
+      projectName: project.name,
+      role: invitation.role,
+      token: invitation.token,
+      expiresAt: invitation.expiresAt,
+    });
+
+    return {
+      ...invitation.toObject(),
+      emailSent,
+    };
+  }
+
+  async revokeInvitation(
+    projectId: string,
+    invitationId: string,
+    authorization: string | undefined,
+  ) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const { oid } = await this.requireOwnerAndOpenProject(projectId, user.id);
+
+    if (!Types.ObjectId.isValid(invitationId)) {
+      throw new NotFoundException('Không tìm thấy lời mời');
+    }
+    const invitation = await this.invitationModel
+      .findOne({ _id: new Types.ObjectId(invitationId), projectId: oid })
+      .exec();
+    if (!invitation) {
+      throw new NotFoundException('Không tìm thấy lời mời');
+    }
+    if (invitation.status === 'ACCEPTED') {
+      throw new ConflictException('Không thể thu hồi lời mời đã được chấp nhận');
+    }
+
+    invitation.status = 'REVOKED';
+    await invitation.save();
+    return invitation.toObject();
+  }
+
+  private async markExpiredInvitations(projectId: Types.ObjectId) {
+    await this.invitationModel
+      .updateMany(
+        {
+          projectId,
+          status: 'PENDING',
+          expiresAt: { $lt: new Date() },
+        },
+        { $set: { status: 'EXPIRED' } },
+      )
+      .exec();
+  }
+
+  private async requireOwner(projectId: string, userId: string) {
+    if (!Types.ObjectId.isValid(projectId)) {
+      throw new NotFoundException('Không tìm thấy dự án');
+    }
+    const oid = new Types.ObjectId(projectId);
+    const project = await this.projectModel
+      .findOne({ _id: oid, deletedAt: null })
+      .exec();
+    if (!project) {
+      throw new NotFoundException('Không tìm thấy dự án');
+    }
+    const membership = await this.memberModel
+      .findOne({ projectId: oid, userId, deletedAt: null })
+      .lean()
+      .exec();
+    if (!membership || membership.role !== 'OWNER') {
+      throw new ForbiddenException(
+        'Chỉ Owner của dự án mới được quản lý lời mời',
+      );
+    }
+    return { project, oid };
+  }
+
+  private async requireOwnerAndOpenProject(projectId: string, userId: string) {
+    const result = await this.requireOwner(projectId, userId);
+    if (result.project.status === 'CLOSED') {
+      throw new ConflictException('Dự án đang đóng (chỉ đọc)');
+    }
+    return result;
+  }
+}
+

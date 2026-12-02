@@ -30,7 +30,7 @@ export class AuthJwtRefreshGuard extends AuthGuard('jwt-refresh') {
         }
 
         if (err || !user) {
-            throw new UnauthorizedException('Refresh token is invalid or expired');
+            throw new UnauthorizedException('Refresh token không hợp lệ hoặc đã hết hạn');
         }
 
         return user;
