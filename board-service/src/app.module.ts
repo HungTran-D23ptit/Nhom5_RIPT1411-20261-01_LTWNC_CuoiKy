@@ -7,6 +7,11 @@ import { LabelsModule } from './modules/labels/labels.module';
 import { ObjectLookupModule } from './modules/object-lookup/object-lookup.module';
 import { RequirementsEvidenceModule } from './modules/requirements-evidence/requirements-evidence.module';
 import { TaskResultsModule } from './modules/task-results/task-results.module';
+import { ProjectRequirementsModule } from './modules/project-requirements/project-requirements.module';
+import { TaskBlockersModule } from './modules/task-blockers/task-blockers.module';
+import { TaskDependenciesModule } from './modules/task-dependencies/task-dependencies.module';
+import { TaskExtensionsModule } from './modules/task-extensions/task-extensions.module';
+import { TimeTrackingModule } from './modules/time-tracking/time-tracking.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -26,6 +31,11 @@ import { AppService } from './app.service';
     TaskResultsModule,
     DocumentsModule,
     ObjectLookupModule,
+    TimeTrackingModule,
+    TaskDependenciesModule,
+    TaskBlockersModule,
+    TaskExtensionsModule,
+    ProjectRequirementsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

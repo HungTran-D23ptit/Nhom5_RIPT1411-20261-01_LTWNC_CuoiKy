@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -136,6 +137,37 @@ export class RequirementsEvidenceController {
     return this.requirementEvidenceService.findRequirementLinks(
       projectId,
       requirementId,
+    );
+  }
+
+  @Delete('requirements/:requirementId/evidence-links/:linkId')
+  @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @LogActivity<{ requirementId: string; taskId: string; evidenceId: string }>({
+    action: 'REQUIREMENT_EVIDENCE_UNLINKED',
+    entityType: 'REQUIREMENT',
+    entityId: ({ response }) => response.requirementId,
+    summary: () => 'Removed a requirement, task, and evidence link',
+    metadata: ({ response }) => ({
+      taskId: response.taskId,
+      evidenceId: response.evidenceId,
+    }),
+  })
+  @ApiOperation({
+    summary: 'Remove a requirement, task, and evidence link',
+    description:
+      'Owner removes any link; a Member removes only links they created. Blocked once the requirement is accepted.',
+  })
+  unlinkRequirementTaskEvidence(
+    @Param('projectId') projectId: string,
+    @Param('requirementId') requirementId: string,
+    @Param('linkId') linkId: string,
+    @ProjectAccess() access: ProjectAccessContext,
+  ) {
+    return this.requirementEvidenceService.unlinkRequirementEvidence(
+      projectId,
+      requirementId,
+      linkId,
+      access,
     );
   }
 

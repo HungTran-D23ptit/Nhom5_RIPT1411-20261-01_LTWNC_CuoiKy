@@ -8,6 +8,7 @@ interface ProjectResourceRecord extends Document {
   _id: string | ObjectId;
   projectId?: string | ObjectId;
   deletedAt?: Date | null;
+  acceptance?: { status?: unknown; [field: string]: unknown } | null;
 }
 
 @Injectable()
@@ -26,6 +27,20 @@ export class ProjectResourceService {
     if (!requirement) {
       throw new NotFoundException('Requirement was not found in this project');
     }
+  }
+
+  /** Yêu cầu đã được nghiệm thu thì khóa gỡ liên kết minh chứng (dùng bởi requirement-evidence.service). */
+  async isRequirementAccepted(
+    projectId: string,
+    requirementId: string,
+  ): Promise<boolean> {
+    const requirement = await this.requirements().findOne(
+      this.filter(projectId, requirementId),
+    );
+    return (
+      typeof requirement?.acceptance?.status === 'string' &&
+      requirement.acceptance.status.toUpperCase() === 'ACCEPTED'
+    );
   }
 
   async acceptRequirement(

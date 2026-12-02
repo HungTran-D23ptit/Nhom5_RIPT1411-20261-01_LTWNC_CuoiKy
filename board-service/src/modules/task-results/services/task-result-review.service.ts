@@ -1,4 +1,4 @@
-﻿import { ConflictException, Injectable } from '@nestjs/common';
+﻿import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
@@ -8,6 +8,7 @@ import { KanbanStore } from '../../kanban/kanban.store';
 import { taskStatus } from '../../tasks/task.model';
 import { toKanbanCard } from '../../tasks/task-row';
 import { TaskStore } from '../../tasks/task-store.service';
+import { TaskUnblockNotifier } from '../../work-shared/task-unblock.notifier';
 import { TaskResultReviewDto } from '../dtos/task-result-review.dto';
 import {
   TaskResultDecision,
@@ -35,6 +36,7 @@ export class TaskResultReviewService {
     private readonly store: TaskStore,
     private readonly evidenceRecords: EvidenceRecordService,
     private readonly kanban: KanbanStore,
+    @Optional() private readonly unblockNotifier?: TaskUnblockNotifier,
   ) {}
 
   async review(
@@ -46,7 +48,7 @@ export class TaskResultReviewService {
   ): Promise<TaskResultResponse> {
     const reason = dto.reason?.trim() || null;
     const approved = dto.decision === TaskResultDecision.APPROVED;
-    return this.store.transaction(projectId, async (session) => {
+    const response = await this.store.transaction(projectId, async (session) => {
       const task = await this.store.get(projectId, taskId, session);
       if (dto.placement) this.store.assertVersion(task, dto.placement.version);
       const project = idToString(task.projectId);
@@ -149,5 +151,11 @@ export class TaskResultReviewService {
       );
       return { ...this.recordService.toResponse(reviewed), task: toKanbanCard(updatedTask) };
     });
+    if (approved) {
+      // Mục 42: sau khi duyệt xong (ngoài transaction), báo người phụ trách các task vừa được gỡ chặn.
+      // Lỗi gửi thông báo không làm hỏng thao tác duyệt.
+      await this.unblockNotifier?.notifyUnblocked(projectId, taskId, access);
+    }
+    return response;
   }
 }

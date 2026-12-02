@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -106,6 +107,83 @@ export class RequirementEvidenceService {
       createdBy: link.createdBy,
       createdAt: link.createdAt,
     }));
+  }
+
+  /**
+   * Gỡ một liên kết yêu cầu - task - minh chứng.
+   * Owner gỡ được mọi liên kết; Member chỉ gỡ liên kết do mình tạo.
+   * Yêu cầu đã nghiệm thu thì không gỡ (giữ căn cứ nghiệm thu).
+   * Nếu minh chứng không còn liên kết nào khác với yêu cầu này thì bỏ requirementId khỏi minh chứng.
+   */
+  async unlinkRequirementEvidence(
+    projectId: string,
+    requirementId: string,
+    linkId: string,
+    access: ProjectAccessContext,
+  ): Promise<{
+    id: string;
+    projectId: string;
+    requirementId: string;
+    taskId: string;
+    evidenceId: string;
+  }> {
+    this.evidenceRecordService.assertOwnerOrMember(access);
+    await this.projectResourceService.assertRequirementInProject(
+      projectId,
+      requirementId,
+    );
+    const link = await this.linkModel
+      .findOne({ _id: linkId, projectId, requirementId })
+      .exec();
+    if (!link) {
+      throw new NotFoundException('Evidence link was not found');
+    }
+    if (access.role !== ProjectRole.OWNER && link.createdBy !== access.userId) {
+      throw new ForbiddenException(
+        'Only the Owner or the member who created the link can remove it',
+      );
+    }
+    if (
+      await this.projectResourceService.isRequirementAccepted(
+        projectId,
+        requirementId,
+      )
+    ) {
+      throw new ConflictException(
+        'Requirement was already accepted; its evidence links cannot be removed',
+      );
+    }
+
+    const deleted = await this.linkModel
+      .deleteOne({ _id: link._id, projectId, requirementId })
+      .exec();
+    if (deleted.deletedCount === 0) {
+      throw new NotFoundException('Evidence link was not found');
+    }
+
+    const stillLinked = await this.linkModel
+      .exists({ projectId, requirementId, evidenceId: link.evidenceId })
+      .exec();
+    if (!stillLinked) {
+      const evidence = await this.evidenceRecordService.getEvidence(
+        projectId,
+        link.evidenceId,
+      );
+      if (evidence.requirementIds.includes(requirementId)) {
+        evidence.requirementIds = evidence.requirementIds.filter(
+          (id) => id !== requirementId,
+        );
+        await evidence.save();
+      }
+    }
+
+    return {
+      id: String(link._id),
+      projectId,
+      requirementId,
+      taskId: link.taskId,
+      evidenceId: link.evidenceId,
+    };
   }
 
   async acceptRequirement(
