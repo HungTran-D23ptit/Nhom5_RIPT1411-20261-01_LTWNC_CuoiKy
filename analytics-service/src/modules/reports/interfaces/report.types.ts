@@ -35,6 +35,18 @@ export interface ReportAuditChangesRecord {
   invalidatedAiStatus?: string;
   previousReportId?: string;
   version?: number;
+  memberId?: string;
+  memberComment?: string;
+  fromStatus?: ReportStatus;
+  toStatus?: ReportStatus;
+  viewerIds?: string[];
+}
+
+export interface ReportMemberCommentRecord {
+  memberId: string;
+  content: string;
+  updatedBy: string;
+  updatedAt: Date;
 }
 
 export interface ReportAuditEventRecord {
@@ -63,6 +75,11 @@ export interface ReportRecord {
   aiStatus: ReportAiStatus;
   lastRefreshedAt: Date | null;
   viewerGrants: string[];
+  memberComments?: ReportMemberCommentRecord[];
+  finalizedAt?: Date | null;
+  finalizedBy?: string | null;
+  publishedAt?: Date | null;
+  publishedBy?: string | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -144,6 +161,29 @@ export interface PublicProjectReportSummary {
   dateRange?: DateRangeMetadata;
   overview: OverviewMetrics;
   projectSummary?: ProjectReportSummaryMetrics;
+  publishedAt?: Date | null;
+  /** Nhận xét Owner dành riêng cho người đang xem (nếu có) — không lộ nhận xét của người khác. */
+  myMemberComment?: { content: string; updatedAt: Date };
+}
+
+export interface ReportStatusTransitionResult {
+  id: unknown;
+  status: ReportStatus;
+  revision: number;
+  finalizedAt?: Date | null;
+  publishedAt?: Date | null;
+}
+
+export interface ReportShareResult {
+  id: unknown;
+  revision: number;
+  viewerGrants: string[];
+}
+
+export interface MemberCommentResult {
+  id: unknown;
+  revision: number;
+  memberComments: ReportMemberCommentRecord[];
 }
 
 export interface UpdateDraftResult {

@@ -37,7 +37,11 @@ import { RefreshReportDto } from '../dtos/refresh-report.dto';
 import { UpdateReportDto } from '../dtos/update-report.dto';
 import {
   DeleteDraftResult,
+  MemberCommentResult,
   PublicProjectReportSummary,
+  ReportMemberCommentRecord,
+  ReportShareResult,
+  ReportStatusTransitionResult,
   ReportAuditChangesRecord,
   ReportListResult,
   ReportRecord,
@@ -154,7 +158,11 @@ export class ReportsService {
     scopeFilter: ReportScopeFilter;
     emptyErrorPrefix: string;
   }): Promise<ReportSnapshotRecord> {
-    const rawSourceTasks = await this.source.tasks(params.projectId);
+    // `load` trả kèm chất lượng nguồn Board; giữ tương thích với nguồn chỉ có `tasks()`.
+    const { tasks: rawSourceTasks, sourceQuality } =
+      typeof this.source.load === 'function'
+        ? await this.source.load(params.projectId)
+        : { tasks: await this.source.tasks(params.projectId), sourceQuality: undefined };
     let validatedSourceTasks: AnalysisTask[];
     try {
       validatedSourceTasks = validateSourceTasks(rawSourceTasks);
@@ -162,11 +170,12 @@ export class ReportsService {
       throw new ServiceUnavailableException('Task analytics source returned invalid data');
     }
 
-    const { tasks, dataQuality } = filterTasksByReportScope(validatedSourceTasks, {
+    const { tasks, dataQuality: scopeQuality } = filterTasksByReportScope(validatedSourceTasks, {
       type: params.type,
       subjectUserId: params.subjectUserId,
       scope: params.scopeFilter,
     });
+    const dataQuality = sourceQuality ? { ...scopeQuality, ...sourceQuality } : scopeQuality;
 
     if (!tasks.length) {
       const missingNote =
@@ -323,6 +332,8 @@ export class ReportsService {
         ...(enrichedReport.snapshot.projectInsights
           ? { projectSummary: enrichedReport.snapshot.projectInsights.summary }
           : {}),
+        ...(enrichedReport.publishedAt ? { publishedAt: enrichedReport.publishedAt } : {}),
+        ...this.ownMemberComment(enrichedReport, user.id),
       };
     }
 
@@ -620,6 +631,194 @@ export class ReportsService {
     }
 
     return { id: result._id, revision: result.revision };
+  }
+
+  /** Mục 65: chốt báo cáo nháp (DRAFT -> FINALIZED). Sau khi chốt, nội dung bị khóa. */
+  async finalize(
+    rawProjectId: string,
+    reportId: string,
+    revision: number,
+    user: AuthenticatedUser,
+  ): Promise<ReportStatusTransitionResult> {
+    const projectId = this.normalizeProjectId(rawProjectId);
+    await this.access.require(user, projectId, 'report.finalize');
+    const report = await this.findReportOrThrow(projectId, reportId);
+    if (report.status !== 'DRAFT') {
+      throw new ConflictException('Chỉ báo cáo nháp mới được chốt.');
+    }
+    const updated = await this.repository.transitionByRevision({
+      reportId,
+      projectId,
+      revision,
+      fromStatus: 'DRAFT',
+      set: { status: 'FINALIZED', finalizedAt: new Date(), finalizedBy: user.id },
+      action: 'FINALIZE',
+      actorId: user.id,
+      changes: { fromStatus: 'DRAFT', toStatus: 'FINALIZED' },
+    });
+    if (!updated) {
+      throw new ConflictException('Report is not editable or revision changed; reload the report');
+    }
+    return {
+      id: updated._id,
+      status: updated.status,
+      revision: updated.revision,
+      finalizedAt: updated.finalizedAt ?? null,
+    };
+  }
+
+  /** Mục 67: công bố báo cáo đã chốt (FINALIZED -> PUBLISHED) cho thành viên xem theo quyền. */
+  async publish(
+    rawProjectId: string,
+    reportId: string,
+    revision: number,
+    user: AuthenticatedUser,
+  ): Promise<ReportStatusTransitionResult> {
+    const projectId = this.normalizeProjectId(rawProjectId);
+    await this.access.require(user, projectId, 'report.publish');
+    const report = await this.findReportOrThrow(projectId, reportId);
+    if (report.status === 'DRAFT') {
+      throw new ConflictException('Cần chốt báo cáo trước khi công bố.');
+    }
+    if (report.status !== 'FINALIZED') {
+      throw new ConflictException('Báo cáo đã được công bố.');
+    }
+    const updated = await this.repository.transitionByRevision({
+      reportId,
+      projectId,
+      revision,
+      fromStatus: 'FINALIZED',
+      set: { status: 'PUBLISHED', publishedAt: new Date(), publishedBy: user.id },
+      action: 'PUBLISH',
+      actorId: user.id,
+      changes: { fromStatus: 'FINALIZED', toStatus: 'PUBLISHED' },
+    });
+    if (!updated) {
+      throw new ConflictException('Report status or revision changed; reload the report');
+    }
+    return {
+      id: updated._id,
+      status: updated.status,
+      revision: updated.revision,
+      finalizedAt: updated.finalizedAt ?? null,
+      publishedAt: updated.publishedAt ?? null,
+    };
+  }
+
+  /**
+   * Mục 64: Owner ghi/sửa/xóa nhận xét cho một thành viên trong báo cáo dự án (chỉ khi còn nháp).
+   * Nội dung rỗng = xóa nhận xét. Lịch sử thay đổi nằm trong auditEvents (MEMBER_COMMENT).
+   */
+  async upsertMemberComment(
+    rawProjectId: string,
+    reportId: string,
+    rawMemberId: string,
+    revision: number,
+    rawContent: string,
+    user: AuthenticatedUser,
+  ): Promise<MemberCommentResult> {
+    const projectId = this.normalizeProjectId(rawProjectId);
+    await this.access.require(user, projectId, 'report.update');
+    const memberId = (rawMemberId ?? '').trim();
+    if (!memberId || memberId.length > 120) {
+      throw new BadRequestException('Invalid memberId');
+    }
+    const report = await this.findReportOrThrow(projectId, reportId);
+    if (report.type !== 'PROJECT') {
+      throw new BadRequestException(
+        'Nhận xét theo thành viên chỉ dùng cho báo cáo dự án; báo cáo cá nhân dùng ownerComment.',
+      );
+    }
+    if (report.status !== 'DRAFT') {
+      throw new ConflictException('Report is not editable or revision changed; reload the report');
+    }
+    const memberIds = new Set(report.snapshot.tasks.map((t) => t.assigneeId));
+    if (!memberIds.has(memberId)) {
+      throw new BadRequestException('Thành viên không có công việc trong snapshot của báo cáo này.');
+    }
+
+    const content = (rawContent ?? '').trim();
+    const now = new Date();
+    const existing = (report.memberComments ?? []).filter((c) => c.memberId !== memberId);
+    const next: ReportMemberCommentRecord[] = content
+      ? [...existing, { memberId, content, updatedBy: user.id, updatedAt: now }]
+      : existing;
+
+    const updated = await this.repository.transitionByRevision({
+      reportId,
+      projectId,
+      revision,
+      fromStatus: 'DRAFT',
+      set: { memberComments: next },
+      action: 'MEMBER_COMMENT',
+      actorId: user.id,
+      changes: { memberId, memberComment: content },
+    });
+    if (!updated) {
+      throw new ConflictException('Report is not editable or revision changed; reload the report');
+    }
+    return { id: updated._id, revision: updated.revision, memberComments: updated.memberComments ?? next };
+  }
+
+  /**
+   * Chia sẻ báo cáo CÁ NHÂN cho thành viên khác xem (quyền `report.share`).
+   * Thay toàn bộ danh sách; rỗng = thu hồi hết. Người được chia sẻ cần thêm quyền
+   * `report.read.shared` và chỉ xem được khi báo cáo đã công bố (theo `canReadReport`).
+   * Người ngoài dự án không gọi được API nào của dự án (guard thành viên), nên chia sẻ không mở
+   * quyền cho người ngoài.
+   */
+  async shareReport(
+    rawProjectId: string,
+    reportId: string,
+    revision: number,
+    rawViewerIds: string[],
+    user: AuthenticatedUser,
+  ): Promise<ReportShareResult> {
+    const projectId = this.normalizeProjectId(rawProjectId);
+    await this.access.require(user, projectId, 'report.share');
+    const report = await this.findReportOrThrow(projectId, reportId);
+    if (report.type !== 'PERSONAL') {
+      throw new BadRequestException(
+        'Chỉ chia sẻ được báo cáo cá nhân; báo cáo dự án hiển thị theo quyền report.read.project.',
+      );
+    }
+    const viewerIds = [...new Set((rawViewerIds ?? []).map((id) => (typeof id === 'string' ? id.trim() : '')))];
+    if (viewerIds.some((id) => !id || id.length > 120)) {
+      throw new BadRequestException('Invalid viewerIds');
+    }
+    // Người được đánh giá đã tự xem báo cáo của mình (report.read.own), không cần cấp thêm.
+    const grants = viewerIds.filter((id) => id !== report.subjectUserId);
+    const updated = await this.repository.setViewerGrantsByRevision({
+      reportId,
+      projectId,
+      revision,
+      viewerIds: grants,
+      actorId: user.id,
+    });
+    if (!updated) {
+      throw new ConflictException('Report is not editable or revision changed; reload the report');
+    }
+    return { id: updated._id, revision: updated.revision, viewerGrants: updated.viewerGrants ?? grants };
+  }
+
+  private async findReportOrThrow(projectId: string, reportId: string): Promise<ReportRecord> {
+    if (!Types.ObjectId.isValid(reportId)) {
+      throw new NotFoundException('Report not found');
+    }
+    const report = await this.repository.findByIdInProject(reportId, projectId);
+    if (!report) {
+      throw new NotFoundException('Report not found');
+    }
+    return report;
+  }
+
+  private ownMemberComment(
+    report: ReportRecord,
+    userId: string,
+  ): { myMemberComment?: { content: string; updatedAt: Date } } {
+    if (report.status !== 'PUBLISHED') return {};
+    const own = (report.memberComments ?? []).find((c) => c.memberId === userId);
+    return own ? { myMemberComment: { content: own.content, updatedAt: own.updatedAt } } : {};
   }
 
   async remove(

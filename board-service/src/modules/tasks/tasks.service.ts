@@ -56,6 +56,11 @@ export class TasksService {
     const startDate = taskDay(dto.startDate, 'startDate');
     const dueDate = taskDay(dto.dueDate, 'dueDate', true);
     assertDateOrder(startDate, dueDate);
+    const assigneeId = dto.assigneeId ?? access.userId;
+    if (access.role === ProjectRole.MEMBER && assigneeId !== access.userId) {
+      throw new ForbiddenException('Members can only assign new tasks to themselves');
+    }
+    await this.assertValidAssignee(projectId, assigneeId, access);
     const now = new Date();
     const draft = {
       _id: new ObjectId(),
@@ -67,8 +72,8 @@ export class TasksService {
       status: 'TODO',
       startDate,
       dueDate,
-      assigneeId: null,
-      assignedAt: null,
+      assigneeId,
+      assignedAt: now,
       dependsOnTaskIds: [],
       version: 1,
       createdBy: access.userId,
@@ -90,6 +95,8 @@ export class TasksService {
         ...placement,
         startDate,
         dueDate,
+        assigneeId,
+        assignedAt: now,
         createdBy: task.createdBy,
       };
       const changes = Object.fromEntries(
@@ -180,15 +187,7 @@ export class TasksService {
   ) {
     assertTaskWriter(access);
     this.assertAssignable(await this.store.get(projectId, taskId), dto, access);
-    if (dto.assigneeId !== access.userId) {
-      const role = await this.workspace.getAssigneeRole(
-        projectId,
-        dto.assigneeId,
-        access.authorization,
-      );
-      if (!canWrite(role))
-        throw new ForbiddenException('A Viewer cannot be assigned a task');
-    }
+    await this.assertValidAssignee(projectId, dto.assigneeId, access);
     return this.store.transaction(projectId, async (session) => {
       const task = await this.store.get(projectId, taskId, session);
       this.assertAssignable(task, dto, access);
@@ -430,6 +429,18 @@ export class TasksService {
       )
       .sort({ _id: 1 })
       .toArray();
+  }
+
+  private async assertValidAssignee(
+    projectId: string,
+    assigneeId: string,
+    access: ProjectAccessContext,
+  ): Promise<void> {
+    if (assigneeId === access.userId) return;
+    const role = await this.workspace.getAssigneeRole(projectId, assigneeId, access.authorization);
+    if (!canWrite(role)) {
+      throw new ForbiddenException('A Viewer cannot be assigned a task');
+    }
   }
 
   private assertAssignable(

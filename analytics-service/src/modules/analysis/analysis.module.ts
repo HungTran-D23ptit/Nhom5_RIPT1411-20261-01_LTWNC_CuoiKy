@@ -1,67 +1,114 @@
-import { Controller, Get, Injectable, Module, Param, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Injectable, Module, Optional, Param, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectConnection } from '@nestjs/mongoose';
-import { Connection, mongo } from 'mongoose';
+import { Connection, Types } from 'mongoose';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CommonModule } from '../../common/common.module';
 import { AnalyticsPermissionsService } from '../../common/access/analytics-permissions.service';
 import { AuthUser } from '../../common/decorators/auth-user.decorator';
 import { AuthenticatedUser } from '../../common/auth/auth.types';
-import { AnalysisTask, calculateOverview, TASK_PRIORITIES, TaskPriority, TaskStatus, validateSourceTasks } from './analysis.calculator';
-import { completionUser, taskResultLookup, workAssignees, workIds, WorkTask } from './work-task-data';
+import { AnalysisTask, calculateOverview, validateSourceTasks } from './analysis.calculator';
+import {
+  buildTaskTraces,
+  mapWorkTasks,
+  SourceDataQuality,
+  TaskSourceResult,
+  WorkEvidenceRecord,
+  WorkTaskRecord,
+  WorkTaskResultRecord,
+  WorkTimeEntryRecord,
+} from './board-task.source';
+import type { TaskTrace } from './analysis.calculator';
 
-function iso(date?: Date | null): string | undefined {
-  return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
-}
-
-function reportStatus(status?: string): TaskStatus {
-  switch (status?.toUpperCase()) {
-    case 'BACKLOG': return 'BACKLOG';
-    case 'IN_PROGRESS': return 'IN_PROGRESS';
-    case 'IN_REVIEW':
-    case 'REVIEW': return 'IN_REVIEW';
-    case 'COMPLETED':
-    case 'DONE': return 'DONE';
-    default: return 'TODO';
-  }
-}
-
-function toAnalysisTask(task: WorkTask): AnalysisTask {
-  const status = reportStatus(task.status);
-  const approved = task.completedResult;
-  const pending = task.pendingResult;
-  const approvedSubmissionAt = iso(approved?.createdAt);
-  const approvedDueAt = iso(approved?.dueDateAtSubmission);
-  const pendingSubmissionAt = iso(pending?.createdAt);
-  const requirementIds = [task.requirementId, ...(task.requirementIds ?? [])].filter(Boolean).map(String);
-  return {
-    id: String(task._id),
-    title: task.title?.slice(0, 300),
-    note: task.description?.slice(0, 1000),
-    priority: TASK_PRIORITIES.find((priority: TaskPriority) => priority === task.priority),
-    requirements: [...new Set(requirementIds)].slice(0, 30),
-    assigneeId: status === 'DONE' ? completionUser(task) : workAssignees(task)[0] ?? null,
-    status,
-    dueAt: iso(task.dueDate) ?? null,
-    createdAt: iso(task.createdAt),
-    cancelled: task.cancelled === true || ['CANCELLED', 'CANCELED'].includes(task.status?.toUpperCase() ?? ''),
-    ...(pendingSubmissionAt && { currentSubmission: {
-      submittedAt: pendingSubmissionAt, dueAt: iso(pending?.dueDateAtSubmission),
-    } }),
-    ...(approvedSubmissionAt && approvedDueAt && { approvedSubmission: {
-      submittedAt: approvedSubmissionAt, dueAt: approvedDueAt, approvedAt: iso(approved?.review?.reviewedAt),
-    } }),
-  };
-}
+export const WORK_CONNECTION_NAME = 'work';
+const WORK_QUERY_TIMEOUT_MS = 1500;
 
 @Injectable()
 export class AnalysisSource {
   constructor(
     private readonly config: ConfigService,
-    @InjectConnection('work') private readonly work: Connection,
+    @Optional() @InjectConnection(WORK_CONNECTION_NAME) private readonly workConnection?: Connection,
   ) {}
 
   async tasks(projectId: string): Promise<AnalysisTask[]> {
+    return (await this.load(projectId)).tasks;
+  }
+
+  /** Development fixture cho `demo-analytics`; các dự án khác đọc trực tiếp Board (Work DB). */
+  async load(projectId: string): Promise<TaskSourceResult> {
+    const fixture = this.developmentFixture(projectId);
+    if (fixture) return { tasks: fixture };
+    return this.loadFromBoard(projectId);
+  }
+
+  private async loadFromBoard(projectId: string): Promise<TaskSourceResult> {
+    const db = this.workConnection?.db;
+    if (!db) throw new ServiceUnavailableException('Board work database is unavailable');
+    const projectIds: (string | Types.ObjectId)[] = Types.ObjectId.isValid(projectId)
+      ? [projectId, new Types.ObjectId(projectId)]
+      : [projectId];
+    try {
+      const rawTasks = await db
+        .collection<WorkTaskRecord>('tasks')
+        .find(
+          { projectId: { $in: projectIds }, deletedAt: null } as never,
+          {
+            projection: { _id: 1, title: 1, status: 1, priority: 1, dueDate: 1, dueDateHistory: 1, createdAt: 1, assigneeId: 1, assigneeIds: 1, cancelled: 1 },
+            maxTimeMS: WORK_QUERY_TIMEOUT_MS,
+          },
+        )
+        .toArray();
+      const taskIds = rawTasks.map((t) => String(t._id));
+      const rawResults = taskIds.length
+        ? await db
+            .collection<WorkTaskResultRecord>('task_results')
+            .find(
+              { projectId: { $in: projectIds }, taskId: { $in: taskIds }, status: { $in: ['PENDING', 'APPROVED'] } } as never,
+              { projection: { _id: 0, taskId: 1, attempt: 1, status: 1, createdAt: 1, 'review.reviewedAt': 1 }, maxTimeMS: WORK_QUERY_TIMEOUT_MS },
+            )
+            .toArray()
+        : [];
+      const traces = await this.loadTraces(db, projectIds, taskIds);
+      return mapWorkTasks(rawTasks, rawResults, traces);
+    } catch {
+      throw new ServiceUnavailableException('Board work database query failed');
+    }
+  }
+
+  /**
+   * Mục 63: dấu vết thời gian (time_entries) và minh chứng (evidences) theo task.
+   * Lỗi đọc phần này không chặn báo cáo: trả `null` để snapshot đánh dấu `traceUnavailable`.
+   */
+  private async loadTraces(
+    db: NonNullable<Connection['db']>,
+    projectIds: (string | Types.ObjectId)[],
+    taskIds: string[],
+  ): Promise<Map<string, TaskTrace> | null> {
+    if (!taskIds.length) return new Map();
+    try {
+      const [timeEntries, evidences] = await Promise.all([
+        db
+          .collection<WorkTimeEntryRecord>('time_entries')
+          .find(
+            { projectId: { $in: projectIds }, taskId: { $in: taskIds }, endedAt: { $ne: null } } as never,
+            { projection: { _id: 0, taskId: 1, durationSeconds: 1 }, maxTimeMS: WORK_QUERY_TIMEOUT_MS },
+          )
+          .toArray(),
+        db
+          .collection<WorkEvidenceRecord>('evidences')
+          .find(
+            { projectId: { $in: projectIds }, taskId: { $in: taskIds } } as never,
+            { projection: { _id: 0, taskId: 1, status: 1 }, maxTimeMS: WORK_QUERY_TIMEOUT_MS },
+          )
+          .toArray(),
+      ]);
+      return buildTaskTraces(timeEntries, evidences);
+    } catch {
+      return null;
+    }
+  }
+
+  private developmentFixture(projectId: string): AnalysisTask[] | null {
     if (
       this.config.get('ANALYTICS_DEV_MODE') === true &&
       this.config.get('NODE_ENV') === 'development' &&
@@ -70,6 +117,7 @@ export class AnalysisSource {
       return [
         {
           id: 'demo-task-1',
+          trace: { trackedSeconds: 19800, timeEntryCount: 3, evidenceCount: 2, approvedEvidenceCount: 2 }, // mục 63: dấu vết mẫu (bấm giờ + minh chứng)
           title: 'Thiết kế schema báo cáo snapshot bất biến',
           priority: 'HIGH',
           requirements: [
@@ -89,6 +137,7 @@ export class AnalysisSource {
         },
         {
           id: 'demo-task-2',
+          trace: { trackedSeconds: 10800, timeEntryCount: 2, evidenceCount: 1, approvedEvidenceCount: 1 }, // mục 63: dấu vết mẫu (bấm giờ + minh chứng)
           title: 'Xây dựng bộ lọc khoảng ngày giờ Việt Nam',
           priority: 'MEDIUM',
           requirements: [
@@ -108,6 +157,7 @@ export class AnalysisSource {
         },
         {
           id: 'demo-task-3',
+          trace: { trackedSeconds: 9000, timeEntryCount: 2, evidenceCount: 1, approvedEvidenceCount: 0 }, // mục 63: dấu vết mẫu (bấm giờ + minh chứng)
           title: 'Đồng bộ giao diện danh sách & lịch sử phiên bản',
           priority: 'HIGH',
           requirements: [
@@ -125,6 +175,7 @@ export class AnalysisSource {
         },
         {
           id: 'demo-task-4',
+          trace: { trackedSeconds: 2700, timeEntryCount: 1, evidenceCount: 0, approvedEvidenceCount: 0 }, // mục 63: dấu vết mẫu (bấm giờ + minh chứng)
           title: 'Tích hợp đối soát khóa chuỗi phiên bản báo cáo',
           priority: 'URGENT',
           requirements: [
@@ -139,20 +190,7 @@ export class AnalysisSource {
         },
       ];
     }
-    try {
-      const tasks = await this.work.db!.collection('tasks').aggregate<WorkTask>([
-        { $match: { projectId: { $in: workIds(projectId) }, deletedAt: null } },
-        ...taskResultLookup('APPROVED'),
-        ...taskResultLookup('PENDING'),
-        { $sort: { _id: 1 } },
-      ], { maxTimeMS: 1500 }).toArray();
-      return tasks.map(toAnalysisTask);
-    } catch (error) {
-      if (error instanceof mongo.MongoError) {
-        throw new ServiceUnavailableException('Work task data is unavailable');
-      }
-      throw error;
-    }
+    return null;
   }
 }
 
@@ -165,10 +203,10 @@ export class AnalysisController {
     private readonly source: AnalysisSource,
   ) {}
 
-  private async loadValidatedTasks(projectId: string): Promise<AnalysisTask[]> {
-    const rawTasks = await this.source.tasks(projectId);
+  private async loadValidatedTasks(projectId: string): Promise<{ tasks: AnalysisTask[]; sourceQuality?: SourceDataQuality }> {
+    const { tasks: rawTasks, sourceQuality } = await this.source.load(projectId);
     try {
-      return validateSourceTasks(rawTasks);
+      return { tasks: validateSourceTasks(rawTasks), ...(sourceQuality ? { sourceQuality } : {}) };
     } catch {
       throw new ServiceUnavailableException('Task analytics source returned invalid data');
     }
@@ -192,10 +230,11 @@ export class AnalysisController {
     @AuthUser() user: AuthenticatedUser,
   ) {
     const context = await this.access.require(user, projectId, 'analytics.view');
-    const tasks = await this.loadValidatedTasks(projectId);
+    const { tasks, sourceQuality } = await this.loadValidatedTasks(projectId);
     return {
       ...calculateOverview(tasks),
       dataSource: context.mode === 'development' ? 'DEVELOPMENT_FIXTURE' : 'BOARD',
+      ...(sourceQuality ? { sourceQuality } : {}),
     };
   }
 
@@ -207,12 +246,12 @@ export class AnalysisController {
     @AuthUser() user: AuthenticatedUser,
   ) {
     await this.access.require(user, projectId, 'analytics.view');
-    const counts = new Map<string, number>();
-    for (const task of await this.loadValidatedTasks(projectId)) {
-      if (task.cancelled || task.status === 'DONE' || !task.assigneeId) continue;
-      counts.set(task.assigneeId, (counts.get(task.assigneeId) ?? 0) + 1);
-    }
-    return [...counts].map(([userId, taskCount]) => ({ userId, taskCount }));
+    const tasks = (await this.loadValidatedTasks(projectId)).tasks.filter((t) => !t.cancelled);
+    calculateOverview(tasks);
+    return [...new Set(tasks.map((t) => t.assigneeId))].map((userId) => ({
+      userId,
+      taskCount: tasks.filter((t) => t.assigneeId === userId).length,
+    }));
   }
 }
 

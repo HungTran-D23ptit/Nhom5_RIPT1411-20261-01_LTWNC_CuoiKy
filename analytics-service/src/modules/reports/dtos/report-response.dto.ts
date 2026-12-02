@@ -48,6 +48,15 @@ export class SnapshotDataQualityResponseDto {
 
   @ApiProperty({ type: [String], example: [] })
   excludedByMissingBasisTaskIds!: string[];
+
+  @ApiPropertyOptional({ example: 1, description: 'Board: số task bị loại khi chuyển đổi nguồn' })
+  sourceExcludedCount?: number;
+
+  @ApiPropertyOptional({ example: [{ taskId: 't-9', reason: 'MULTIPLE_ASSIGNEES' }], description: 'MULTIPLE_ASSIGNEES | UNASSIGNED | MISSING_DUE_DATE | UNSUPPORTED_STATUS | INVALID_RECORD' })
+  sourceExcludedTasks?: { taskId: string; reason: string }[];
+
+  @ApiPropertyOptional({ example: true, description: 'Board chưa lưu lịch sử hạn theo lần nộp; hạn áp dụng = hạn hiện tại' })
+  dueHistoryUnavailable?: boolean;
 }
 
 export class SnapshotOverviewResponseDto {
@@ -188,6 +197,15 @@ export class ReportDetailResponseDto extends ReportListItemResponseDto {
 
   @ApiProperty({ type: [String], example: [] })
   viewerGrants!: string[];
+
+  @ApiProperty({ type: [Object], example: [], description: 'Mục 64: nhận xét Owner theo từng thành viên (chỉ báo cáo dự án)' })
+  memberComments!: Record<string, unknown>[];
+
+  @ApiProperty({ nullable: true, example: null, description: 'Mục 65: thời điểm chốt' })
+  finalizedAt!: string | null;
+
+  @ApiProperty({ nullable: true, example: null, description: 'Mục 67: thời điểm công bố' })
+  publishedAt!: string | null;
 }
 
 export class ReportUpdateResultDto {

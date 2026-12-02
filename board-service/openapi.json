@@ -1272,7 +1272,7 @@
     "/work/projects/{projectId}/tasks": {
       "post": {
         "operationId": "TasksController_create",
-        "summary": "Create an unassigned task",
+        "summary": "Create a task with one assignee and a due date",
         "parameters": [
           {
             "name": "projectId",
@@ -3674,6 +3674,11 @@
           "dueDate": {
             "type": "string",
             "example": "2026-12-05"
+          },
+          "assigneeId": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Defaults to the task creator"
           }
         },
         "required": [

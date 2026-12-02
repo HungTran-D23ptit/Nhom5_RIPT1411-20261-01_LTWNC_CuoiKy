@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -32,6 +32,14 @@ import {
   ReportVersionHistoryResponseDto,
 } from '../dtos/report-response.dto';
 import { UpdateReportDto } from '../dtos/update-report.dto';
+import {
+  MemberCommentDto,
+  MemberCommentResultDto,
+  ReportRevisionDto,
+  ReportShareResultDto,
+  ShareReportDto,
+  ReportStatusTransitionResultDto,
+} from '../dtos/report-workflow.dto';
 import { ReportsService } from '../services/reports.service';
 
 @ApiTags('Reports')
@@ -173,6 +181,76 @@ export class ReportsController {
     @AuthUser() user: AuthenticatedUser,
   ) {
     return this.reportsService.update(projectId, reportId, dto, user);
+  }
+
+  @Post(':reportId/finalize')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Finalize a DRAFT report (DRAFT -> FINALIZED); content becomes locked' })
+  @ApiParam({ name: 'projectId', example: 'demo-analytics' })
+  @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
+  @ApiOkResponse({ type: SwaggerResponse(ReportStatusTransitionResultDto) })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto })
+  @ApiConflictResponse({ type: ApiErrorResponseDto, description: 'Report is not DRAFT or revision mismatch' })
+  finalize(
+    @Param('projectId') projectId: string,
+    @Param('reportId') reportId: string,
+    @Body() dto: ReportRevisionDto,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.reportsService.finalize(projectId, reportId, dto.revision, user);
+  }
+
+  @Post(':reportId/publish')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Publish a FINALIZED report (FINALIZED -> PUBLISHED) to members per permissions' })
+  @ApiParam({ name: 'projectId', example: 'demo-analytics' })
+  @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
+  @ApiOkResponse({ type: SwaggerResponse(ReportStatusTransitionResultDto) })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto })
+  @ApiConflictResponse({ type: ApiErrorResponseDto, description: 'Report is not FINALIZED or revision mismatch' })
+  publish(
+    @Param('projectId') projectId: string,
+    @Param('reportId') reportId: string,
+    @Body() dto: ReportRevisionDto,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.reportsService.publish(projectId, reportId, dto.revision, user);
+  }
+
+  @Put(':reportId/member-comments/:memberId')
+  @ApiOperation({ summary: 'Set (or clear with empty content) the Owner comment for one member in a DRAFT project report' })
+  @ApiParam({ name: 'projectId', example: 'demo-analytics' })
+  @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
+  @ApiParam({ name: 'memberId', example: 'demo-member-1' })
+  @ApiOkResponse({ type: SwaggerResponse(MemberCommentResultDto) })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto })
+  @ApiConflictResponse({ type: ApiErrorResponseDto, description: 'Report is not DRAFT or revision mismatch' })
+  upsertMemberComment(
+    @Param('projectId') projectId: string,
+    @Param('reportId') reportId: string,
+    @Param('memberId') memberId: string,
+    @Body() dto: MemberCommentDto,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.reportsService.upsertMemberComment(projectId, reportId, memberId, dto.revision, dto.content, user);
+  }
+
+  @Put(':reportId/viewers')
+  @ApiOperation({ summary: 'Share a PERSONAL report: replace the list of members allowed to view it (empty revokes all)' })
+  @ApiParam({ name: 'projectId', example: 'demo-analytics' })
+  @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
+  @ApiOkResponse({ type: SwaggerResponse(ReportShareResultDto) })
+  @ApiBadRequestResponse({ type: ApiErrorResponseDto })
+  @ApiNotFoundResponse({ type: ApiErrorResponseDto })
+  @ApiConflictResponse({ type: ApiErrorResponseDto, description: 'Revision mismatch' })
+  share(
+    @Param('projectId') projectId: string,
+    @Param('reportId') reportId: string,
+    @Body() dto: ShareReportDto,
+    @AuthUser() user: AuthenticatedUser,
+  ) {
+    return this.reportsService.shareReport(projectId, reportId, dto.revision, dto.viewerIds, user);
   }
 
   @Delete(':reportId')

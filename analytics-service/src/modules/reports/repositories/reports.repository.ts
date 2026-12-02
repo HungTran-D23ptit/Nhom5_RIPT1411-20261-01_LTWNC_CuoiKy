@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Model } from 'mongoose';
-import { ReportTaskReferences } from './report-task-references';
+import { Model } from 'mongoose';
 import {
   CreateReportInput,
   ReportAuditChangesRecord,
@@ -14,7 +13,9 @@ import { ReportSeries, ReportSeriesDocument } from '../schemas/report-series.sch
 import {
   REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
   Report,
+  ReportAuditAction,
   ReportDocument,
+  ReportStatus,
 } from '../schemas/report.schema';
 
 function isMongoDuplicateKeyError(error: unknown): boolean {
@@ -62,7 +63,6 @@ export class ReportsRepository {
     private readonly seriesModel?: Model<ReportSeriesDocument>,
     @Optional()
     lockOptions?: ReportsRepositoryLockOptions,
-    private readonly taskReferences?: ReportTaskReferences,
   ) {
     this.lockLeaseMs = Math.max(100, lockOptions?.lockLeaseMs ?? DEFAULT_SERIES_LOCK_LEASE_MS);
     this.nowMs = lockOptions?.now ?? (() => Date.now());
@@ -532,12 +532,7 @@ export class ReportsRepository {
 
     let createdObj: ReportRecord;
     try {
-      const insert = async (session?: ClientSession) => session
-        ? (await this.reportModel.create([input], { session }))[0]
-        : this.reportModel.create(input);
-      const created = this.taskReferences
-        ? await this.taskReferences.write(input.projectId, input.snapshot, insert)
-        : await insert();
+      const created = await this.reportModel.create(input);
       createdObj = created.toObject() as unknown as ReportRecord;
     } catch (error: unknown) {
       if (this.seriesModel && reservationLinkId) {
@@ -749,6 +744,86 @@ export class ReportsRepository {
     return { _id: updated._id, revision: updated.revision };
   }
 
+  /**
+   * Cập nhật nguyên tử một báo cáo đang ở `fromStatus` với đúng `revision` mong đợi
+   * (dùng cho chốt — mục 65, công bố — mục 67, nhận xét thành viên — mục 64).
+   * Trả về `null` khi trạng thái hoặc revision đã thay đổi (để service trả 409).
+   */
+  async transitionByRevision(params: {
+    reportId: string;
+    projectId: string;
+    revision: number;
+    fromStatus: ReportStatus;
+    set: Record<string, unknown>;
+    action: ReportAuditAction;
+    actorId: string;
+    changes: ReportAuditChangesRecord;
+  }): Promise<ReportRecord | null> {
+    const updated = await this.reportModel
+      .findOneAndUpdate(
+        {
+          _id: params.reportId,
+          projectId: params.projectId,
+          status: params.fromStatus,
+          revision: params.revision,
+        },
+        {
+          $set: params.set,
+          $inc: { revision: 1 },
+          $push: {
+            auditEvents: {
+              action: params.action,
+              actorId: params.actorId,
+              at: new Date(),
+              revision: params.revision,
+              changes: params.changes,
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      )
+      .lean();
+    return (updated as unknown as ReportRecord) ?? null;
+  }
+
+  /**
+   * Mục chia sẻ báo cáo cá nhân: thay danh sách người được xem (`viewerGrants`) theo đúng revision.
+   * Không đổi nội dung báo cáo nên áp dụng được ở mọi trạng thái; chỉ báo cáo PERSONAL.
+   */
+  async setViewerGrantsByRevision(params: {
+    reportId: string;
+    projectId: string;
+    revision: number;
+    viewerIds: string[];
+    actorId: string;
+  }): Promise<ReportRecord | null> {
+    const updated = await this.reportModel
+      .findOneAndUpdate(
+        {
+          _id: params.reportId,
+          projectId: params.projectId,
+          type: 'PERSONAL',
+          revision: params.revision,
+        },
+        {
+          $set: { viewerGrants: params.viewerIds },
+          $inc: { revision: 1 },
+          $push: {
+            auditEvents: {
+              action: 'SHARE',
+              actorId: params.actorId,
+              at: new Date(),
+              revision: params.revision,
+              changes: { viewerIds: params.viewerIds },
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      )
+      .lean();
+    return (updated as unknown as ReportRecord) ?? null;
+  }
+
   async refreshDraftByRevision(params: {
     reportId: string;
     projectId: string;
@@ -765,7 +840,7 @@ export class ReportsRepository {
       invalidatedAiStatus: params.invalidatedAiStatus,
     };
 
-    const refresh = async (session?: ClientSession) => this.reportModel
+    const updated = await this.reportModel
       .findOneAndUpdate(
         {
           _id: params.reportId,
@@ -790,13 +865,10 @@ export class ReportsRepository {
             },
           },
         },
-        { new: true, runValidators: true, ...(session ? { session } : {}) },
+        { new: true, runValidators: true },
       )
       .lean();
 
-    const updated = this.taskReferences
-      ? await this.taskReferences.write(params.projectId, params.snapshot, refresh)
-      : await refresh();
     return (updated as unknown as ReportRecord | null) ?? null;
   }
 

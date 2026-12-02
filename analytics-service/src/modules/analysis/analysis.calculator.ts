@@ -26,19 +26,30 @@ export interface ApprovedTaskSubmission {
   approvedAt?: string;
 }
 
+/** Mục 63: tổng thời gian đã bấm giờ và số minh chứng gắn với công việc (đọc từ Work DB). */
+export interface TaskTrace {
+  trackedSeconds: number;
+  timeEntryCount: number;
+  evidenceCount: number;
+  approvedEvidenceCount: number;
+}
+
+const TASK_TRACE_KEYS = ['trackedSeconds', 'timeEntryCount', 'evidenceCount', 'approvedEvidenceCount'] as const;
+
 export interface AnalysisTask {
   id: string;
   title?: string;
   priority?: TaskPriority;
   requirements?: string[];
   note?: string;
-  assigneeId: string | null;
+  assigneeId: string;
   status: TaskStatus;
-  dueAt: string | null;
+  dueAt: string;
   createdAt?: string;
   cancelled?: boolean;
   currentSubmission?: CurrentTaskSubmission;
   approvedSubmission?: ApprovedTaskSubmission;
+  trace?: TaskTrace;
 }
 
 export interface OverviewMetrics {
@@ -85,7 +96,7 @@ export interface ProjectReportSummaryMetrics {
 export interface ProjectUrgentTaskItem {
   taskId: string;
   title: string | null;
-  assigneeId: string | null;
+  assigneeId: string;
   status: TaskStatus;
   priority: TaskPriority;
   dueAt: string;
@@ -133,7 +144,7 @@ export interface PersonalTaskAssessmentItem {
   note: string | null;
   status: TaskStatus;
   createdAt: string | null;
-  effectiveDueAt: string | null;
+  effectiveDueAt: string;
   submittedAt: string | null;
   approvedAt: string | null;
   lateHours: number | null;
@@ -175,6 +186,12 @@ export interface SnapshotDataQuality {
   missingApprovedAtCount: number;
   excludedByMissingBasisCount: number;
   excludedByMissingBasisTaskIds: string[];
+  /** Board-only: task bị loại khi chuyển đổi nguồn (nhiều người phụ trách, thiếu hạn...). */
+  sourceExcludedCount?: number;
+  sourceExcludedTasks?: { taskId: string; reason: string }[];
+  /** Board-only: nguồn chưa lưu lịch sử hạn theo lần nộp, hạn áp dụng = hạn hiện tại của task. */
+  dueHistoryUnavailable?: boolean;
+  traceUnavailable?: boolean;
 }
 
 const ISO_TIMESTAMP_PATTERN =
@@ -274,8 +291,7 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
     }
 
     const id = typeof item.id === 'string' ? item.id.trim() : '';
-    const assigneeId = item.assigneeId === null ? null :
-      typeof item.assigneeId === 'string' ? item.assigneeId.trim() : '';
+    const assigneeId = typeof item.assigneeId === 'string' ? item.assigneeId.trim() : '';
     const status = item.status;
     const dueAt = item.dueAt;
 
@@ -287,13 +303,13 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
     }
     seenIds.add(id);
 
-    if (assigneeId !== null && (!assigneeId || assigneeId.length > 120)) {
+    if (!assigneeId || assigneeId.length > 120) {
       throw new Error(`Task ${id} must have a valid assigneeId`);
     }
     if (typeof status !== 'string' || !(TASK_STATUSES as readonly string[]).includes(status)) {
       throw new Error(`Task ${id} has unsupported status`);
     }
-    if (dueAt !== null && !isValidIsoTimestamp(dueAt)) {
+    if (!isValidIsoTimestamp(dueAt)) {
       throw new Error(`Task ${id} has invalid dueAt ISO timestamp`);
     }
     if (item.createdAt !== undefined && item.createdAt !== null && !isValidIsoTimestamp(item.createdAt)) {
@@ -382,6 +398,24 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
       };
     }
 
+    let trace: TaskTrace | undefined;
+    if (item.trace !== undefined && item.trace !== null) {
+      if (!isPlainRecord(item.trace)) {
+        throw new Error(`Task ${id} trace must be an object`);
+      }
+      const rawTrace = item.trace;
+      const values = TASK_TRACE_KEYS.map((key) => rawTrace[key]);
+      if (values.some((v) => typeof v !== 'number' || !Number.isInteger(v) || v < 0)) {
+        throw new Error(`Task ${id} trace values must be non-negative integers`);
+      }
+      trace = {
+        trackedSeconds: rawTrace.trackedSeconds as number,
+        timeEntryCount: rawTrace.timeEntryCount as number,
+        evidenceCount: rawTrace.evidenceCount as number,
+        approvedEvidenceCount: rawTrace.approvedEvidenceCount as number,
+      };
+    }
+
     normalized.push({
       id,
       ...(title ? { title } : {}),
@@ -395,6 +429,7 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
       ...(item.cancelled !== undefined ? { cancelled: item.cancelled } : {}),
       ...(currentSubmission ? { currentSubmission } : {}),
       ...(approvedSubmission ? { approvedSubmission } : {}),
+      ...(trace ? { trace } : {}),
     });
   }
 
@@ -540,7 +575,7 @@ export function calculateOverview(source: AnalysisTask[], now = Date.now()): Ove
     completionRate: tasks.length ? Math.round((done.length / tasks.length) * 10000) / 100 : 0,
     inProgress: tasks.filter((t) => ['IN_PROGRESS', 'IN_REVIEW'].includes(t.status)).length,
     overdueUnsubmitted: tasks.filter(
-      (t) => !['DONE', 'IN_REVIEW'].includes(t.status) && !!t.dueAt && Date.parse(t.dueAt) < now,
+      (t) => !['DONE', 'IN_REVIEW'].includes(t.status) && Date.parse(t.dueAt) < now,
     ).length,
     byStatus,
     scoredTaskCount: scored.length,
@@ -725,8 +760,8 @@ export function calculateProjectInsights(
   const byMember = new Map<string, ProjectMemberBreakdownItem>();
 
   for (const { task, eval: ev } of assessments) {
-    let member = task.assigneeId ? byMember.get(task.assigneeId) : undefined;
-    if (!member && task.assigneeId) {
+    let member = byMember.get(task.assigneeId);
+    if (!member) {
       member = {
         assigneeId: task.assigneeId,
         totalAssigned: 0,
@@ -742,27 +777,27 @@ export function calculateProjectInsights(
       byMember.set(task.assigneeId, member);
     }
 
-    if (member) member.totalAssigned += 1;
+    member.totalAssigned += 1;
     if (ev.processingHours !== null) processingDurations.push(ev.processingHours);
     if (ev.reviewWaitHours !== null) reviewWaitDurations.push(ev.reviewWaitHours);
 
     if (task.status === 'BACKLOG' || task.status === 'TODO') {
       notStartedCount += 1;
-      if (member) member.notStartedCount += 1;
+      member.notStartedCount += 1;
     } else if (task.status === 'IN_PROGRESS') {
       inProgressOnlyCount += 1;
-      if (member) member.inProgressCount += 1;
+      member.inProgressCount += 1;
     } else if (task.status === 'IN_REVIEW') {
       awaitingReviewCount += 1;
-      if (member) member.awaitingReviewCount += 1;
+      member.awaitingReviewCount += 1;
     } else if (task.status === 'DONE') {
-      if (member) member.doneCount += 1;
+      member.doneCount += 1;
       if (ev.timelinessLabel === 'ON_TIME') {
         approvedOnTimeCount += 1;
-        if (member) member.approvedOnTimeCount += 1;
+        member.approvedOnTimeCount += 1;
       } else if (ev.taskScore !== null) {
         approvedLateCount += 1;
-        if (member) member.approvedLateCount += 1;
+        member.approvedLateCount += 1;
       }
     }
 
@@ -770,7 +805,7 @@ export function calculateProjectInsights(
       const dueMs = Date.parse(task.dueAt);
       if (dueMs < referenceMs) {
         overdueUnsubmittedCount += 1;
-        if (member) member.overdueUnsubmittedCount += 1;
+        member.overdueUnsubmittedCount += 1;
         const overdueHours = roundTwoDecimals((referenceMs - dueMs) / 3600000);
         const overdueDays = roundTwoDecimals((referenceMs - dueMs) / 86400000);
         urgentTasks.push({

@@ -5,7 +5,6 @@ import {
 } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, mongo } from 'mongoose';
-import { completionUser, taskResultLookup, workAssignees, workIds, WorkTask } from '../../analysis/work-task-data';
 import {
   CompletedLateTaskSummary,
   DashboardStats,
@@ -13,6 +12,7 @@ import {
   OverdueTaskSummary,
   TaskStatusCounts,
 } from '../dtos/dashboard-stats.dto';
+import { approvedTaskResultLookup, completionUser, workAssignees, workIds, WorkTask } from '../work-task-data';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STATUS_BUCKETS = {
@@ -48,7 +48,7 @@ export class DashboardService {
     const tasks = this.connection.db.collection('tasks').aggregate<WorkTask>(
       [
         { $match: { projectId: { $in: workIds(projectId) }, deletedAt: null } },
-        ...taskResultLookup('APPROVED'),
+        ...approvedTaskResultLookup(),
         {
           $project: {
             title: 1,

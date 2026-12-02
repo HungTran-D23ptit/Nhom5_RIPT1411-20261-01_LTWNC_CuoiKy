@@ -2,31 +2,16 @@ import { PipelineStage, Types } from 'mongoose';
 
 type WorkId = string | Types.ObjectId;
 
-export interface WorkTaskResult {
-  createdAt?: Date;
-  submittedBy?: WorkId;
-  dueDateAtSubmission?: Date | null;
-  review?: { reviewedAt?: Date };
-}
-
 export interface WorkTask {
   _id: WorkId;
   status?: string;
   title?: string;
-  description?: string;
-  priority?: string;
   dueDate?: Date | null;
-  createdAt?: Date | null;
   completedAt?: Date | null;
-  approvedAt?: Date | null;
   assigneeId?: WorkId | null;
   assigneeIds?: WorkId[];
   completedByUserId?: WorkId | null;
-  cancelled?: boolean;
-  requirementId?: WorkId | null;
-  requirementIds?: WorkId[];
-  completedResult?: WorkTaskResult;
-  pendingResult?: WorkTaskResult;
+  completedResult?: { submittedBy?: WorkId };
 }
 
 export function workIds(id: string): WorkId[] {
@@ -46,14 +31,7 @@ export function completionUser(task: WorkTask): string | null {
   return id ? String(id) : null;
 }
 
-export function taskResultLookup(
-  kind: 'APPROVED' | 'PENDING',
-): PipelineStage[] {
-  const completed = kind === 'APPROVED';
-  const output = completed ? 'completedResult' : 'pendingResult';
-  const taskStatuses = completed
-    ? ['DONE', 'COMPLETED']
-    : ['REVIEW', 'IN_REVIEW'];
+export function approvedTaskResultLookup(): PipelineStage[] {
   return [
     {
       $lookup: {
@@ -62,48 +40,36 @@ export function taskResultLookup(
           taskId: { $toString: '$_id' },
           project: { $toString: '$projectId' },
           eligible: {
-            $in: [{ $toUpper: { $ifNull: ['$status', ''] } }, taskStatuses],
+            $in: [{ $toUpper: { $ifNull: ['$status', ''] } }, ['DONE', 'COMPLETED']],
           },
           approval: { $ifNull: ['$approvedAt', '$completedAt', null] },
         },
         pipeline: [
           {
             $match: {
-              status: kind,
+              status: 'APPROVED',
               $expr: {
                 $and: [
                   '$$eligible',
                   { $eq: ['$taskId', '$$taskId'] },
                   { $eq: [{ $toString: '$projectId' }, '$$project'] },
-                  ...(completed
-                    ? [
-                        {
-                          $or: [
-                            { $eq: ['$$approval', null] },
-                            { $eq: ['$review.reviewedAt', '$$approval'] },
-                          ],
-                        },
-                      ]
-                    : []),
+                  {
+                    $or: [
+                      { $eq: ['$$approval', null] },
+                      { $eq: ['$review.reviewedAt', '$$approval'] },
+                    ],
+                  },
                 ],
               },
             },
           },
           { $sort: { attempt: -1, _id: -1 } },
           { $limit: 1 },
-          {
-            $project: {
-              _id: 0,
-              submittedBy: 1,
-              createdAt: 1,
-              dueDateAtSubmission: 1,
-              'review.reviewedAt': 1,
-            },
-          },
+          { $project: { _id: 0, submittedBy: 1 } },
         ],
-        as: output,
+        as: 'completedResult',
       },
     },
-    { $set: { [output]: { $first: `$${output}` } } },
+    { $set: { completedResult: { $first: '$completedResult' } } },
   ];
 }

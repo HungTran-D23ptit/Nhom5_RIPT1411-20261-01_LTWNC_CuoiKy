@@ -1,8 +1,6 @@
 # Analytics / Reports — mốc cơ bản
 
-Analytics đọc task Board cho Dashboard và nguồn snapshot báo cáo. Task đang mở được tính cho người đang phụ trách. Task hoàn thành được tính cho người nộp kết quả đã duyệt khi xác định được người đó. Quyền hiệu lực của API báo cáo cho dự án thật vẫn theo tiến độ tích hợp riêng. [Tích hợp quyền báo cáo](AUTH-INTEGRATION.md)
-
-Khi lưu snapshot thật, Analytics kiểm tra các task còn hoạt động trong cùng giao dịch ghi báo cáo. Board và Analytics dùng cùng MongoDB replica set. `TASK_REPORTS_DB` phải khớp tên database trong `MONGO_URI` của Analytics. [Cấu hình Work](../kế_hoạch_work_task_api.md)
+Nhánh tính năng: feature/analytics-reports (đã merge `origin/develop`). Đây là mốc demo Báo cáo/Phân tích để review; đã giữ đầy đủ module Dashboard tổng quan dự án từ `develop`, chưa tích hợp nguồn task Board thật cho Báo cáo và API quyền hiệu lực theo từng dự án.
 
 ## Chạy thử
 

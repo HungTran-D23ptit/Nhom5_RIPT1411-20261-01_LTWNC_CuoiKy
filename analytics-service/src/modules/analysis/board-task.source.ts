@@ -1,0 +1,329 @@
+import type { AnalysisTask, TaskPriority, TaskStatus, TaskTrace } from './analysis.calculator';
+import { TASK_PRIORITIES } from './analysis.calculator';
+
+/**
+ * Adapter đọc dữ liệu thật của Board (Work DB `ptit_groupwork_work`) theo contract hiện có:
+ * - `tasks`: { _id, projectId, title?, status?, priority?, dueDate?, dueDateHistory?, createdAt?, assigneeId?, assigneeIds?, cancelled?, deletedAt? }
+ *   (board-service `TaskReferenceService` chuẩn hóa status thiếu thành `TODO`, nộp chuyển `REVIEW`, duyệt chuyển `DONE`).
+ * - `task_results`: { taskId, projectId, attempt, submittedBy, status: PENDING | APPROVED | CHANGES_REQUESTED, review?: { reviewedAt }, createdAt }.
+ *
+ * Quy tắc đã chốt cho phân hệ Analytics:
+ * - Mỗi task chỉ có MỘT người phụ trách. Task có nhiều hơn 1 người (hợp `assigneeId` + `assigneeIds`) hoặc chưa gán
+ *   bị loại khỏi snapshot và ghi vào `dataQuality.sourceExcludedTasks` (không tự chọn người hộ).
+ * - Hạn áp dụng của một lần nộp = hạn có hiệu lực TẠI THỜI ĐIỂM NỘP, dựng lại từ `dueDateHistory`
+ *   (chốt với phần Task 30/11: sau khi tạo, hạn chỉ đổi qua luồng gia hạn đã duyệt và luôn ghi lịch sử).
+ *   Gia hạn được duyệt SAU lúc nộp không áp dụng cho lần nộp đó. Task không có lịch sử = hạn chưa từng đổi.
+ *   `dueHistoryUnavailable` luôn `false` với nguồn Board (giữ trường để tương thích snapshot cũ).
+ * - Không suy diễn mốc thiếu: DONE không có lần nộp APPROVED thì không có `approvedSubmission`; `approvedAt` chỉ lấy từ
+ *   `review.reviewedAt` tường minh.
+ */
+
+export const SOURCE_EXCLUSION_REASONS = [
+  'MULTIPLE_ASSIGNEES',
+  'UNASSIGNED',
+  'MISSING_DUE_DATE',
+  'UNSUPPORTED_STATUS',
+  'INVALID_RECORD',
+] as const;
+export type SourceExclusionReason = (typeof SOURCE_EXCLUSION_REASONS)[number];
+
+export interface SourceExcludedTask {
+  taskId: string;
+  reason: SourceExclusionReason;
+}
+
+export interface SourceDataQuality {
+  sourceExcludedCount: number;
+  sourceExcludedTasks: SourceExcludedTask[];
+  dueHistoryUnavailable: boolean;
+  /** `true` khi không đọc được bấm giờ / minh chứng (mục 63) — snapshot vẫn tạo, chỉ thiếu dấu vết. */
+  traceUnavailable?: boolean;
+}
+
+export interface TaskSourceResult {
+  tasks: AnalysisTask[];
+  sourceQuality?: SourceDataQuality;
+}
+
+export interface WorkTaskRecord {
+  _id?: unknown;
+  title?: unknown;
+  status?: unknown;
+  priority?: unknown;
+  dueDate?: unknown;
+  dueDateHistory?: unknown;
+  createdAt?: unknown;
+  assigneeId?: unknown;
+  assigneeIds?: unknown;
+  cancelled?: unknown;
+}
+
+export interface WorkTaskResultRecord {
+  taskId?: unknown;
+  attempt?: unknown;
+  status?: unknown;
+  createdAt?: unknown;
+  review?: { reviewedAt?: unknown } | null;
+}
+
+/** `time_entries` (mục 40): chỉ phiên đã dừng mới có `durationSeconds`. */
+export interface WorkTimeEntryRecord {
+  taskId?: unknown;
+  durationSeconds?: unknown;
+}
+
+/** `evidences` (phần minh chứng của Phương Anh). */
+export interface WorkEvidenceRecord {
+  taskId?: unknown;
+  status?: unknown;
+}
+
+/** Minh chứng đã rút lại hoặc bị thay thế không còn hiệu lực nên không tính. */
+const ACTIVE_EVIDENCE_STATUSES = new Set(['SUBMITTED', 'NEEDS_SUPPLEMENT', 'APPROVED']);
+
+/** Mục 63: gom tổng giờ đã bấm và số minh chứng theo từng task. */
+export function buildTaskTraces(
+  timeEntries: readonly WorkTimeEntryRecord[],
+  evidences: readonly WorkEvidenceRecord[],
+): Map<string, TaskTrace> {
+  const traces = new Map<string, TaskTrace>();
+  const get = (taskId: string): TaskTrace => {
+    let trace = traces.get(taskId);
+    if (!trace) {
+      trace = { trackedSeconds: 0, timeEntryCount: 0, evidenceCount: 0, approvedEvidenceCount: 0 };
+      traces.set(taskId, trace);
+    }
+    return trace;
+  };
+  for (const entry of timeEntries) {
+    const taskId = idToString(entry?.taskId);
+    const seconds = entry?.durationSeconds;
+    if (!taskId || typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) continue;
+    const trace = get(taskId);
+    trace.trackedSeconds += Math.round(seconds);
+    trace.timeEntryCount += 1;
+  }
+  for (const evidence of evidences) {
+    const taskId = idToString(evidence?.taskId);
+    const status = typeof evidence?.status === 'string' ? evidence.status : '';
+    if (!taskId || !ACTIVE_EVIDENCE_STATUSES.has(status)) continue;
+    const trace = get(taskId);
+    trace.evidenceCount += 1;
+    if (status === 'APPROVED') trace.approvedEvidenceCount += 1;
+  }
+  return traces;
+}
+
+const STATUS_MAP: Record<string, TaskStatus> = {
+  BACKLOG: 'BACKLOG',
+  TODO: 'TODO',
+  TO_DO: 'TODO',
+  IN_PROGRESS: 'IN_PROGRESS',
+  REVIEW: 'IN_REVIEW',
+  IN_REVIEW: 'IN_REVIEW',
+  DONE: 'DONE',
+  COMPLETED: 'DONE',
+};
+
+const MAX_TITLE_LENGTH = 300;
+
+export function idToString(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (value && typeof (value as { toHexString?: unknown }).toHexString === 'function') {
+    return (value as { toHexString(): string }).toHexString();
+  }
+  if (value !== null && value !== undefined && typeof (value as object).toString === 'function') {
+    const text = String(value);
+    return text === '[object Object]' ? '' : text.trim();
+  }
+  return '';
+}
+
+function toIso(value: unknown): string | undefined {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const ms = Date.parse(value);
+    return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+  }
+  return undefined;
+}
+
+function normalizeStatus(value: unknown): TaskStatus | null {
+  // Board coi status thiếu là TODO (TaskReferenceService.normalizeStatus).
+  if (value === undefined || value === null || value === '') return 'TODO';
+  if (typeof value !== 'string') return null;
+  return STATUS_MAP[value.trim().toUpperCase().replace(/[\s-]+/g, '_')] ?? null;
+}
+
+function normalizePriority(value: unknown): TaskPriority | undefined {
+  if (typeof value !== 'string') return undefined;
+  const upper = value.trim().toUpperCase();
+  return (TASK_PRIORITIES as readonly string[]).includes(upper) ? (upper as TaskPriority) : undefined;
+}
+
+function collectAssignees(task: WorkTaskRecord): string[] {
+  const ids = new Set<string>();
+  if (typeof task.assigneeId === 'string' && task.assigneeId.trim()) ids.add(task.assigneeId.trim());
+  if (Array.isArray(task.assigneeIds)) {
+    for (const value of task.assigneeIds) {
+      const id = idToString(value);
+      if (id) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+function latestResult(
+  results: WorkTaskResultRecord[] | undefined,
+  status: 'PENDING' | 'APPROVED',
+): WorkTaskResultRecord | undefined {
+  let best: WorkTaskResultRecord | undefined;
+  for (const result of results ?? []) {
+    if (result.status !== status || !toIso(result.createdAt)) continue;
+    const attempt = typeof result.attempt === 'number' ? result.attempt : -1;
+    const bestAttempt = best && typeof best.attempt === 'number' ? best.attempt : -1;
+    if (!best || attempt > bestAttempt) best = result;
+  }
+  return best;
+}
+
+interface DueChange {
+  previousDueDate: string | null;
+  newDueDate: string;
+  changedAtMs: number;
+}
+
+function parseDueHistory(value: unknown): DueChange[] {
+  if (!Array.isArray(value)) return [];
+  const changes: DueChange[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    const newDueDate = toIso(record.newDueDate);
+    const changedAt = toIso(record.changedAt);
+    if (!newDueDate || !changedAt) continue;
+    changes.push({ previousDueDate: toIso(record.previousDueDate) ?? null, newDueDate, changedAtMs: Date.parse(changedAt) });
+  }
+  return changes.sort((a, b) => a.changedAtMs - b.changedAtMs);
+}
+
+/**
+ * Hạn có hiệu lực tại `atIso`: bắt đầu từ hạn ban đầu (previousDueDate của lần đổi đầu tiên),
+ * áp dụng lần lượt các lần đổi có `changedAt <= atIso`.
+ */
+export function effectiveDueAt(currentDueAt: string, history: DueChange[], atIso: string): string {
+  if (!history.length) return currentDueAt;
+  const atMs = Date.parse(atIso);
+  let due = history[0].previousDueDate ?? currentDueAt;
+  for (const change of history) {
+    if (change.changedAtMs > atMs) break;
+    due = change.newDueDate;
+  }
+  return due;
+}
+
+export function mapWorkTasks(
+  rawTasks: readonly WorkTaskRecord[],
+  rawResults: readonly WorkTaskResultRecord[],
+  /** Map dấu vết (mục 63); `null` = không đọc được (đánh dấu `traceUnavailable`); bỏ trống = không gắn dấu vết. */
+  traces?: ReadonlyMap<string, TaskTrace> | null,
+): TaskSourceResult {
+  const resultsByTask = new Map<string, WorkTaskResultRecord[]>();
+  for (const result of rawResults) {
+    const taskId = idToString(result?.taskId);
+    if (!taskId) continue;
+    const list = resultsByTask.get(taskId) ?? [];
+    list.push(result);
+    resultsByTask.set(taskId, list);
+  }
+
+  const tasks: AnalysisTask[] = [];
+  const excluded: SourceExcludedTask[] = [];
+  const seen = new Set<string>();
+
+  for (const record of rawTasks) {
+    const id = idToString(record?._id);
+    if (!id || id.length > 120 || seen.has(id)) {
+      if (id) excluded.push({ taskId: id.slice(0, 120), reason: 'INVALID_RECORD' });
+      continue;
+    }
+    seen.add(id);
+
+    const status = normalizeStatus(record.status);
+    if (!status) {
+      excluded.push({ taskId: id, reason: 'UNSUPPORTED_STATUS' });
+      continue;
+    }
+    const assignees = collectAssignees(record);
+    if (assignees.length > 1) {
+      excluded.push({ taskId: id, reason: 'MULTIPLE_ASSIGNEES' });
+      continue;
+    }
+    if (assignees.length === 0 || assignees[0].length > 120) {
+      excluded.push({ taskId: id, reason: 'UNASSIGNED' });
+      continue;
+    }
+    const dueAt = toIso(record.dueDate);
+    if (!dueAt) {
+      excluded.push({ taskId: id, reason: 'MISSING_DUE_DATE' });
+      continue;
+    }
+
+    const title =
+      typeof record.title === 'string' && record.title.trim()
+        ? record.title.trim().slice(0, MAX_TITLE_LENGTH)
+        : undefined;
+    const priority = normalizePriority(record.priority);
+    const createdAt = toIso(record.createdAt);
+    const results = resultsByTask.get(id);
+    const dueHistory = parseDueHistory(record.dueDateHistory);
+
+    const task: AnalysisTask = {
+      id,
+      ...(title ? { title } : {}),
+      ...(priority ? { priority } : {}),
+      assigneeId: assignees[0],
+      status,
+      dueAt,
+      ...(createdAt ? { createdAt } : {}),
+      ...(record.cancelled === true ? { cancelled: true } : {}),
+    };
+    if (traces) {
+      const trace = traces.get(id);
+      task.trace = trace
+        ? { ...trace }
+        : { trackedSeconds: 0, timeEntryCount: 0, evidenceCount: 0, approvedEvidenceCount: 0 };
+    }
+
+    if (status === 'IN_REVIEW') {
+      const pending = latestResult(results, 'PENDING');
+      const submittedAt = pending ? toIso(pending.createdAt) : undefined;
+      if (submittedAt) task.currentSubmission = { submittedAt, dueAt: effectiveDueAt(dueAt, dueHistory, submittedAt) };
+    } else if (status === 'DONE') {
+      const approved = latestResult(results, 'APPROVED');
+      const submittedAt = approved ? toIso(approved.createdAt) : undefined;
+      if (submittedAt) {
+        const approvedAt = toIso(approved?.review?.reviewedAt);
+        task.approvedSubmission = {
+          submittedAt,
+          dueAt: effectiveDueAt(dueAt, dueHistory, submittedAt),
+          ...(approvedAt ? { approvedAt } : {}),
+        };
+      }
+    }
+
+    tasks.push(task);
+  }
+
+  return {
+    tasks,
+    sourceQuality: {
+      sourceExcludedCount: excluded.length,
+      sourceExcludedTasks: excluded,
+      dueHistoryUnavailable: false,
+      ...(traces === null ? { traceUnavailable: true } : {}),
+    },
+  };
+}
