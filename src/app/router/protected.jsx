@@ -70,6 +70,37 @@ const protectedRoutes = {
           }),
         },
         {
+          path: "activity",
+          lazy: async () => ({
+            Component: (await import("src/features/activity/pages/ActivityProjectRedirect")).default,
+          }),
+        },
+        {
+          path: ":projectId/activity",
+          lazy: async () => ({
+            Component: (await import("src/features/activity/pages/ActivityPage")).default,
+          }),
+        },
+        {
+          path: "notifications",
+          lazy: async () => ({
+            Component: (await import("src/features/notifications/pages/NotificationsPage")).default,
+          }),
+        },
+        {
+          path: "documents",
+          lazy: async () => ({
+            Component: (await import("src/features/documents/pages/DocumentsProjectRedirect")).default,
+          }),
+        },
+        {
+          path: ":projectId/documents",
+          lazy: async () => ({
+            Component: (await import("src/features/documents/pages/DocumentsPage")).default,
+          }),
+        },
+
+        {
           path: "analytics",
           lazy: async () => ({
             Component: (await import("app/pages/projects/AnalyticsPage")).default,
@@ -102,9 +133,10 @@ const protectedRoutes = {
         {
           path: "pages",
           lazy: async () => ({
-            Component: (await import("app/pages/projects/PagesPage")).default,
+            Component: (await import("src/features/documents/pages/DocumentsProjectRedirect")).default,
           }),
         },
+
         {
           path: "settings",
           lazy: async () => ({

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Outlet, NavLink, useLocation, useNavigate } from 'react-router';
+import { Outlet, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ProjectProvider, useProject } from '../context/ProjectContext';
 import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
+import { useUnreadCount } from 'src/features/notifications/hooks/useUnreadCount';
 import { PlaneIssueModal } from '../components/PlaneIssueModal';
 import { PlanePeekOverview } from '../components/PlanePeekOverview';
 import { PlaneCommandPalette } from '../components/PlaneCommandPalette';
@@ -79,7 +80,8 @@ function PlaneSidebar() {
     location.pathname === '/projects/kanban' ||
     location.pathname === '/projects/list' ||
     location.pathname === '/projects/calendar';
-  const routeProjectId = location.pathname.match(/^\/projects\/([^/]+)\/evidence/)?.[1] ?? null;
+  const routeProjectId =
+    location.pathname.match(/^\/projects\/([^/]+)\/(?:evidence|documents|activity)/)?.[1] ?? null;
   const [activeProjectId, setActiveProjectId] = useState(
     () => routeProjectId || localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '',
   );
@@ -90,7 +92,13 @@ function PlaneSidebar() {
     }
   }, [routeProjectId]);
   const evidencePath = activeProjectId ? `/projects/${activeProjectId}/evidence` : '/projects/evidence';
+  const documentsPath = activeProjectId ? `/projects/${activeProjectId}/documents` : '/projects/documents';
+  const activityPath = activeProjectId ? `/projects/${activeProjectId}/activity` : '/projects/activity';
   const isEvidenceActive = location.pathname.includes('/evidence');
+  const isDocumentsActive = location.pathname.includes('/documents') || location.pathname.includes('/pages');
+  const isActivityActive = location.pathname.includes('/activity');
+  const { unread: unreadCount } = useUnreadCount();
+
 
   return (
     <aside className="w-64 shrink-0 border-r border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#0c111d] flex flex-col justify-between select-none">
@@ -204,20 +212,28 @@ function PlaneSidebar() {
             </span>
           </NavLink>
 
-          <div
-            onClick={() => setIsCommandPaletteOpen(true)}
-            className="flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e] cursor-pointer transition-colors"
+          <NavLink
+            to="/projects/notifications"
+            className={({ isActive }) =>
+              `flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                isActive
+                  ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                  : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+              }`
+            }
           >
             <span className="flex items-center gap-2.5">
               <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
                 <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
               </svg>
-              <span>Thông báo (Inbox)</span>
+              <span>Thông báo</span>
             </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#3f76ff]/15 text-[#3f76ff]">
-              2
-            </span>
-          </div>
+            {unreadCount > 0 && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#3f76ff]/15 text-[#3f76ff]">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </NavLink>
         </div>
 
         <div className="mt-4 px-3">
@@ -281,6 +297,26 @@ function PlaneSidebar() {
                 <span>Minh chứng</span>
               </NavLink>
 
+              <NavLink
+                to={activityPath}
+                className={() =>
+                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    isActivityActive
+                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                  }`
+                }
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path
+                    fillRule="evenodd"
+                    d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                <span>Nhật ký</span>
+              </NavLink>
+
               {features.cycles && (
                 <NavLink
                   to="/projects/cycles"
@@ -337,10 +373,10 @@ function PlaneSidebar() {
 
               {features.pages && (
                 <NavLink
-                  to="/projects/pages"
-                  className={({ isActive }) =>
+                  to={documentsPath}
+                  className={() =>
                     `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                      isActive
+                      isDocumentsActive
                         ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
                         : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
                     }`
@@ -349,9 +385,10 @@ function PlaneSidebar() {
                   <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
                     <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
                   </svg>
-                  <span>Tài liệu (Pages)</span>
+                  <span>Kho tài liệu</span>
                 </NavLink>
               )}
+
 
               {features.analytics && canReadAnalytics && (
                 <NavLink
@@ -541,7 +578,7 @@ function PlaneTopBar() {
     if (p.includes('/cycles')) return 'Chu kỳ (Cycles)';
     if (p.includes('/modules')) return 'Phân hệ (Modules)';
     if (p.includes('/views')) return 'Chế độ xem (Views)';
-    if (p.includes('/pages')) return 'Tài liệu (Pages)';
+    if (p.includes('/documents') || p.includes('/pages')) return 'Kho tài liệu';
     if (p.includes('/analytics')) return 'Báo cáo & Phân tích';
     if (p.includes('/roles')) return 'Vai trò & Phân quyền';
     if (p.includes('/users')) return 'Người dùng & Gán quyền';
@@ -549,7 +586,10 @@ function PlaneTopBar() {
     if (p.includes('/profile')) return 'Hồ sơ cá nhân';
     if (p.includes('/my-issues')) return 'Việc của tôi';
     if (p.includes('/evidence')) return 'Minh chứng';
+    if (p.includes('/activity')) return 'Nhật ký';
+    if (p.includes('/notifications')) return 'Thông báo';
     return 'Công việc';
+
   };
 
   const currentTitle = getSubpathTitle();
@@ -723,7 +763,28 @@ function PlaneTopBar() {
 }
 
 function PlaneLayoutInner() {
-  const { activeModalIssue } = useProject();
+  const { activeModalIssue, setActiveModalIssue } = useProject();
+  const [searchParams] = useSearchParams();
+  const taskId = searchParams.get('task');
+  const taskTitle = searchParams.get('title');
+
+  useEffect(() => {
+    if (!taskId) return;
+    setActiveModalIssue((current) => {
+      if (current?.id === taskId) return current;
+      return {
+        id: taskId,
+        key: taskId.slice(-6).toUpperCase(),
+        title: taskTitle || 'Công việc',
+        description: '',
+        columnId: 'col-todo',
+        priority: 'medium',
+        assigneeId: '',
+        labels: [],
+        estimate: 0,
+      };
+    });
+  }, [setActiveModalIssue, taskId, taskTitle]);
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-[#f8fafc] dark:bg-[#0c111d] text-[#0f172a] dark:text-[#f8fafc] font-sans antialiased">

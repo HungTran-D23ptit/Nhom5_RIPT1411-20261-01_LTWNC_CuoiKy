@@ -1,4 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { listTaskOptions } from 'src/features/evidence/api';
+import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
+import { TaskResultsPanel } from 'src/features/task-results/components/TaskResultsPanel';
+import { resolveBackendTaskId } from 'src/features/task-results/utils';
 import { useProject } from '../context/ProjectContext';
 import { PlaneDropdown } from './PlaneDropdown';
 import { PlanePriorityIcon } from './PlanePriorityIcon';
@@ -40,6 +44,8 @@ export function PlanePeekOverview() {
   const [activeTab, setActiveTab] = useState('comments');
   const [copied, setCopied] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [linkedBoardTaskId, setLinkedBoardTaskId] = useState('');
+  const [boardTaskOptions, setBoardTaskOptions] = useState([]);
 
   const availableLabels = ['Frontend', 'Backend', 'UI/UX', 'NestJS', 'Architecture', 'DevOps', 'Testing', 'Bug', 'Feature'];
 
@@ -64,6 +70,33 @@ export function PlanePeekOverview() {
       setEstimate(3);
     }
   }, [activeModalIssue, createDefaultColumnId]);
+
+  const resultProjectId = useMemo(
+    () => (typeof window !== 'undefined' ? localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '' : ''),
+    [activeModalIssue?.id],
+  );
+  const resolvedIssueTaskId = useMemo(() => resolveBackendTaskId(activeModalIssue), [activeModalIssue]);
+  const resultTaskId = resolvedIssueTaskId || linkedBoardTaskId || '';
+
+  useEffect(() => {
+    setLinkedBoardTaskId('');
+  }, [activeModalIssue?.id]);
+
+  useEffect(() => {
+    if (activeTab !== 'results' || !resultProjectId || resolvedIssueTaskId) {
+      setBoardTaskOptions([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    listTaskOptions(resultProjectId, controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setBoardTaskOptions(Array.isArray(items) ? items : []);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBoardTaskOptions([]);
+      });
+    return () => controller.abort();
+  }, [activeTab, resultProjectId, resolvedIssueTaskId]);
 
   if (!isOpen) return null;
 
@@ -486,6 +519,17 @@ export function PlanePeekOverview() {
                     >
                       Lịch sử thay đổi
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('results')}
+                      className={`pb-1 cursor-pointer transition-colors ${
+                        activeTab === 'results'
+                          ? 'border-b-2 border-[#3f76ff] text-[#3f76ff]'
+                          : 'text-[#64748b] dark:text-[#94a3b8]'
+                      }`}
+                    >
+                      Kết quả
+                    </button>
                   </div>
 
                   {activeTab === 'comments' && (
@@ -540,6 +584,40 @@ export function PlanePeekOverview() {
                         <span className="w-1.5 h-1.5 rounded-full bg-[#3f76ff]" />
                         <span>Đang giao việc cho {members.find((m) => m.id === assigneeId)?.name}</span>
                       </div>
+                    </div>
+                  )}
+
+                  {activeTab === 'results' && (
+                    <div className="space-y-3 pt-1">
+                      {!resultProjectId && (
+                        <p className="py-4 text-center text-xs text-[#94a3b8]">
+                          Chưa chọn dự án backend — mở Minh chứng / Kho tài liệu một lần để gắn dự án đang làm việc.
+                        </p>
+                      )}
+                      {resultProjectId && !resolvedIssueTaskId && (
+                        <label className="block space-y-1 text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8]">
+                          Chọn task trên board để nộp / duyệt kết quả
+                          <select
+                            value={linkedBoardTaskId}
+                            onChange={(e) => setLinkedBoardTaskId(e.target.value)}
+                            className="h-8 w-full rounded-lg border border-[#e2e8f0] bg-white px-2 text-xs text-[#0f172a] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-[#f8fafc]"
+                          >
+                            <option value="">— Chọn task —</option>
+                            {boardTaskOptions.map((task) => (
+                              <option key={task.id} value={task.id}>
+                                {[task.code, task.title].filter(Boolean).join(' · ') || task.id}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {resultProjectId && resultTaskId ? (
+                        <TaskResultsPanel projectId={resultProjectId} taskId={resultTaskId} />
+                      ) : resultProjectId ? (
+                        <p className="py-2 text-center text-xs text-[#94a3b8]">
+                          Chọn task ở trên để xem lịch sử nộp và duyệt kết quả.
+                        </p>
+                      ) : null}
                     </div>
                   )}
                 </div>

@@ -32,13 +32,15 @@ function unwrapUsers(payload: unknown): UserSummary[] {
     const id = typeof row.id === 'string' ? row.id : typeof row._id === 'string' ? row._id : null;
     if (!id) return [];
     const email = typeof row.email === 'string' ? row.email : '';
+    const fromEmail = email.split('@')[0]?.trim() || '';
     const name =
       (typeof row.name === 'string' && row.name.trim()) ||
       [row.firstName, row.lastName]
         .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
         .join(' ')
         .trim() ||
-      (email ? email.split('@')[0] : id);
+      fromEmail ||
+      id;
     return [{ id, name, email }];
   });
 }

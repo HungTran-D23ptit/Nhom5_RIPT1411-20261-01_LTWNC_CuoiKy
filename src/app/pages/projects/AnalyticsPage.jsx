@@ -5,11 +5,14 @@ import { useThemeContext } from 'app/contexts/theme/context';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import { SegmentedProgress } from './components/SegmentedProgress';
 import PlaneAvatar from './components/PlaneAvatar';
+import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
+import { ActivityFeed } from 'src/features/activity/components/ActivityFeed';
 
 export default function AnalyticsPage() {
-  const { columns, issues, members, activities } = useProject();
+  const { columns, issues, members } = useProject();
   const { isDark } = useThemeContext();
   const [activeTab, setActiveTab] = useState('overview');
+  const activityProjectId = localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '';
 
   const total = issues.length;
   const doneCount = issues.filter((i) => i.columnId === 'col-done').length;
@@ -597,27 +600,8 @@ export default function AnalyticsPage() {
             <h3 className="mb-3 text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
               Nhật ký hoạt động dự án gần đây
             </h3>
-            <div className="space-y-3 max-h-56 overflow-y-auto pr-1">
-              {activities.map((act) => (
-                <div
-                  key={act.id}
-                  className="flex items-center justify-between border-b border-[#f1f5f9] pb-2.5 text-xs dark:border-[#1e293b] last:border-0"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <PlaneAvatar name={act.userName} avatar={act.userAvatar} size="h-6 w-6" textSize="text-xs" />
-                    <div className="truncate">
-                      <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                        {act.userName}
-                      </span>{' '}
-                      <span className="text-[#64748b] dark:text-[#94a3b8]">{act.action}</span>{' '}
-                      <span className="font-medium text-[#3f76ff]">{act.target}</span>
-                    </div>
-                  </div>
-                  <span className="text-[10px] text-[#94a3b8] shrink-0 ml-2">
-                    {act.time}
-                  </span>
-                </div>
-              ))}
+            <div className="max-h-56 overflow-y-auto pr-1">
+              <ActivityFeed projectId={activityProjectId} compact limit={8} />
             </div>
           </div>
         </div>
