@@ -76,6 +76,12 @@ const protectedRoutes = {
           }),
         },
         {
+          path: "requirements",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/RequirementsRoute")).default,
+          }),
+        },
+        {
           path: "calendar",
           lazy: async () => ({
             Component: (await import("app/pages/projects/CalendarPage")).default,
