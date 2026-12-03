@@ -350,10 +350,29 @@ function PlaneSidebar() {
                   <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
                     <path d="M2 11a1 1 0 011-1h2a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5zM8 7a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zM14 4a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z" />
                   </svg>
-                  <span>Báo cáo & Phân tích</span>
+                  <span>Phân tích</span>
                 </NavLink>
               )}
 
+              <NavLink
+                to="/projects/reports"
+                className={({ isActive }) =>
+                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    isActive
+                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                  }`
+                }
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path
+                    fillRule="evenodd"
+                    d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm2 10a1 1 0 10-2 0v3a1 1 0 102 0v-3zm2-3a1 1 0 011 1v5a1 1 0 11-2 0v-5a1 1 0 011-1zm4-1a1 1 0 10-2 0v7a1 1 0 102 0V8z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                <span>Báo cáo</span>
+              </NavLink>
               <NavLink
                 to="/projects/settings"
                 className={({ isActive }) =>
@@ -526,7 +545,8 @@ function PlaneTopBar() {
     if (p.includes('/modules')) return 'Phân hệ (Modules)';
     if (p.includes('/views')) return 'Chế độ xem (Views)';
     if (p.includes('/pages')) return 'Tài liệu (Pages)';
-    if (p.includes('/analytics')) return 'Báo cáo & Phân tích';
+    if (p.includes('/reports')) return 'Báo cáo';
+    if (p.includes('/analytics')) return 'Phân tích';
     if (p.includes('/roles')) return 'Vai trò & Phân quyền';
     if (p.includes('/users')) return 'Người dùng & Gán quyền';
     if (p.includes('/settings')) return 'Cài đặt dự án';

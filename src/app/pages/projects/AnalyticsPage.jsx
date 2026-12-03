@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import Chart from 'react-apexcharts';
 import { useProject } from './context/ProjectContext';
 import { useThemeContext } from 'app/contexts/theme/context';
@@ -7,24 +8,69 @@ import { SegmentedProgress } from './components/SegmentedProgress';
 import PlaneAvatar from './components/PlaneAvatar';
 
 export default function AnalyticsPage() {
-  const { columns, issues, members, activities } = useProject();
+  const {
+    columns,
+    issues,
+    members: allMembers,
+    activities,
+    setSelectedAssignee,
+    setSearchQuery,
+    setSelectedPriority,
+    setSelectedLabel,
+    setActiveFilters,
+  } = useProject();
+
+  const eligibleMembers = useMemo(
+    () => allMembers,
+    [allMembers],
+  );
+  const eligibleMemberIds = useMemo(
+    () => new Set(eligibleMembers.map((m) => m.id)),
+    [eligibleMembers],
+  );
+
+  const navigate = useNavigate();
+  const openMemberTasks = (id) => {
+    setSearchQuery('');
+    setSelectedPriority('all');
+    setSelectedLabel('all');
+    setActiveFilters({ states: [], priorities: [], assignees: [], labels: [] });
+    setSelectedAssignee(id);
+    navigate('/projects/kanban');
+  };
+
   const { isDark } = useThemeContext();
   const [activeTab, setActiveTab] = useState('overview');
 
   const total = issues.length;
   const doneCount = issues.filter((i) => i.columnId === 'col-done').length;
   const inProgressCount = issues.filter(
-    (i) => i.columnId === 'col-progress' || i.columnId === 'col-review'
+    (i) => i.columnId === 'col-progress' || i.columnId === 'col-review',
   ).length;
 
   const overdueCount = issues.filter(
     (i) =>
       i.dueDate &&
-      new Date(i.dueDate).getTime() < Date.now() &&
-      i.columnId !== 'col-done'
+      new Date(
+        i.dueDate.length === 10 ? `${i.dueDate}T23:59:59.999+07:00` : i.dueDate,
+      ).getTime() < Date.now() &&
+      !['col-done', 'col-review'].includes(i.columnId),
   ).length;
 
   const completionRate = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+  // Single source of truth for workload partitioning:
+  // Historical assignment is independent of current role and action permissions.
+  const validlyAssignedIssues = useMemo(
+    () => issues.filter((i) => Boolean(i.assigneeId) && eligibleMemberIds.has(i.assigneeId)),
+    [issues, eligibleMemberIds],
+  );
+  const invalidOrUnassignedIssues = useMemo(
+    () => issues.filter((i) => !i.assigneeId || !eligibleMemberIds.has(i.assigneeId)),
+    [issues, eligibleMemberIds],
+  );
+  const validlyAssignedCount = validlyAssignedIssues.length;
+  const invalidOrUnassignedCount = invalidOrUnassignedIssues.length;
 
   const columnColorMap = {
     'col-backlog': '#64748b',
@@ -35,11 +81,9 @@ export default function AnalyticsPage() {
   };
 
   const columnChartCategories = columns.map((c) => c.title);
-  const columnChartColors = columns.map(
-    (c) => columnColorMap[c.id] || '#3f76ff'
-  );
+  const columnChartColors = columns.map((c) => columnColorMap[c.id] || '#3f76ff');
   const columnChartData = columns.map(
-    (c) => issues.filter((i) => i.columnId === c.id).length
+    (c) => issues.filter((i) => i.columnId === c.id).length,
   );
 
   const maxColCount = Math.max(...columnChartData, 2);
@@ -118,11 +162,26 @@ export default function AnalyticsPage() {
     },
   ];
 
-  const memberPalette = ['#3f76ff', '#06b6d4', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899'];
-  const memberLabels = members.map((m) => m.name);
-  const memberCounts = members.map(
-    (m) => issues.filter((i) => i.assigneeId === m.id).length
+  // Keep `#f59e0b` reserved exclusively for the invalid/unassigned slice so member slices remain distinct.
+  const memberPalette = ['#3f76ff', '#06b6d4', '#10b981', '#8b5cf6', '#ec4899'];
+  const INVALID_SLICE_COLOR = '#f59e0b';
+
+  const memberCounts = eligibleMembers.map(
+    (m) => validlyAssignedIssues.filter((i) => i.assigneeId === m.id).length,
   );
+
+  const workloadLabels = [
+    ...eligibleMembers.map((m) => m.name),
+    ...(invalidOrUnassignedCount > 0 ? ['Chưa gán / thiếu thông tin'] : []),
+  ];
+  const workloadSeries = [
+    ...memberCounts,
+    ...(invalidOrUnassignedCount > 0 ? [invalidOrUnassignedCount] : []),
+  ];
+  const workloadColors = [
+    ...eligibleMembers.map((_, idx) => memberPalette[idx % memberPalette.length]),
+    ...(invalidOrUnassignedCount > 0 ? [INVALID_SLICE_COLOR] : []),
+  ];
 
   const memberChartOptions = {
     chart: {
@@ -130,8 +189,8 @@ export default function AnalyticsPage() {
       fontFamily: 'inherit',
       background: 'transparent',
     },
-    labels: memberLabels,
-    colors: memberPalette.slice(0, members.length),
+    labels: workloadLabels,
+    colors: workloadColors,
     stroke: {
       width: 2,
       colors: [isDark ? '#131b2e' : '#ffffff'],
@@ -279,15 +338,29 @@ export default function AnalyticsPage() {
     { id: 'backlog', name: 'Tồn đọng', value: Math.max(0, total - doneCount - inProgressCount), color: '#64748b' },
   ];
 
+  const invalidPct = total > 0 ? Math.round((invalidOrUnassignedCount / total) * 100) : 0;
+
   return (
     <div className="h-full w-full overflow-auto p-4 lg:p-6 space-y-6 bg-[#f8fafc] dark:bg-[#0c111d] select-none">
+      {invalidOrUnassignedCount > 0 && (
+        <p role="status" className="rounded-xl border border-amber-300/80 bg-amber-50/90 dark:border-amber-500/30 dark:bg-amber-950/30 p-3.5 text-xs text-amber-950 dark:text-amber-200">
+          Có {invalidOrUnassignedCount}/{total} công việc chưa gán người hoặc chưa có thông tin thành viên.
+          Các công việc này vẫn được tính trong tổng số. Vai trò hiện tại không làm mất đóng góp đã ghi nhận.
+        </p>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-[#0f172a] dark:text-[#f8fafc]">
-            Báo cáo & Phân tích dự án
-          </h1>
-          <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-            Thông số tiến độ, phân bổ công việc và mức độ hoạt động của các thành viên
+          <div className="flex items-center gap-2">
+            <span className="w-6 h-6 rounded-md bg-[#3f76ff] text-white flex items-center justify-center text-xs font-bold shrink-0">
+              📊
+            </span>
+            <h1 className="text-lg font-bold text-[#0f172a] dark:text-[#f8fafc]">
+              Phân tích dự án
+            </h1>
+          </div>
+          <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
+            Dữ liệu mẫu tại máy này · Chưa kết nối dữ liệu dự án từ backend
           </p>
         </div>
 
@@ -355,7 +428,7 @@ export default function AnalyticsPage() {
               <span className="text-2xl font-bold text-[#3f76ff]">
                 {inProgressCount}
               </span>
-              <span className="text-xs text-[#94a3b8]">in progress & review</span>
+              <span className="text-xs text-[#94a3b8]">Đang làm và chờ duyệt</span>
             </div>
           </div>
           <div className="mt-3 pt-2.5 border-t border-[#f1f5f9] dark:border-[#1e293b] flex items-center justify-between text-[11px] text-[#64748b] dark:text-[#94a3b8]">
@@ -465,35 +538,44 @@ export default function AnalyticsPage() {
                   Khối lượng công việc theo thành viên (Workload)
                 </h3>
                 <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                  Tỷ lệ phân bổ trách nhiệm thực hiện giữa các thành viên dự án
+                  Tỷ lệ phân bổ trách nhiệm thực hiện giữa các thành viên đủ quyền nhận việc
                 </p>
               </div>
               <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#f1f5f9] text-[#475569] dark:bg-[#1e293b] dark:text-[#94a3b8]">
-                {members.length} người
+                {eligibleMembers.length} thành viên
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
               <div className="sm:col-span-5 h-64 flex items-center justify-center">
-                <Chart
-                  options={memberChartOptions}
-                  series={memberCounts}
-                  type="donut"
-                  height="100%"
-                  width="100%"
-                />
+                {total > 0 ? (
+                  <Chart
+                    options={memberChartOptions}
+                    series={workloadSeries}
+                    type="donut"
+                    height="100%"
+                    width="100%"
+                  />
+                ) : (
+                  <div className="text-center text-xs text-[#64748b] dark:text-[#94a3b8]">
+                    Chưa có công việc để thống kê
+                  </div>
+                )}
               </div>
 
               <div className="sm:col-span-7 space-y-2.5">
-                {members.map((m, idx) => {
-                  const mCount = issues.filter((i) => i.assigneeId === m.id).length;
+                {eligibleMembers.map((m, idx) => {
+                  const mCount = memberCounts[idx];
                   const pct = total > 0 ? Math.round((mCount / total) * 100) : 0;
                   const color = memberPalette[idx % memberPalette.length];
 
                   return (
-                    <div
+                    <button
+                      type="button"
+                      onClick={() => openMemberTasks(m.id)}
+                      aria-label={`Xem công việc của ${m.name}`}
                       key={m.id}
-                      className="p-2 rounded-lg border border-[#f1f5f9] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] flex items-center justify-between gap-3 text-xs"
+                      className="w-full text-left cursor-pointer p-2 rounded-lg border border-[#f1f5f9] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] hover:border-[#3f76ff]/40 flex items-center justify-between gap-3 text-xs transition-colors"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <PlaneAvatar user={m} size="w-6 h-6" textSize="text-xs" />
@@ -521,9 +603,48 @@ export default function AnalyticsPage() {
                           {pct}%
                         </span>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
+
+                {invalidOrUnassignedCount > 0 && (
+                  <div
+                    aria-label="Công việc chưa gán người hoặc thiếu thông tin thành viên"
+                    className="w-full text-left cursor-pointer p-2 rounded-lg border border-amber-300/70 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-950/20 hover:border-amber-400 flex items-center justify-between gap-3 text-xs transition-colors"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                        style={{ backgroundColor: INVALID_SLICE_COLOR }}
+                      >
+                        !
+                      </span>
+                      <div className="min-w-0 truncate">
+                        <p className="font-semibold text-amber-900 dark:text-amber-200 truncate">
+                          Chưa gán / thiếu thông tin
+                        </p>
+                        <p className="text-[10px] text-amber-700 dark:text-amber-300/80 truncate">
+                          Chưa gán người hoặc thiếu hồ sơ thành viên
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="w-16 h-1.5 rounded-full bg-amber-200/70 dark:bg-[#1e293b] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${invalidPct}%`, backgroundColor: INVALID_SLICE_COLOR }}
+                        />
+                      </div>
+                      <span className="font-mono text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                        {invalidOrUnassignedCount} thẻ
+                      </span>
+                      <span className="text-[10px] text-amber-700 dark:text-amber-300">
+                        {invalidPct}%
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -531,7 +652,12 @@ export default function AnalyticsPage() {
           <div className="mt-4 pt-3 border-t border-[#f1f5f9] dark:border-[#1e293b] flex items-center justify-between text-[11px] text-[#64748b] dark:text-[#94a3b8]">
             <span>Đã gán người làm:</span>
             <span className="font-semibold text-[#0f172a] dark:text-white">
-              {issues.filter((i) => i.assigneeId).length}/{total} công việc
+              {validlyAssignedCount}/{total} công việc
+              {invalidOrUnassignedCount > 0 ? (
+                <span className="ml-1.5 text-amber-600 dark:text-amber-400">
+                  ({invalidOrUnassignedCount} chưa gán / thiếu thông tin)
+                </span>
+              ) : null}
             </span>
           </div>
         </div>
@@ -598,26 +724,29 @@ export default function AnalyticsPage() {
               Nhật ký hoạt động dự án gần đây
             </h3>
             <div className="space-y-3 max-h-56 overflow-y-auto pr-1">
-              {activities.map((act) => (
-                <div
-                  key={act.id}
-                  className="flex items-center justify-between border-b border-[#f1f5f9] pb-2.5 text-xs dark:border-[#1e293b] last:border-0"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <PlaneAvatar name={act.userName} avatar={act.userAvatar} size="h-6 w-6" textSize="text-xs" />
-                    <div className="truncate">
-                      <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                        {act.userName}
-                      </span>{' '}
-                      <span className="text-[#64748b] dark:text-[#94a3b8]">{act.action}</span>{' '}
-                      <span className="font-medium text-[#3f76ff]">{act.target}</span>
+              {activities.map((act) => {
+                const actorDisplay = act.actorName || act.userName || 'Thành viên';
+                return (
+                  <div
+                    key={act.id}
+                    className="flex items-center justify-between border-b border-[#f1f5f9] pb-2.5 text-xs dark:border-[#1e293b] last:border-0"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PlaneAvatar name={actorDisplay} avatar={act.userAvatar} size="h-6 w-6" textSize="text-xs" />
+                      <div className="truncate">
+                        <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                          {actorDisplay}
+                        </span>{' '}
+                        <span className="text-[#64748b] dark:text-[#94a3b8]">{act.action}</span>{' '}
+                        <span className="font-medium text-[#3f76ff]">{act.target}</span>
+                      </div>
                     </div>
+                    <span className="text-[10px] text-[#94a3b8] shrink-0 ml-2">
+                      {act.time}
+                    </span>
                   </div>
-                  <span className="text-[10px] text-[#94a3b8] shrink-0 ml-2">
-                    {act.time}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
