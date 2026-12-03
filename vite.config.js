@@ -28,5 +28,17 @@ export default defineConfig({
       utils: path.resolve(__dirname, './src/utils'),
     },
   },
-  plugins: [react(), jsconfigPaths(), svgr(), eslint(), tailwindcss()],
+  plugins: [react(), jsconfigPaths(), svgr(), process.env.VITEST ? null : eslint(), tailwindcss()],
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    css: false,
+    setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/features/**/*.{ts,tsx}'],
+      exclude: ['src/features/**/*.test.{ts,tsx}', 'src/features/**/types.ts'],
+    },
+  },
 })

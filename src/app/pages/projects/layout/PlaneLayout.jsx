@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router';
 import { ProjectProvider, useProject } from '../context/ProjectContext';
+import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
 import { PlaneIssueModal } from '../components/PlaneIssueModal';
 import { PlanePeekOverview } from '../components/PlanePeekOverview';
 import { PlaneCommandPalette } from '../components/PlaneCommandPalette';
@@ -78,6 +79,18 @@ function PlaneSidebar() {
     location.pathname === '/projects/kanban' ||
     location.pathname === '/projects/list' ||
     location.pathname === '/projects/calendar';
+  const routeProjectId = location.pathname.match(/^\/projects\/([^/]+)\/evidence/)?.[1] ?? null;
+  const [activeProjectId, setActiveProjectId] = useState(
+    () => routeProjectId || localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '',
+  );
+  useEffect(() => {
+    if (routeProjectId) {
+      setActiveProjectId(routeProjectId);
+      localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, routeProjectId);
+    }
+  }, [routeProjectId]);
+  const evidencePath = activeProjectId ? `/projects/${activeProjectId}/evidence` : '/projects/evidence';
+  const isEvidenceActive = location.pathname.includes('/evidence');
 
   return (
     <aside className="w-64 shrink-0 border-r border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#0c111d] flex flex-col justify-between select-none">
@@ -246,6 +259,26 @@ function PlaneSidebar() {
                   <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
                 </svg>
                 <span>Công việc (Work items)</span>
+              </NavLink>
+
+              <NavLink
+                to={evidencePath}
+                className={() =>
+                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    isEvidenceActive
+                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                  }`
+                }
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                  <path
+                    fillRule="evenodd"
+                    d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm9.707 5.707a1 1 0 00-1.414-1.414L9 11.586 7.707 10.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                <span>Minh chứng</span>
               </NavLink>
 
               {features.cycles && (
@@ -515,6 +548,7 @@ function PlaneTopBar() {
     if (p.includes('/settings')) return 'Cài đặt dự án';
     if (p.includes('/profile')) return 'Hồ sơ cá nhân';
     if (p.includes('/my-issues')) return 'Việc của tôi';
+    if (p.includes('/evidence')) return 'Minh chứng';
     return 'Công việc';
   };
 

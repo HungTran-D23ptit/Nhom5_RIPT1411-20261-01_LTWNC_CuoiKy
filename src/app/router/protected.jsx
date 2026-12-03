@@ -58,6 +58,18 @@ const protectedRoutes = {
           }),
         },
         {
+          path: "evidence",
+          lazy: async () => ({
+            Component: (await import("src/features/evidence/pages/EvidenceProjectRedirect")).default,
+          }),
+        },
+        {
+          path: ":projectId/evidence",
+          lazy: async () => ({
+            Component: (await import("src/features/evidence/pages/EvidencePage")).default,
+          }),
+        },
+        {
           path: "analytics",
           lazy: async () => ({
             Component: (await import("app/pages/projects/AnalyticsPage")).default,
