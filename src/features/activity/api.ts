@@ -1,5 +1,5 @@
 import axios from 'utils/axios';
-import type { Paginated } from 'src/features/shared/types/api';
+import { unwrapData, type Paginated } from 'src/features/shared/types/api';
 import type { Activity, ActivityListParams } from './types';
 
 /** Drop empty strings/undefined so the BE validation pipe never sees blank enums. */
@@ -18,7 +18,7 @@ export async function listActivities(
     `/api/activities/projects/${encodeURIComponent(projectId)}`,
     { params: compactParams(params), signal, skipToast: true },
   );
-  return data;
+  return unwrapData(data);
 }
 
 export async function getActivity(
@@ -30,5 +30,5 @@ export async function getActivity(
     `/api/activities/projects/${encodeURIComponent(projectId)}/${encodeURIComponent(activityId)}`,
     { signal, skipToast: true },
   );
-  return data;
+  return unwrapData(data);
 }

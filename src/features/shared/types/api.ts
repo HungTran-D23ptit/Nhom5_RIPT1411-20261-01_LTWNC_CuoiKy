@@ -28,6 +28,17 @@ export type Fetcher<TParams, TResult> = (params: TParams, signal: AbortSignal) =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
+/**
+ * Services now return `{ success, message, data }`. Older responses are the payload itself.
+ * A successful envelope is unwrapped once; anything else is left unchanged.
+ */
+export function unwrapData<T>(body: T): T;
+export function unwrapData<T>(body: unknown): T;
+export function unwrapData(body: unknown): unknown {
+  if (isRecord(body) && body.success === true && 'data' in body) return body.data;
+  return body;
+}
+
 export function isApiErrorBody(value: unknown): value is ApiErrorBody {
   if (!isRecord(value) || typeof value.statusCode !== 'number') return false;
   const { message } = value;
@@ -42,6 +53,7 @@ export function isPaginated<T>(value: unknown, isItem: (item: unknown) => item i
 /** `utils/axios` rejects with the BE body when available, otherwise with the raw axios/network error. */
 export function getErrorStatus(error: unknown): number | null {
   if (isApiErrorBody(error)) return error.statusCode;
+  if (isRecord(error) && typeof error.status === 'number') return error.status;
   if (isRecord(error) && isRecord(error.response) && typeof error.response.status === 'number') {
     return error.response.status;
   }

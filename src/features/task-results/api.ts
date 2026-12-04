@@ -1,6 +1,6 @@
 import axios from 'utils/axios';
 import { compactParams } from 'src/features/evidence/api';
-import type { Paginated } from 'src/features/shared/types/api';
+import { unwrapData, type Paginated } from 'src/features/shared/types/api';
 import type { ReviewTaskResultBody, SubmitTaskResultBody, TaskResult, TaskResultListParams } from './types';
 
 const base = (projectId: string, taskId: string) =>
@@ -17,7 +17,7 @@ export async function listTaskResults(
     signal,
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function submitTaskResult(
@@ -34,7 +34,7 @@ export async function submitTaskResult(
     }),
     { skipToast: true },
   );
-  return data;
+  return unwrapData(data);
 }
 
 export async function reviewTaskResult(
@@ -51,5 +51,5 @@ export async function reviewTaskResult(
     }),
     { skipToast: true },
   );
-  return data;
+  return unwrapData(data);
 }

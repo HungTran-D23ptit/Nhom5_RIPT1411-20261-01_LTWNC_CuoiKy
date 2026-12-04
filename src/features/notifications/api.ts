@@ -1,5 +1,5 @@
 import axios from 'utils/axios';
-import type { Paginated } from 'src/features/shared/types/api';
+import { unwrapData, type Paginated } from 'src/features/shared/types/api';
 import type {
   MarkAllReadResponse,
   Notification,
@@ -25,7 +25,7 @@ export async function listNotifications(
     signal,
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function getUnreadCount(
@@ -37,7 +37,7 @@ export async function getUnreadCount(
     signal,
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function markNotificationRead(notificationId: string): Promise<Notification> {
@@ -46,7 +46,7 @@ export async function markNotificationRead(notificationId: string): Promise<Noti
     undefined,
     { skipToast: true },
   );
-  return data;
+  return unwrapData(data);
 }
 
 export async function markAllNotificationsRead(scope: NotificationScope = {}): Promise<MarkAllReadResponse> {
@@ -54,7 +54,7 @@ export async function markAllNotificationsRead(scope: NotificationScope = {}): P
     params: compactParams(scope),
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function openNotification(notificationId: string): Promise<OpenedNotification> {
@@ -63,5 +63,5 @@ export async function openNotification(notificationId: string): Promise<OpenedNo
     undefined,
     { skipToast: true },
   );
-  return data;
+  return unwrapData(data);
 }

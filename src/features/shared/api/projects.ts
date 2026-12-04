@@ -1,11 +1,12 @@
 import axios from 'utils/axios';
-import { getErrorStatus } from '../types/api';
+import { getErrorStatus, unwrapData } from '../types/api';
 import { isMyProjects, isProjectRole, type MyProjects, type ProjectRole } from '../types/project';
 
 export async function fetchMyProjects(signal?: AbortSignal): Promise<MyProjects> {
   const { data } = await axios.get<unknown>('/api/workspaces/projects/mine', { signal, skipToast: true });
-  if (!isMyProjects(data)) throw new Error('Phản hồi danh sách dự án không hợp lệ');
-  return data;
+  const payload = unwrapData(data);
+  if (!isMyProjects(payload)) throw new Error('Phản hồi danh sách dự án không hợp lệ');
+  return payload;
 }
 
 export type RoleSource = 'membership' | 'probe';
@@ -32,7 +33,8 @@ const isOk = async (url: string, signal?: AbortSignal, params?: Record<string, u
 export async function resolveProjectRole(projectId: string, signal?: AbortSignal): Promise<ResolvedRole> {
   try {
     const { data } = await axios.get<unknown>(`/api/projects/${projectId}/members/me`, { signal, skipToast: true });
-    const role = typeof data === 'object' && data !== null ? (data as Record<string, unknown>).role : undefined;
+    const payload = unwrapData(data);
+    const role = typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>).role : undefined;
     if (isProjectRole(role)) return { role, source: 'membership' };
   } catch {
     // fall through to probing

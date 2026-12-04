@@ -31,6 +31,14 @@ describe('notifications api', () => {
     expect(compactParams({ a: '', b: false, c: true })).toEqual({ b: false, c: true });
   });
 
+  it('unwraps the service envelope before reading pagination', async () => {
+    const page = { items: [{ id: 'n1' }], meta: { total: 1, page: 1, limit: 20, totalPages: 1 } };
+    mocked.get.mockResolvedValue({
+      data: { status: 200, success: true, message: 'Thành công', data: page },
+    });
+    await expect(listNotifications({ page: 1, limit: 20 })).resolves.toEqual(page);
+  });
+
   it('reads unread count, marks one/all, and opens a notification', async () => {
     mocked.get.mockResolvedValue({ data: { unread: 3, projectId: null } });
     await expect(getUnreadCount()).resolves.toEqual({ unread: 3, projectId: null });

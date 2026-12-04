@@ -54,6 +54,10 @@ export function usePaginatedQuery<T, TParams extends object = Record<string, nev
       .current({ ...paramsRef.current, page, limit }, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
+        if (!result?.meta || typeof result.meta.totalPages !== 'number') {
+          setError('Phản hồi danh sách không hợp lệ');
+          return;
+        }
         setData(result);
         if (result.meta.totalPages > 0 && page > result.meta.totalPages) {
           setPageState({ key: paramsKey, page: result.meta.totalPages });

@@ -1,5 +1,5 @@
 import axios from 'utils/axios';
-import type { Paginated } from 'src/features/shared/types/api';
+import { unwrapData, type Paginated } from 'src/features/shared/types/api';
 import type {
   Evidence,
   EvidenceListParams,
@@ -39,12 +39,12 @@ export async function listEvidence(
     signal,
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function getEvidence(projectId: string, evidenceId: string, signal?: AbortSignal): Promise<Evidence> {
   const { data } = await axios.get<Evidence>(`${base(projectId)}/evidence/${evidenceId}`, { signal, skipToast: true });
-  return data;
+  return unwrapData(data);
 }
 
 export async function submitEvidence(projectId: string, body: SubmitEvidenceBody): Promise<Evidence> {
@@ -61,7 +61,7 @@ export async function submitEvidence(projectId: string, body: SubmitEvidenceBody
       }),
       { skipToast: true },
     );
-    return data;
+    return unwrapData(data);
   }
   const form = new FormData();
   form.append('title', body.title);
@@ -70,20 +70,20 @@ export async function submitEvidence(projectId: string, body: SubmitEvidenceBody
   if (requirementIds) form.append('requirementIds', requirementIds.join(','));
   form.append('file', body.file);
   const { data } = await axios.post<Evidence>(`${base(projectId)}/evidence`, form, { skipToast: true });
-  return data;
+  return unwrapData(data);
 }
 
 export async function updateEvidence(projectId: string, evidenceId: string, body: UpdateEvidenceBody): Promise<Evidence> {
   const payload = body.file ? buildUpdateFormData(body) : compactParams(body);
   const { data } = await axios.patch<Evidence>(`${base(projectId)}/evidence/${evidenceId}`, payload, { skipToast: true });
-  return data;
+  return unwrapData(data);
 }
 
 export async function withdrawEvidence(projectId: string, evidenceId: string): Promise<Evidence> {
   const { data } = await axios.post<Evidence>(`${base(projectId)}/evidence/${evidenceId}/withdraw`, undefined, {
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function replaceEvidence(projectId: string, evidenceId: string, body: ReplaceEvidenceBody): Promise<Evidence> {
@@ -91,7 +91,7 @@ export async function replaceEvidence(projectId: string, evidenceId: string, bod
   const { data } = await axios.post<Evidence>(`${base(projectId)}/evidence/${evidenceId}/replacements`, payload, {
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function reviewEvidence(projectId: string, evidenceId: string, body: ReviewEvidenceBody): Promise<Evidence> {
@@ -100,7 +100,7 @@ export async function reviewEvidence(projectId: string, evidenceId: string, body
     compactParams({ decision: body.decision, comment: body.comment?.trim() }),
     { skipToast: true },
   );
-  return data;
+  return unwrapData(data);
 }
 
 function readBlobText(blob: Blob): Promise<string> {
@@ -150,7 +150,7 @@ export async function listTaskOptions(projectId: string, signal?: AbortSignal): 
     signal,
     skipToast: true,
   });
-  return data.items;
+  return unwrapData<Paginated<TaskOption>>(data).items;
 }
 
 export async function listRequirementOptions(projectId: string, signal?: AbortSignal): Promise<RequirementOption[]> {
@@ -159,5 +159,5 @@ export async function listRequirementOptions(projectId: string, signal?: AbortSi
     signal,
     skipToast: true,
   });
-  return data.items;
+  return unwrapData<Paginated<RequirementOption>>(data).items;
 }

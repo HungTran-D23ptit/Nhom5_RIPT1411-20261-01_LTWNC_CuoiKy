@@ -1,5 +1,5 @@
 import axios from 'utils/axios';
-import type { Paginated } from 'src/features/shared/types/api';
+import { unwrapData, type Paginated } from 'src/features/shared/types/api';
 import type { Evidence } from 'src/features/evidence/types';
 import type {
   DocumentListParams,
@@ -37,7 +37,7 @@ export async function listDocuments(
     signal,
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function getDocument(
@@ -49,13 +49,13 @@ export async function getDocument(
     signal,
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function uploadDocument(projectId: string, body: UploadDocumentBody): Promise<ProjectDocument> {
   const form = buildDocumentFormData(body);
   const { data } = await axios.post<ProjectDocument>(base(projectId), form, { skipToast: true });
-  return data;
+  return unwrapData(data);
 }
 
 export async function updateDocument(
@@ -67,7 +67,7 @@ export async function updateDocument(
   const { data } = await axios.patch<ProjectDocument>(`${base(projectId)}/${documentId}`, form, {
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function deleteDocument(projectId: string, documentId: string): Promise<void> {
@@ -88,7 +88,7 @@ export async function createEvidenceFromDocument(
   const { data } = await axios.post<Evidence>(`${base(projectId)}/${documentId}/evidence`, payload, {
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 export async function listDocumentEvidence(
@@ -100,7 +100,7 @@ export async function listDocumentEvidence(
     signal,
     skipToast: true,
   });
-  return data;
+  return unwrapData(data);
 }
 
 function readBlobText(blob: Blob): Promise<string> {
