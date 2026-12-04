@@ -58,6 +58,48 @@ const protectedRoutes = {
           }),
         },
         {
+          path: "evidence",
+          lazy: async () => ({
+            Component: (await import("src/features/evidence/pages/EvidenceProjectRedirect")).default,
+          }),
+        },
+        {
+          path: ":projectId/evidence",
+          lazy: async () => ({
+            Component: (await import("src/features/evidence/pages/EvidencePage")).default,
+          }),
+        },
+        {
+          path: "activity",
+          lazy: async () => ({
+            Component: (await import("src/features/activity/pages/ActivityProjectRedirect")).default,
+          }),
+        },
+        {
+          path: ":projectId/activity",
+          lazy: async () => ({
+            Component: (await import("src/features/activity/pages/ActivityPage")).default,
+          }),
+        },
+        {
+          path: "notifications",
+          lazy: async () => ({
+            Component: (await import("src/features/notifications/pages/NotificationsPage")).default,
+          }),
+        },
+        {
+          path: "documents",
+          lazy: async () => ({
+            Component: (await import("src/features/documents/pages/DocumentsProjectRedirect")).default,
+          }),
+        },
+        {
+          path: ":projectId/documents",
+          lazy: async () => ({
+            Component: (await import("src/features/documents/pages/DocumentsPage")).default,
+          }),
+        },
+        {
           path: "reports",
           lazy: async () => ({ Component: (await import("app/pages/projects/ReportsRoute")).default }),
         },
@@ -100,9 +142,10 @@ const protectedRoutes = {
         {
           path: "pages",
           lazy: async () => ({
-            Component: (await import("app/pages/projects/PagesPage")).default,
+            Component: (await import("src/features/documents/pages/DocumentsProjectRedirect")).default,
           }),
         },
+
         {
           path: "settings",
           lazy: async () => ({

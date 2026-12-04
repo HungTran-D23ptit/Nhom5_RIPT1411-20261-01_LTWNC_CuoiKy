@@ -12,6 +12,8 @@ dist
 dist-ssr
 .vite
 *.local
+coverage
+scripts/*-result.json
 
 # Editor directories and files
 .vscode/*
