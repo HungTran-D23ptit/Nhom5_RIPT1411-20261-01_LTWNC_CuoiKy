@@ -15,6 +15,7 @@ import { hasPermission } from 'utils/helper';
 import { PERMISSION } from 'utils/constains';
 import ModalPermission from './components/ModalPermission';
 import ModalRoleForm from './components/ModalRoleForm';
+import { PlaneDropdown } from './components/PlaneDropdown';
 import PermissionGuard from 'middleware/PermissionGuard';
 import { toast } from 'sonner';
 
@@ -409,20 +410,23 @@ function RolesPageContent() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 border-t border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] text-xs text-[#64748b] dark:text-[#94a3b8]">
               <div className="flex items-center gap-2">
                 <span>Hiển thị</span>
-                <select
+                <PlaneDropdown
                   value={limit}
-                  onChange={(e) => {
-                    setLimit(Number(e.target.value));
+                  onChange={(val) => {
+                    setLimit(Number(val));
                     setPage(1);
                   }}
-                  className="h-7 px-2 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] cursor-pointer"
-                >
-                  {[10, 20, 50].map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
-                  ))}
-                </select>
+                  variant="select"
+                  showSearch={false}
+                  position="top"
+                  className="w-16"
+                  dropdownWidth="w-24"
+                  triggerClassName="h-7 px-2 py-0.5 rounded-lg"
+                  options={[10, 20, 50].map((size) => ({
+                    value: size,
+                    label: String(size),
+                  }))}
+                />
                 <span>
                   / tổng <strong>{total}</strong> vai trò
                 </span>

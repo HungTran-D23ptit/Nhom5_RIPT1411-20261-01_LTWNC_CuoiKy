@@ -4,7 +4,11 @@ import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 
 export default function CalendarPage() {
   const { filteredIssues, columns, setActiveModalIssue, setIsCreateModalOpen } = useProject();
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 10, 1));
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const todayIso = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, []);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -70,7 +74,7 @@ export default function CalendarPage() {
 
   const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
   const nextMonth = () => setCurrentDate(new Date(year, month + 1, 1));
-  const resetToToday = () => setCurrentDate(new Date(2026, 10, 18));
+  const resetToToday = () => setCurrentDate(new Date());
 
   return (
     <div className="h-full flex flex-col bg-[#f8fafc] dark:bg-[#0c111d] overflow-hidden select-none">
@@ -134,7 +138,7 @@ export default function CalendarPage() {
           <div className="flex-1 grid grid-cols-7 grid-rows-5 gap-px bg-[#e2e8f0] dark:bg-[#1e293b] auto-rows-fr">
             {calendarDays.map((cell, idx) => {
               const cellIssues = issuesByDate[cell.dateStr] || [];
-              const isToday = cell.dateStr === '2026-11-18';
+              const isToday = cell.dateStr === todayIso;
 
               return (
                 <div

@@ -10,6 +10,8 @@ export function PlaneIssueModal() {
   const {
     columns,
     members,
+    labels: projectLabels,
+    currentUser,
     activeModalIssue,
     setActiveModalIssue,
     isCreateModalOpen,
@@ -28,35 +30,35 @@ export function PlaneIssueModal() {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [columnId, setColumnId] = useState('col-todo');
+  const [columnId, setColumnId] = useState('');
   const [priority, setPriority] = useState('medium');
-  const [assigneeId, setAssigneeId] = useState('usr-001');
+  const [assigneeId, setAssigneeId] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [labels, setLabels] = useState(['Frontend']);
+  const [labels, setLabels] = useState([]);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [newCommentContent, setNewCommentContent] = useState('');
 
-  const availableLabels = ['Frontend', 'Backend', 'UI/UX', 'NestJS', 'Architecture', 'DevOps', 'Testing', 'Bug', 'Feature'];
+  const availableLabels = projectLabels.map((l) => l.name);
 
   useEffect(() => {
     if (activeModalIssue) {
       setTitle(activeModalIssue.title);
       setDescription(activeModalIssue.description || '');
-      setColumnId(activeModalIssue.columnId);
+      setColumnId(activeModalIssue.columnId || columns[0]?.id || '');
       setPriority(activeModalIssue.priority || 'medium');
-      setAssigneeId(activeModalIssue.assigneeId || 'usr-001');
+      setAssigneeId(activeModalIssue.assigneeId || '');
       setDueDate(activeModalIssue.dueDate || '');
       setLabels(activeModalIssue.labels || []);
     } else {
       setTitle('');
       setDescription('');
-      setColumnId(createDefaultColumnId || 'col-todo');
+      setColumnId(createDefaultColumnId || columns[0]?.id || '');
       setPriority('medium');
-      setAssigneeId('usr-001');
+      setAssigneeId(currentUser?.id || members[0]?.id || '');
       setDueDate(new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0]);
-      setLabels(['Frontend', 'UI/UX']);
+      setLabels([]);
     }
-  }, [activeModalIssue, createDefaultColumnId]);
+  }, [activeModalIssue, createDefaultColumnId, columns, currentUser, members]);
 
   if (!isOpen) return null;
 
@@ -392,26 +394,30 @@ export function PlaneIssueModal() {
                 <label className="block text-[11px] font-semibold text-[#64748b] uppercase dark:text-[#94a3b8] mb-1.5">
                   Nhãn phân loại (Labels)
                 </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {availableLabels.map((lbl) => {
-                    const isAttached = labels.includes(lbl);
-                    return (
-                      <button
-                        key={lbl}
-                        type="button"
-                        onClick={() => toggleLabel(lbl)}
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                          isAttached
-                            ? 'bg-[#3f76ff] text-white'
-                            : 'bg-white text-[#64748b] border border-[#e2e8f0] hover:border-[#cbd5e1] dark:bg-[#0c111d] dark:border-[#1e293b] dark:text-[#94a3b8]'
-                        }`}
-                      >
-                        <span>{lbl}</span>
-                        {isAttached && <span>✕</span>}
-                      </button>
-                    );
-                  })}
-                </div>
+                {availableLabels.length === 0 ? (
+                  <p className="text-[11px] text-[#94a3b8]">Chưa có nhãn dán nào trong dự án</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {availableLabels.map((lbl) => {
+                      const isAttached = labels.includes(lbl);
+                      return (
+                        <button
+                          key={lbl}
+                          type="button"
+                          onClick={() => toggleLabel(lbl)}
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                            isAttached
+                              ? 'bg-[#3f76ff] text-white'
+                              : 'bg-white text-[#64748b] border border-[#e2e8f0] hover:border-[#cbd5e1] dark:bg-[#0c111d] dark:border-[#1e293b] dark:text-[#94a3b8]'
+                          }`}
+                        >
+                          <span>{lbl}</span>
+                          {isAttached && <span>✕</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {isEditing && (

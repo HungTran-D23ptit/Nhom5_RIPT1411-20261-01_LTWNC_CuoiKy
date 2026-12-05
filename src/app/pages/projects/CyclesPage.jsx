@@ -36,10 +36,20 @@ export default function CyclesPage() {
     setIsNewCycleOpen(false);
   };
 
-  const completedIssuesCount = issues.filter((i) => i.columnId === 'col-done').length;
-  const inProgressCount = issues.filter((i) => i.columnId === 'col-progress' || i.columnId === 'col-review').length;
-  const unstartedCount = issues.filter((i) => i.columnId === 'col-todo').length;
-  const backlogCount = issues.filter((i) => i.columnId === 'col-backlog').length;
+  const isDone = (i) =>
+    i.status === 'DONE' || String(i.columnId || '').toLowerCase().includes('done');
+  const isStarted = (i) =>
+    i.status === 'IN_PROGRESS' ||
+    i.status === 'REVIEW' ||
+    String(i.columnId || '').toLowerCase().includes('progress') ||
+    String(i.columnId || '').toLowerCase().includes('review');
+  const isUnstarted = (i) =>
+    i.status === 'TODO' || String(i.columnId || '').toLowerCase().includes('todo');
+
+  const completedIssuesCount = issues.filter(isDone).length;
+  const inProgressCount = issues.filter(isStarted).length;
+  const unstartedCount = issues.filter(isUnstarted).length;
+  const backlogCount = Math.max(0, issues.length - completedIssuesCount - inProgressCount - unstartedCount);
   const totalIssuesCount = issues.length;
   const progressPercent = totalIssuesCount > 0 ? Math.round((completedIssuesCount / totalIssuesCount) * 100) : 0;
 
@@ -165,6 +175,11 @@ export default function CyclesPage() {
 
       {activeCycleTab === 'active' && (
         <div className="space-y-6">
+          {activeCycles.length === 0 && (
+            <div className="rounded-xl border border-dashed border-[#cbd5e1] dark:border-[#334155] py-16 text-center text-xs text-[#94a3b8]">
+              Chưa có chu kỳ nào đang hoạt động. Nhấn &ldquo;+ Tạo chu kỳ&rdquo; để bắt đầu.
+            </div>
+          )}
           {activeCycles.map((cycle) => (
             <div
               key={cycle.id}
@@ -271,6 +286,11 @@ export default function CyclesPage() {
       )}
 
       {activeCycleTab === 'upcoming' && (
+        upcomingCycles.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#cbd5e1] dark:border-[#334155] py-16 text-center text-xs text-[#94a3b8]">
+            Chưa có chu kỳ dự kiến nào.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {upcomingCycles.map((cycle) => (
             <div
@@ -308,6 +328,7 @@ export default function CyclesPage() {
             </div>
           ))}
         </div>
+        )
       )}
     </div>
   );

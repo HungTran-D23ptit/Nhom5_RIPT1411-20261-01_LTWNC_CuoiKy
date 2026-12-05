@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ProjectProvider, useProject } from '../context/ProjectContext';
 import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
@@ -18,45 +18,16 @@ import { PERMISSION } from 'utils/constains';
 import { APP_NAME } from 'constants/app.constant';
 import { useDocumentTitle } from 'hooks';
 
-const WORKSPACE_OPTIONS = [
-  {
-    value: 'ws-ptit',
-    label: 'PTIT Workspace',
-    sublabel: 'Pro Plan · 12 thành viên',
-    badge: 'PRO',
-    icon: (
-      <span className="w-6 h-6 rounded-lg bg-[#3f76ff] text-white flex items-center justify-center shrink-0 p-1">
-        <PlaneLogo width="16" height="12" color="#ffffff" />
-      </span>
-    ),
-  },
-  {
-    value: 'ws-personal',
-    label: 'Personal Workspace',
-    sublabel: 'Free Plan · 1 thành viên',
-    badge: 'FREE',
-    icon: (
-      <span className="w-6 h-6 rounded-lg bg-[#10b981] text-white flex items-center justify-center text-xs font-bold shrink-0">
-        M
-      </span>
-    ),
-  },
-  {
-    value: 'ws-research',
-    label: 'Microservices Lab',
-    sublabel: 'Team Plan · 5 thành viên',
-    badge: 'TEAM',
-    icon: (
-      <span className="w-6 h-6 rounded-lg bg-[#f59e0b] text-white flex items-center justify-center text-xs font-bold shrink-0">
-        L
-      </span>
-    ),
-  },
-];
-
 function PlaneSidebar() {
   const {
+    workspaces,
+    projects,
+    activeWorkspaceId,
+    setActiveWorkspaceId,
+    activeProjectId,
+    setActiveProjectId,
     issues,
+    notifications,
     currentUser,
     setIsCreateModalOpen,
     setIsCommandPaletteOpen,
@@ -66,15 +37,40 @@ function PlaneSidebar() {
   } = useProject();
   const { isDark, setThemeMode } = useThemeContext();
   const { user: authUser, logout } = useAuthContext();
-  const [currentWorkspace, setCurrentWorkspace] = useState('ws-ptit');
   const location = useLocation();
+  const navigate = useNavigate();
+
+  const workspaceOptions = workspaces.map((ws) => ({
+    value: ws._id,
+    label: ws.name,
+    sublabel: `/${ws.slug} · ${(ws.memberIds || []).length} thành viên`,
+    badge: (ws.slug || 'WS').slice(0, 4).toUpperCase(),
+    icon: (
+      <span className="w-6 h-6 rounded-lg bg-[#3f76ff] text-white flex items-center justify-center shrink-0 p-1">
+        <PlaneLogo width="16" height="12" color="#ffffff" />
+      </span>
+    ),
+  }));
+
+  const workspaceProjects = activeWorkspaceId
+    ? projects.filter((p) => p.workspaceId === activeWorkspaceId)
+    : projects;
+
+  const handleWorkspaceChange = (nextWsId) => {
+    setActiveWorkspaceId(nextWsId);
+    const firstProj = projects.find((p) => p.workspaceId === nextWsId);
+    setActiveProjectId(firstProj?._id || '');
+  };
 
   const canCreateTask = hasPermission(authUser, [PERMISSION.CREATE_TASK]);
   const canReadAnalytics = hasPermission(authUser, [PERMISSION.READ_ANALYTICS]);
   const canListRole = hasPermission(authUser, [PERMISSION.LIST_ROLE]);
   const canListUser = hasPermission(authUser, [PERMISSION.LIST_USER]);
 
-  const myIssuesCount = issues.filter((i) => i.assigneeId === currentUser.id).length;
+  const myIssuesCount = currentUser.id
+    ? issues.filter((i) => i.assigneeId === currentUser.id).length
+    : 0;
+  const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
   const isWorkItemsActive =
     location.pathname === '/projects' ||
     location.pathname === '/projects/kanban' ||
@@ -82,22 +78,24 @@ function PlaneSidebar() {
     location.pathname === '/projects/calendar';
   const routeProjectId =
     location.pathname.match(/^\/projects\/([^/]+)\/(?:evidence|documents|activity)/)?.[1] ?? null;
-  const [activeProjectId, setActiveProjectId] = useState(
-    () => routeProjectId || localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '',
-  );
+  const resolvedProjectId =
+    routeProjectId || activeProjectId || localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '';
   useEffect(() => {
-    if (routeProjectId) {
+    if (routeProjectId && routeProjectId !== activeProjectId) {
       setActiveProjectId(routeProjectId);
-      localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, routeProjectId);
     }
-  }, [routeProjectId]);
-  const evidencePath = activeProjectId ? `/projects/${activeProjectId}/evidence` : '/projects/evidence';
-  const documentsPath = activeProjectId ? `/projects/${activeProjectId}/documents` : '/projects/documents';
-  const activityPath = activeProjectId ? `/projects/${activeProjectId}/activity` : '/projects/activity';
+    if (resolvedProjectId) {
+      localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, resolvedProjectId);
+    }
+  }, [routeProjectId, activeProjectId, resolvedProjectId, setActiveProjectId]);
+  const evidencePath = resolvedProjectId ? `/projects/${resolvedProjectId}/evidence` : '/projects/evidence';
+  const documentsPath = resolvedProjectId ? `/projects/${resolvedProjectId}/documents` : '/projects/documents';
+  const activityPath = resolvedProjectId ? `/projects/${resolvedProjectId}/activity` : '/projects/activity';
   const isEvidenceActive = location.pathname.includes('/evidence');
   const isDocumentsActive = location.pathname.includes('/documents') || location.pathname.includes('/pages');
   const isActivityActive = location.pathname.includes('/activity');
   const { unread: unreadCount } = useUnreadCount();
+  const totalUnreadCount = unreadCount > 0 ? unreadCount : unreadNotificationsCount;
 
 
   return (
@@ -105,25 +103,29 @@ function PlaneSidebar() {
       <div className="overflow-y-auto">
         <div className="h-12 px-3 flex items-center justify-between border-b border-[#e2e8f0] dark:border-[#1e293b]">
           <PlaneDropdown
-            value={currentWorkspace}
-            onChange={setCurrentWorkspace}
-            options={WORKSPACE_OPTIONS}
+            value={activeWorkspaceId}
+            onChange={handleWorkspaceChange}
+            options={workspaceOptions}
             searchPlaceholder="Tìm workspace..."
             dropdownWidth="w-64"
             footerAction={{
               label: 'Quản lý workspace',
-              onClick: () => {},
+              onClick: () => navigate('/projects/home'),
             }}
             customTrigger={(selectedItem, isOpen) => (
               <div className="flex items-center justify-between gap-2 p-1.5 rounded-lg hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e] cursor-pointer transition-colors max-w-[190px]">
                 <div className="flex items-center gap-2 min-w-0">
-                  {selectedItem?.icon}
+                  {selectedItem?.icon || (
+                    <span className="w-6 h-6 rounded-lg bg-[#3f76ff] text-white flex items-center justify-center shrink-0 p-1">
+                      <PlaneLogo width="16" height="12" color="#ffffff" />
+                    </span>
+                  )}
                   <div className="flex flex-col min-w-0 text-left">
                     <span className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] leading-tight truncate">
-                      {selectedItem?.label}
+                      {selectedItem?.label || 'Chưa có workspace'}
                     </span>
                     <span className="text-[10px] text-[#64748b] dark:text-[#94a3b8] truncate">
-                      {selectedItem?.badge === 'PRO' ? 'Pro Plan' : 'Free Plan'}
+                      {selectedItem ? selectedItem.sublabel : 'Nhấn để tạo mới'}
                     </span>
                   </div>
                 </div>
@@ -188,6 +190,24 @@ function PlaneSidebar() {
           </div>
 
           <NavLink
+            to="/projects/home"
+            className={({ isActive }) =>
+              `flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                isActive
+                  ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                  : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+              }`
+            }
+          >
+            <span className="flex items-center gap-2.5">
+              <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" />
+              </svg>
+              <span>Trang chủ & Dự án</span>
+            </span>
+          </NavLink>
+
+          <NavLink
             to="/projects/my-issues"
             className={({ isActive }) =>
               `flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
@@ -228,9 +248,9 @@ function PlaneSidebar() {
               </svg>
               <span>Thông báo</span>
             </span>
-            {unreadCount > 0 && (
+            {totalUnreadCount > 0 && (
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#3f76ff]/15 text-[#3f76ff]">
-                {unreadCount > 99 ? '99+' : unreadCount}
+                {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
               </span>
             )}
           </NavLink>
@@ -239,26 +259,72 @@ function PlaneSidebar() {
         <div className="mt-4 px-3">
           <div className="flex items-center justify-between px-2 mb-1.5 text-[10px] font-bold text-[#94a3b8] uppercase tracking-wider">
             <span>Dự án</span>
-            {canCreateTask && (
-              <span
-                onClick={() => setIsCreateModalOpen(true)}
-                className="cursor-pointer hover:text-[#0f172a] dark:hover:text-white"
-              >
-                +
-              </span>
-            )}
+            <span
+              onClick={() => navigate('/projects/home')}
+              title="Tạo hoặc quản lý dự án"
+              className="cursor-pointer hover:text-[#0f172a] dark:hover:text-white"
+            >
+              +
+            </span>
           </div>
 
           <div className="space-y-0.5">
-            <div className="px-2.5 py-1.5 rounded-md bg-[#e2e8f0]/60 dark:bg-[#1e293b]/60 flex items-center justify-between cursor-pointer">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#3f76ff] shrink-0" />
-                <span className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] truncate">
-                  {projectMeta.name}
-                </span>
-              </div>
-              <span className="text-[#f59e0b] text-xs">★</span>
-            </div>
+            {workspaceProjects.length > 0 ? (
+              <PlaneDropdown
+                value={activeProjectId}
+                onChange={setActiveProjectId}
+                className="w-full"
+                dropdownWidth="w-60"
+                searchPlaceholder="Tìm dự án..."
+                options={workspaceProjects.map((proj) => ({
+                  value: proj._id,
+                  label: proj.name,
+                  sublabel: proj.description || undefined,
+                  badge: proj.identifier,
+                  icon: <span className="w-2.5 h-2.5 rounded-xs bg-[#3f76ff] shrink-0" />,
+                }))}
+                footerAction={{
+                  label: 'Quản lý dự án',
+                  onClick: () => navigate('/projects/home'),
+                }}
+                customTrigger={(selectedItem, isOpen) => (
+                  <div className="w-full px-2.5 py-1.5 rounded-md bg-[#e2e8f0]/60 dark:bg-[#1e293b]/60 hover:bg-[#e2e8f0] dark:hover:bg-[#1e293b] flex items-center justify-between gap-2 cursor-pointer transition-colors">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-[#3f76ff] shrink-0" />
+                      <span className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] truncate">
+                        {selectedItem?.label || projectMeta.name}
+                      </span>
+                    </div>
+                    <svg
+                      className={`w-3.5 h-3.5 text-[#64748b] transition-transform dark:text-[#94a3b8] shrink-0 ${
+                        isOpen ? 'rotate-180' : ''
+                      }`}
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                  </div>
+                )}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/projects/home')}
+                className="w-full px-2.5 py-1.5 rounded-md bg-[#e2e8f0]/60 dark:bg-[#1e293b]/60 flex items-center justify-between cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#94a3b8] shrink-0" />
+                  <span className="text-xs font-medium text-[#64748b] dark:text-[#94a3b8] truncate">
+                    {projectMeta.name}
+                  </span>
+                </div>
+              </button>
+            )}
 
             <div className="pl-3 pt-1 space-y-0.5">
               <NavLink
@@ -586,6 +652,7 @@ function PlaneSidebar() {
 
 function PlaneTopBar() {
   const {
+    activeWorkspace,
     filteredIssues,
     searchQuery,
     setSearchQuery,
@@ -607,6 +674,7 @@ function PlaneTopBar() {
     p === '/projects/calendar';
 
   const getSubpathTitle = () => {
+    if (p.includes('/home')) return 'Trang chủ & Dự án';
     if (p.includes('/list')) return 'Công việc (List)';
     if (p.includes('/calendar')) return 'Công việc (Calendar)';
     if (p.includes('/kanban') || p === '/projects') return 'Công việc (Kanban)';
@@ -648,8 +716,11 @@ function PlaneTopBar() {
     <header className="h-12 shrink-0 border-b border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#0c111d] flex items-center justify-between px-4 select-none">
       <div className="flex items-center gap-2 min-w-0">
         <div className="flex items-center gap-1.5 text-xs text-[#64748b] dark:text-[#94a3b8] shrink-0 truncate">
-          <span className="hover:text-[#0f172a] dark:hover:text-white cursor-pointer">
-            PTIT Workspace
+          <span
+            onClick={() => navigate('/projects/home')}
+            className="hover:text-[#0f172a] dark:hover:text-white cursor-pointer"
+          >
+            {activeWorkspace?.name || 'Workspace'}
           </span>
           <span>/</span>
           <span className="font-medium text-[#0f172a] dark:text-[#f8fafc] cursor-pointer">

@@ -15,54 +15,6 @@ import ModalPermission from './ModalPermission';
 import ModalRoleForm from './ModalRoleForm';
 import { toast } from 'sonner';
 
-const DEFAULT_FALLBACK_ROLES = [
-  {
-    _id: 'default-super-admin',
-    name: 'Super Admin',
-    code: 'super-admin',
-    description: 'Có toàn quyền trong toàn bộ hệ thống Groupwork',
-    can_edit: false,
-    can_delete: false,
-    permission_ids: ['all'],
-  },
-  {
-    _id: 'default-admin',
-    name: 'Admin',
-    code: 'admin',
-    description: 'Quản trị viên hệ thống với toàn bộ quyền quản trị',
-    can_edit: true,
-    can_delete: false,
-    permission_ids: [],
-  },
-  {
-    _id: 'default-pm',
-    name: 'Quản lý dự án',
-    code: 'project-manager',
-    description: 'Quản lý tiến độ dự án, chu kỳ, công việc và theo dõi thống kê',
-    can_edit: true,
-    can_delete: true,
-    permission_ids: [],
-  },
-  {
-    _id: 'default-member',
-    name: 'Thành viên',
-    code: 'member',
-    description: 'Thành viên tham gia thực hiện nhiệm vụ và báo cáo công việc',
-    can_edit: true,
-    can_delete: true,
-    permission_ids: [],
-  },
-  {
-    _id: 'default-viewer',
-    name: 'Người xem',
-    code: 'viewer',
-    description: 'Chỉ có quyền xem thông tin công việc, không có quyền chỉnh sửa',
-    can_edit: true,
-    can_delete: true,
-    permission_ids: [],
-  },
-];
-
 export default function RolePermissionSettings() {
   const { user } = useAuthContext();
   const [roles, setRoles] = useState([]);
@@ -87,13 +39,13 @@ export default function RolePermissionSettings() {
     try {
       const res = await getRoles();
       const resData = res?.data?.data?.roles || res?.data?.roles || res?.data?.data || res?.data;
-      if (Array.isArray(resData) && resData.length > 0) {
+      if (Array.isArray(resData)) {
         setRoles(resData);
       } else {
-        setRoles(DEFAULT_FALLBACK_ROLES);
+        setRoles([]);
       }
     } catch {
-      setRoles(DEFAULT_FALLBACK_ROLES);
+      setRoles([]);
     } finally {
       setLoading(false);
     }

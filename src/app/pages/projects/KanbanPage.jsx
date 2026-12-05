@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useProject } from './context/ProjectContext';
 import { PlaneIssueCard } from './components/PlaneIssueCard';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
 
 export default function KanbanPage() {
+  const navigate = useNavigate();
   const {
+    activeProjectId,
     columns,
     filteredIssues,
     moveTask,
@@ -69,6 +72,28 @@ export default function KanbanPage() {
       setQuickAddingCol(null);
     }
   };
+
+  if (!activeProjectId && columns.length === 0) {
+    return (
+      <div className="h-full w-full flex items-center justify-center p-6 bg-[#f8fafc] dark:bg-[#0c111d]">
+        <div className="max-w-md text-center space-y-3 rounded-2xl border border-dashed border-[#cbd5e1] dark:border-[#334155] p-8 bg-white dark:bg-[#131b2e]">
+          <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
+            Chưa có dự án nào được chọn
+          </h3>
+          <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
+            Hãy tạo workspace và dự án mới hoặc chọn một dự án hiện có để bắt đầu sử dụng bảng Kanban.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/projects/home')}
+            className="px-4 py-2 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold cursor-pointer"
+          >
+            Đi tới Trang chủ & Dự án
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full w-full overflow-x-auto p-4 lg:p-6 bg-[#f8fafc] dark:bg-[#0c111d] select-none">

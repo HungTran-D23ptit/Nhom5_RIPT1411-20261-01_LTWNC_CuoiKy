@@ -226,7 +226,7 @@ export function PlaneCommandPalette() {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Gõ lệnh hoặc tìm kiếm thẻ... (VD: PLN-101, Kanban, Sáng/Tối)"
+            placeholder="Gõ lệnh hoặc tìm kiếm công việc... (VD: Kanban, Sáng/Tối)"
             className="flex-1 bg-transparent text-sm text-[#0f172a] dark:text-[#f8fafc] placeholder-[#94a3b8] focus:outline-hidden"
           />
           <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded-sm bg-[#f1f5f9] dark:bg-[#1e293b] text-[#64748b] dark:text-[#94a3b8]">

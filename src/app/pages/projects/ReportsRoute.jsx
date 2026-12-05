@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import axios from 'utils/axios';
 import ReportsPage from './ReportsPage';
+import { PlaneDropdown } from './components/PlaneDropdown';
 
 /**
  * Route /projects/reports.
@@ -88,19 +89,21 @@ export default function ReportsRoute() {
     <div className="flex h-full min-h-full flex-col">
       {options.length > 1 && (
         <div className="flex items-center gap-2 border-b border-[#e2e8f0] bg-white px-4 py-2 text-xs text-[#64748b] dark:border-[#1e293b] dark:bg-[#131b2e] dark:text-[#94a3b8] print:hidden">
-          <label htmlFor="reports-project">Dự án</label>
-          <select
-            id="reports-project"
+          <span>Dự án</span>
+          <PlaneDropdown
             value={selected}
-            onChange={(e) => choose(e.target.value)}
-            className="h-7 rounded-md border border-[#e2e8f0] bg-white px-2 text-xs text-[#0f172a] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-[#f8fafc]"
-          >
-            {options.map((id) => (
-              <option key={id} value={id}>
-                {id === DEMO_PROJECT_ID ? 'Dự án mẫu (demo-analytics)' : id}
-              </option>
-            ))}
-          </select>
+            onChange={choose}
+            variant="select"
+            ariaLabel="Dự án"
+            searchPlaceholder="Tìm dự án..."
+            className="min-w-[220px]"
+            dropdownWidth="w-64"
+            triggerClassName="h-7 py-0.5 rounded-md"
+            options={options.map((id) => ({
+              value: id,
+              label: id === DEMO_PROJECT_ID ? 'Dự án mẫu (demo-analytics)' : id,
+            }))}
+          />
         </div>
       )}
       <div className="min-h-0 flex-1">

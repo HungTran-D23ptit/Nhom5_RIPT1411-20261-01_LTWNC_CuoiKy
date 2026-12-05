@@ -7,20 +7,31 @@ export default function MyIssuesPage() {
   const { issues, currentUser } = useProject();
   const [tab, setTab] = useState('all');
 
-  const myIssues = issues.filter((i) => i.assigneeId === currentUser.id);
+  const isDone = (issue) =>
+    issue.status === 'DONE' || String(issue.columnId || '').toLowerCase().includes('done');
+  const isActive = (issue) =>
+    issue.status === 'IN_PROGRESS' ||
+    issue.status === 'TODO' ||
+    issue.status === 'REVIEW' ||
+    String(issue.columnId || '').toLowerCase().includes('progress') ||
+    String(issue.columnId || '').toLowerCase().includes('todo');
+
+  const myIssues = currentUser.id
+    ? issues.filter((i) => i.assigneeId === currentUser.id)
+    : [];
 
   const displayedIssues = myIssues.filter((issue) => {
     if (tab === 'in_progress') {
-      return issue.columnId === 'col-progress' || issue.columnId === 'col-todo';
+      return isActive(issue);
     }
     if (tab === 'done') {
-      return issue.columnId === 'col-done';
+      return isDone(issue);
     }
     if (tab === 'overdue') {
       return (
         issue.dueDate &&
         new Date(issue.dueDate).getTime() < Date.now() &&
-        issue.columnId !== 'col-done'
+        !isDone(issue)
       );
     }
     return true;

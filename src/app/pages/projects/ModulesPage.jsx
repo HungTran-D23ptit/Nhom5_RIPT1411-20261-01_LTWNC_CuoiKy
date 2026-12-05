@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useProject } from './context/ProjectContext';
 import { SegmentedProgress } from './components/SegmentedProgress';
 import PlaneAvatar from './components/PlaneAvatar';
+import { PlaneDropdown } from './components/PlaneDropdown';
 
 export default function ModulesPage() {
   const { modules, setModules, members, issues } = useProject();
@@ -80,17 +81,21 @@ export default function ModulesPage() {
               className="h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
               required
             />
-            <select
+            <PlaneDropdown
               value={newLeadId}
-              onChange={(e) => setNewLeadId(e.target.value)}
-              className="h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
-            >
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  Trưởng phân hệ: {m.name}
-                </option>
-              ))}
-            </select>
+              onChange={setNewLeadId}
+              variant="select"
+              placeholder="Chọn trưởng phân hệ..."
+              searchPlaceholder="Tìm thành viên..."
+              dropdownWidth="w-full min-w-[220px]"
+              triggerClassName="h-8 py-1 rounded-lg"
+              options={members.map((m) => ({
+                value: m.id,
+                label: `Trưởng phân hệ: ${m.name}`,
+                sublabel: m.email || m.role,
+                icon: <PlaneAvatar user={m} size="w-5 h-5" />,
+              }))}
+            />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
@@ -130,58 +135,74 @@ export default function ModulesPage() {
         </form>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-4">
-        {modules.map((mod, idx) => {
-          const lead = members.find((m) => m.id === mod.leadId);
-          const percent = mod.status === 'completed' ? 100 : idx === 1 ? 65 : idx === 2 ? 40 : 15;
-          const assignedCount = issues.length > 0 ? Math.max(2, Math.floor(issues.length / 2)) : 3;
-          const completedCount = Math.round((assignedCount * percent) / 100);
+      {modules.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#cbd5e1] dark:border-[#334155] py-16 text-center text-xs text-[#94a3b8]">
+          Chưa có phân hệ nào. Nhấn &ldquo;+ Phân hệ mới&rdquo; để bắt đầu.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-4">
+          {modules.map((mod) => {
+            const lead = members.find((m) => m.id === mod.leadId);
+            const moduleIssues = issues.filter((i) => i.moduleId === mod.id);
+            const assignedCount = moduleIssues.length;
+            const completedCount = moduleIssues.filter(
+              (i) => i.status === 'DONE' || String(i.columnId || '').toLowerCase().includes('done')
+            ).length;
+            const percent =
+              assignedCount > 0
+                ? Math.round((completedCount / assignedCount) * 100)
+                : mod.status === 'completed'
+                  ? 100
+                  : 0;
 
-          return (
-            <div
-              key={mod.id}
-              className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e] flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  {getStatusBadge(mod.status)}
-                  <span className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-                    {mod.startDate} đến {mod.targetDate}
-                  </span>
+            return (
+              <div
+                key={mod.id}
+                className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e] flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    {getStatusBadge(mod.status)}
+                    <span className="text-xs text-[#64748b] dark:text-[#94a3b8]">
+                      {mod.startDate} đến {mod.targetDate}
+                    </span>
+                  </div>
+
+                  <h3 className="text-base font-bold text-[#0f172a] dark:text-[#f8fafc]">
+                    {mod.title}
+                  </h3>
+
+                  <div className="mt-3 flex items-center gap-2 text-xs text-[#64748b] dark:text-[#94a3b8]">
+                    <span>Trưởng phân hệ:</span>
+                    {lead ? (
+                      <div className="flex items-center gap-1.5 text-[#0f172a] dark:text-[#f8fafc] font-medium">
+                        <PlaneAvatar user={lead} size="w-5 h-5" />
+                        <span>{lead.name}</span>
+                      </div>
+                    ) : (
+                      <span>Chưa gán</span>
+                    )}
+                  </div>
                 </div>
 
-                <h3 className="text-base font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                  {mod.title}
-                </h3>
-
-                <div className="mt-3 flex items-center gap-2 text-xs text-[#64748b] dark:text-[#94a3b8]">
-                  <span>Trưởng phân hệ:</span>
-                  {lead && (
-                    <div className="flex items-center gap-1.5 text-[#0f172a] dark:text-[#f8fafc] font-medium">
-                      <PlaneAvatar user={lead} size="w-5 h-5" />
-                      <span>{lead.name}</span>
-                    </div>
-                  )}
+                <div className="mt-6 pt-4 border-t border-[#e2e8f0] dark:border-[#1e293b]">
+                  <div className="flex items-center justify-between text-xs mb-1.5">
+                    <span className="text-[#64748b] dark:text-[#94a3b8]">Tiến độ ({assignedCount} thẻ)</span>
+                    <span className="font-bold text-[#0f172a] dark:text-[#f8fafc]">{percent}%</span>
+                  </div>
+                  <SegmentedProgress
+                    size="sm"
+                    data={[
+                      { id: 'done', name: 'Đã hoàn thành', value: completedCount, color: '#16A34A' },
+                      { id: 'remaining', name: 'Còn lại', value: Math.max(assignedCount - completedCount, 0), color: '#3A3A3A' },
+                    ]}
+                  />
                 </div>
               </div>
-
-              <div className="mt-6 pt-4 border-t border-[#e2e8f0] dark:border-[#1e293b]">
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="text-[#64748b] dark:text-[#94a3b8]">Tiến độ ({assignedCount} thẻ)</span>
-                  <span className="font-bold text-[#0f172a] dark:text-[#f8fafc]">{percent}%</span>
-                </div>
-                <SegmentedProgress
-                  size="sm"
-                  data={[
-                    { id: 'done', name: 'Đã hoàn thành', value: completedCount, color: '#16A34A' },
-                    { id: 'remaining', name: 'Còn lại', value: Math.max(assignedCount - completedCount, 0), color: '#3A3A3A' },
-                  ]}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,342 +1,36 @@
-import { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuthContext } from 'app/contexts/auth/context';
+import {
+  getProjectMembersApi,
+  getProjectsApi,
+  getWorkspacesApi,
+} from 'api/workspace.api';
+import {
+  createKanbanColumnApi,
+  createProjectLabelApi,
+  createProjectTaskApi,
+  deleteKanbanColumnApi,
+  deleteProjectLabelApi,
+  deleteProjectTaskApi,
+  getProjectKanbanApi,
+  getProjectLabelsApi,
+  moveKanbanTaskApi,
+  updateProjectTaskApi,
+} from 'api/board.api';
 
 const ProjectContext = createContext(null);
 
-const INITIAL_MEMBERS = [
-  {
-    id: 'usr-001',
-    name: 'Nguyen Van A',
-    email: 'vana@ptit.edu.vn',
-    role: 'Owner',
-    avatar: '',
-  },
-  {
-    id: 'usr-002',
-    name: 'Tran Thi B',
-    email: 'thib@ptit.edu.vn',
-    role: 'Member',
-    avatar: '',
-  },
-  {
-    id: 'usr-003',
-    name: 'Le Van C',
-    email: 'vanc@ptit.edu.vn',
-    role: 'Viewer',
-    avatar: '',
-  },
+const LEGACY_MOCK_STORAGE_KEYS = [
+  'plane_columns',
+  'plane_issues',
+  'plane_pages',
+  'plane_views',
+  'plane_labels',
+  'plane_project_meta',
+  'plane_features',
 ];
 
-const INITIAL_COLUMNS = [
-  { id: 'col-backlog', title: 'Backlog', color: 'slate', wipLimit: 10 },
-  { id: 'col-todo', title: 'To Do', color: 'amber', wipLimit: 8 },
-  { id: 'col-progress', title: 'In Progress', color: 'blue', wipLimit: 4 },
-  { id: 'col-review', title: 'In Review', color: 'purple', wipLimit: 3 },
-  { id: 'col-done', title: 'Done', color: 'emerald', wipLimit: 50 },
-];
-
-const INITIAL_ISSUES = [
-  {
-    id: 'iss-1',
-    key: 'PLN-101',
-    title: 'Thiết kế kiến trúc hệ thống Microservices',
-    description: 'Xây dựng sơ đồ phân rã service, đặc tả API REST, cơ chế giao tiếp tin cậy qua Gateway.',
-    columnId: 'col-done',
-    priority: 'high',
-    assigneeId: 'usr-001',
-    labels: ['Architecture', 'NestJS'],
-    dueDate: '2026-11-20',
-    subtasks: [
-      { id: 'st-1', title: 'Vẽ sơ đồ DDD Bounded Contexts', completed: true },
-      { id: 'st-2', title: 'Định nghĩa 5 quy tắc nghiệp vụ', completed: true },
-      { id: 'st-3', title: 'Tạo tài liệu OpenAPI specs', completed: true },
-    ],
-    comments: [
-      {
-        id: 'cm-1',
-        authorId: 'usr-001',
-        authorName: 'Nguyen Van A',
-        content: 'Đã hoàn thành sơ đồ và gửi cả nhóm review.',
-        createdAt: '2026-11-15T09:30:00Z',
-      },
-    ],
-    createdAt: '2026-11-10T08:00:00Z',
-  },
-  {
-    id: 'iss-2',
-    key: 'PLN-102',
-    title: 'Xây dựng API Gateway và cơ chế định tuyến',
-    description: 'Cấu hình Reverse Proxy, Rate Limiting 120 req/min và chuyển tiếp Correlation ID.',
-    columnId: 'col-review',
-    priority: 'urgent',
-    assigneeId: 'usr-002',
-    labels: ['Backend', 'Gateway'],
-    dueDate: '2026-11-25',
-    subtasks: [
-      { id: 'st-4', title: 'Setup proxy controller', completed: true },
-      { id: 'st-5', title: 'Tích hợp Rate Limiting', completed: true },
-      { id: 'st-6', title: 'Viết test case Postman Gateway', completed: false },
-    ],
-    comments: [],
-    createdAt: '2026-11-12T10:15:00Z',
-  },
-  {
-    id: 'iss-3',
-    key: 'PLN-103',
-    title: 'Tích hợp bảng Kanban kéo thả phong cách Plane',
-    description: 'Xây dựng giao diện Kanban board với kéo thả mượt mà, đổi thứ tự thẻ và đổi cột.',
-    columnId: 'col-progress',
-    priority: 'high',
-    assigneeId: 'usr-001',
-    labels: ['Frontend', 'UI/UX'],
-    dueDate: '2026-11-28',
-    subtasks: [
-      { id: 'st-7', title: 'Thiết kế thẻ bài Plane Issue Card', completed: true },
-      { id: 'st-8', title: 'Kéo thả giữa các cột', completed: true },
-      { id: 'st-9', title: 'Modal chi tiết thẻ', completed: false },
-    ],
-    comments: [],
-    createdAt: '2026-11-14T14:00:00Z',
-  },
-  {
-    id: 'iss-4',
-    key: 'PLN-104',
-    title: 'Xây dựng Dashboard phân tích khối lượng công việc',
-    description: 'Biểu đồ phân bổ thẻ theo cột, thống kê thẻ quá hạn và biểu đồ workload thành viên.',
-    columnId: 'col-todo',
-    priority: 'medium',
-    assigneeId: 'usr-002',
-    labels: ['Frontend', 'Analytics'],
-    dueDate: '2026-12-05',
-    subtasks: [
-      { id: 'st-10', title: 'Tích hợp ApexCharts Bar Chart', completed: false },
-      { id: 'st-11', title: 'Tính tỷ lệ hoàn thành dự án', completed: false },
-    ],
-    comments: [],
-    createdAt: '2026-11-15T11:20:00Z',
-  },
-  {
-    id: 'iss-5',
-    key: 'PLN-105',
-    title: 'Kiểm thử các kịch bản lỗi mạng và timeout 3000ms',
-    description: 'Thực hiện 2 kịch bản giả lập lỗi tắt service và chậm phản hồi để ghi số liệu.',
-    columnId: 'col-todo',
-    priority: 'medium',
-    assigneeId: 'usr-002',
-    labels: ['Testing', 'DevOps'],
-    dueDate: '2026-12-10',
-    subtasks: [
-      { id: 'st-12', title: 'Giả lập tắt activity service', completed: false },
-      { id: 'st-13', title: 'Đo lường thời gian timeout 504', completed: false },
-    ],
-    comments: [],
-    createdAt: '2026-11-16T09:45:00Z',
-  },
-  {
-    id: 'iss-6',
-    key: 'PLN-106',
-    title: 'Viết trang "Việc của tôi" tổng hợp thẻ cá nhân',
-    description: 'Bộ lọc gom tất cả công việc được giao cho tài khoản hiện tại từ mọi dự án.',
-    columnId: 'col-backlog',
-    priority: 'low',
-    assigneeId: 'usr-001',
-    labels: ['Frontend', 'Feature'],
-    dueDate: '2026-12-15',
-    subtasks: [],
-    comments: [],
-    createdAt: '2026-11-16T16:00:00Z',
-  },
-];
-
-const INITIAL_ACTIVITIES = [
-  {
-    id: 'act-1',
-    actorName: 'Nguyen Van A',
-    action: 'đã tạo thẻ',
-    target: 'PLN-101: Thiết kế kiến trúc hệ thống Microservices',
-    time: '2 ngày trước',
-  },
-  {
-    id: 'act-2',
-    actorName: 'Tran Thi B',
-    action: 'đã chuyển sang In Review',
-    target: 'PLN-102: Xây dựng API Gateway và cơ chế định tuyến',
-    time: '1 ngày trước',
-  },
-  {
-    id: 'act-3',
-    actorName: 'Nguyen Van A',
-    action: 'đã hoàn thành',
-    target: 'PLN-101: Thiết kế kiến trúc hệ thống Microservices',
-    time: '5 giờ trước',
-  },
-];
-
-const INITIAL_CYCLES = [
-  {
-    id: 'cyc-1',
-    title: 'Cycle 01: Core Architecture & Gateway',
-    description: 'Thiết lập khung vi dịch vụ, xác thực JWT và Reverse Proxy định tuyến.',
-    startDate: '2026-11-01',
-    endDate: '2026-11-20',
-    status: 'active',
-  },
-  {
-    id: 'cyc-2',
-    title: 'Cycle 02: Kanban & UI Polish',
-    description: 'Tái tạo 100% giao diện Plane, kéo thả thẻ, lọc nâng cao.',
-    startDate: '2026-11-21',
-    endDate: '2026-12-05',
-    status: 'upcoming',
-  },
-  {
-    id: 'cyc-3',
-    title: 'Cycle 03: Performance & Load Testing',
-    description: 'Đo lường latency p99, tích hợp Prometheus và Grafana metrics.',
-    startDate: '2026-12-06',
-    endDate: '2026-12-20',
-    status: 'planned',
-  },
-];
-
-const INITIAL_MODULES = [
-  {
-    id: 'mod-1',
-    title: 'Architecture & System Design',
-    leadId: 'usr-001',
-    status: 'completed',
-    startDate: '2026-11-01',
-    targetDate: '2026-11-15',
-  },
-  {
-    id: 'mod-2',
-    title: 'Authentication & API Gateway',
-    leadId: 'usr-002',
-    status: 'in_progress',
-    startDate: '2026-11-10',
-    targetDate: '2026-11-25',
-  },
-  {
-    id: 'mod-3',
-    title: 'Plane Frontend UI/UX Clone',
-    leadId: 'usr-001',
-    status: 'in_progress',
-    startDate: '2026-11-12',
-    targetDate: '2026-11-30',
-  },
-  {
-    id: 'mod-4',
-    title: 'Activity & Analytics Engine',
-    leadId: 'usr-003',
-    status: 'planned',
-    startDate: '2026-11-20',
-    targetDate: '2026-12-10',
-  },
-];
-
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 'notif-1',
-    title: 'Tran Thi B đã giao việc cho bạn',
-    detail: 'PLN-103: Tích hợp bảng Kanban kéo thả phong cách Plane',
-    time: '10 phút trước',
-    read: false,
-  },
-  {
-    id: 'notif-2',
-    title: 'Nguyen Van A đã bình luận vào thẻ của bạn',
-    detail: 'Đã hoàn thành sơ đồ và gửi cả nhóm review.',
-    time: '1 giờ trước',
-    read: false,
-  },
-];
-
-const INITIAL_PAGES = [
-  {
-    id: 'pg-1',
-    title: 'Kiến trúc & Đặc tả kỹ thuật hệ thống Groupwork',
-    content: `# Kiến trúc tổng thể\n\nHệ thống bao gồm các phân hệ chính:\n- **API Gateway**: Quản lý định tuyến và xác thực JWT.\n- **Project Service**: Quản lý Workspace, Dự án, Nhãn và Thành viên.\n- **Issue Tracking Service**: Quản lý thẻ công việc, trạng thái, chu kỳ và phân hệ.\n\n## Yêu cầu phi chức năng\n- Thời gian phản hồi API p99 < 150ms\n- Đảm bảo tính nhất quán dữ liệu qua Event-driven architecture.`,
-    icon: '📄',
-    isFavorite: true,
-    isLocked: false,
-    access: 'public',
-    authorId: 'usr-001',
-    authorName: 'Nguyen Van A',
-    updatedAt: '2026-11-17T14:20:00Z',
-  },
-  {
-    id: 'pg-2',
-    title: 'Quy chuẩn đóng góp mã nguồn (Coding Guidelines)',
-    content: `# Quy định về Code Style\n\n1. Sử dụng Tailwind CSS cho toàn bộ styling.\n2. Tuân thủ cấu trúc thư mục dạng module theo từng tính năng.\n3. Viết unit test cho các luồng xử lý state phức tạp.`,
-    icon: '📘',
-    isFavorite: true,
-    isLocked: true,
-    access: 'public',
-    authorId: 'usr-002',
-    authorName: 'Tran Thi B',
-    updatedAt: '2026-11-16T10:00:00Z',
-  },
-  {
-    id: 'pg-3',
-    title: 'Ghi chú cuộc họp phân bổ Sprint 1',
-    content: `# Biên bản họp\n\n- Thống nhất deadline Sprint 1 vào ngày 30/11/2026.\n- Hoàn thiện bảng Kanban kéo thả và ngăn kéo Side-Peek.\n- Chuẩn bị báo cáo tiến độ tuần tới.`,
-    icon: '📝',
-    isFavorite: false,
-    isLocked: false,
-    access: 'private',
-    authorId: 'usr-001',
-    authorName: 'Nguyen Van A',
-    updatedAt: '2026-11-15T09:00:00Z',
-  },
-];
-
-const INITIAL_VIEWS = [
-  {
-    id: 'vw-1',
-    name: 'Công việc khẩn cấp (Urgent Issues)',
-    description: 'Tất cả các thẻ có độ ưu tiên khẩn cấp cần xử lý ngay',
-    filters: { priority: 'urgent', state: 'all', assignee: 'all' },
-    layout: 'kanban',
-    isFavorite: true,
-  },
-  {
-    id: 'vw-2',
-    name: 'Thẻ đang thực hiện (In Progress)',
-    description: 'Danh sách công việc đang được triển khai trong tuần',
-    filters: { priority: 'all', state: 'col-progress', assignee: 'all' },
-    layout: 'list',
-    isFavorite: true,
-  },
-  {
-    id: 'vw-3',
-    name: 'Nhiệm vụ của Nguyen Van A',
-    description: 'Các công việc được giao cho trưởng nhóm',
-    filters: { priority: 'all', state: 'all', assignee: 'usr-001' },
-    layout: 'list',
-    isFavorite: false,
-  },
-];
-
-const INITIAL_LABELS = [
-  { id: 'lbl-1', name: 'Architecture', color: '#6366f1' },
-  { id: 'lbl-2', name: 'NestJS', color: '#ec4899' },
-  { id: 'lbl-3', name: 'Backend', color: '#f59e0b' },
-  { id: 'lbl-4', name: 'Gateway', color: '#10b981' },
-  { id: 'lbl-5', name: 'Frontend', color: '#3b82f6' },
-  { id: 'lbl-6', name: 'UI/UX', color: '#8b5cf6' },
-  { id: 'lbl-7', name: 'DevOps', color: '#06b6d4' },
-  { id: 'lbl-8', name: 'Database', color: '#f97316' },
-];
-
-const INITIAL_PROJECT_META = {
-  name: 'PTIT Groupwork',
-  identifier: 'PLN',
-  description: 'Nền tảng quản lý dự án nhóm học tập công nghệ thông tin PTIT theo chuẩn kiến trúc Plane.',
-  leadId: 'usr-001',
-  network: 'public',
-};
-
-const INITIAL_FEATURES = {
+const DEFAULT_FEATURES = {
   cycles: true,
   modules: true,
   views: true,
@@ -344,40 +38,66 @@ const INITIAL_FEATURES = {
   analytics: true,
 };
 
+const EMPTY_PROJECT_META = {
+  name: 'Chưa chọn dự án',
+  identifier: '',
+  description: '',
+  leadId: '',
+  network: 'private',
+};
+
+const STATUS_GROUP_COLOR = {
+  TODO: 'amber',
+  IN_PROGRESS: 'blue',
+  REVIEW: 'purple',
+  DONE: 'emerald',
+};
+
+const normalizePriorityToUi = (priority) => {
+  const val = String(priority || 'MEDIUM').toLowerCase();
+  if (val === 'urgent' || val === 'high' || val === 'medium' || val === 'low') {
+    return val;
+  }
+  return 'medium';
+};
+
+const normalizePriorityToApi = (priority) => {
+  const val = String(priority || 'medium').toUpperCase();
+  if (val === 'URGENT' || val === 'HIGH' || val === 'MEDIUM' || val === 'LOW') {
+    return val;
+  }
+  return 'MEDIUM';
+};
+
+const normalizeDateInput = (value) => {
+  if (!value) return '';
+  const str = String(value);
+  return str.length >= 10 ? str.slice(0, 10) : str;
+};
+
 export function ProjectProvider({ children }) {
-  const [columns, setColumns] = useState(() => {
-    const saved = localStorage.getItem('plane_columns');
-    return saved ? JSON.parse(saved) : INITIAL_COLUMNS;
-  });
+  const { user: authUser, isAuthenticated } = useAuthContext();
 
-  const [issues, setIssues] = useState(() => {
-    const saved = localStorage.getItem('plane_issues');
-    return saved ? JSON.parse(saved) : INITIAL_ISSUES;
-  });
+  const [workspaces, setWorkspaces] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState('');
+  const [activeProjectId, setActiveProjectIdState] = useState(
+    () => localStorage.getItem('activeBackendProjectId') || '',
+  );
 
-  const [members] = useState(INITIAL_MEMBERS);
-  const [activities, setActivities] = useState(INITIAL_ACTIVITIES);
-  const { user: authUser } = useAuthContext();
-  const currentUser = useMemo(() => {
-    if (authUser) {
-      const resolvedName =
-        authUser.name ||
-        [authUser.firstName, authUser.lastName].filter(Boolean).join(' ').trim() ||
-        (authUser.email ? authUser.email.split('@')[0] : 'User');
-
-      return {
-        id: authUser.id || authUser._id || 'user-me',
-        name: resolvedName,
-        email: authUser.email || '',
-        avatar: authUser.avatar || '',
-        role: authUser.role || 'Member',
-      };
-    }
-    return INITIAL_MEMBERS[0];
-  }, [authUser]);
-  const [cycles, setCycles] = useState(INITIAL_CYCLES);
-  const [modules, setModules] = useState(INITIAL_MODULES);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [boardVersion, setBoardVersion] = useState(1);
+  const [columns, setColumns] = useState([]);
+  const [issues, setIssues] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [cycles, setCycles] = useState([]);
+  const [modules, setModules] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [pages, setPages] = useState([]);
+  const [views, setViews] = useState([]);
+  const [labels, setLabels] = useState([]);
+  const [projectMeta, setProjectMeta] = useState(EMPTY_PROJECT_META);
+  const [features, setFeatures] = useState(DEFAULT_FEATURES);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAssignee, setSelectedAssignee] = useState('all');
@@ -388,7 +108,8 @@ export function ProjectProvider({ children }) {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [createDefaultColumnId, setCreateDefaultColumnId] = useState('col-todo');
+  const [createDefaultColumnId, setCreateDefaultColumnId] = useState('');
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
   const [peekMode, setPeekMode] = useState('side-peek');
   const [groupBy, setGroupBy] = useState('state');
@@ -410,52 +131,248 @@ export function ProjectProvider({ children }) {
     labels: [],
   });
 
-  const [pages, setPages] = useState(() => {
-    const saved = localStorage.getItem('plane_pages');
-    return saved ? JSON.parse(saved) : INITIAL_PAGES;
-  });
+  useEffect(() => {
+    LEGACY_MOCK_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+  }, []);
 
-  const [views, setViews] = useState(() => {
-    const saved = localStorage.getItem('plane_views');
-    return saved ? JSON.parse(saved) : INITIAL_VIEWS;
-  });
+  const currentUser = useMemo(() => {
+    if (!authUser) {
+      return {
+        id: '',
+        name: '',
+        email: '',
+        avatar: '',
+        role: '',
+      };
+    }
+    const resolvedName =
+      authUser.name ||
+      [authUser.firstName, authUser.lastName].filter(Boolean).join(' ').trim() ||
+      (authUser.email ? authUser.email.split('@')[0] : '');
 
-  const [labels, setLabels] = useState(() => {
-    const saved = localStorage.getItem('plane_labels');
-    return saved ? JSON.parse(saved) : INITIAL_LABELS;
-  });
+    return {
+      id: authUser.id || authUser._id || '',
+      name: resolvedName,
+      email: authUser.email || '',
+      avatar: authUser.avatar || '',
+      role: authUser.role || '',
+    };
+  }, [authUser]);
 
-  const [projectMeta, setProjectMeta] = useState(() => {
-    const saved = localStorage.getItem('plane_project_meta');
-    return saved ? JSON.parse(saved) : INITIAL_PROJECT_META;
-  });
+  const setActiveProjectId = useCallback((projectId) => {
+    const nextId = projectId || '';
+    setActiveProjectIdState(nextId);
+    if (nextId) {
+      localStorage.setItem('activeBackendProjectId', nextId);
+    } else {
+      localStorage.removeItem('activeBackendProjectId');
+    }
+  }, []);
 
-  const [features, setFeatures] = useState(() => {
-    const saved = localStorage.getItem('plane_features');
-    return saved ? JSON.parse(saved) : INITIAL_FEATURES;
-  });
+  const refreshWorkspaceData = useCallback(async () => {
+    if (!isAuthenticated) {
+      setWorkspaces([]);
+      setProjects([]);
+      setActiveWorkspaceId('');
+      setActiveProjectId('');
+      return;
+    }
 
-  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+    try {
+      const [wsRes, projRes] = await Promise.all([
+        getWorkspacesApi('', { skipToast: true }),
+        getProjectsApi({}, { skipToast: true }),
+      ]);
+      const wsList = Array.isArray(wsRes?.data?.data) ? wsRes.data.data : [];
+      const projList = Array.isArray(projRes?.data?.data) ? projRes.data.data : [];
+
+      setWorkspaces(wsList);
+      setProjects(projList);
+
+      let resolvedProjectId = '';
+      setActiveProjectIdState((prev) => {
+        const stored = prev || localStorage.getItem('activeBackendProjectId') || '';
+        const match = projList.find((p) => p._id === stored);
+        resolvedProjectId = match ? match._id : projList[0]?._id || '';
+        if (resolvedProjectId) {
+          localStorage.setItem('activeBackendProjectId', resolvedProjectId);
+        } else {
+          localStorage.removeItem('activeBackendProjectId');
+        }
+        return resolvedProjectId;
+      });
+
+      const activeProj = projList.find((p) => p._id === resolvedProjectId) || projList[0];
+      setActiveWorkspaceId((prev) => {
+        if (activeProj?.workspaceId && wsList.some((w) => w._id === activeProj.workspaceId)) {
+          return activeProj.workspaceId;
+        }
+        if (prev && wsList.some((w) => w._id === prev)) {
+          return prev;
+        }
+        return wsList[0]?._id || '';
+      });
+    } catch {
+      setWorkspaces([]);
+      setProjects([]);
+    }
+  }, [isAuthenticated, setActiveProjectId]);
 
   useEffect(() => {
-    localStorage.setItem('plane_pages', JSON.stringify(pages));
-  }, [pages]);
+    refreshWorkspaceData();
+  }, [refreshWorkspaceData]);
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p._id === activeProjectId) || null,
+    [projects, activeProjectId],
+  );
+
+  const activeWorkspace = useMemo(
+    () => workspaces.find((w) => w._id === activeWorkspaceId) || null,
+    [workspaces, activeWorkspaceId],
+  );
 
   useEffect(() => {
-    localStorage.setItem('plane_views', JSON.stringify(views));
-  }, [views]);
+    if (!activeProject) {
+      setProjectMeta(EMPTY_PROJECT_META);
+      setFeatures(DEFAULT_FEATURES);
+      return;
+    }
+
+    setProjectMeta({
+      name: activeProject.name || '',
+      identifier: activeProject.identifier || '',
+      description: activeProject.description || '',
+      leadId: activeProject.ownerId || '',
+      network: activeProject.visibility || 'private',
+    });
+
+    const s = activeProject.settings || {};
+    setFeatures({
+      cycles: s.enableCycles !== false,
+      modules: s.enableModules !== false,
+      views: s.enableViews !== false,
+      pages: s.enablePages !== false,
+      analytics: s.enableAnalytics !== false,
+    });
+
+    if (activeProject.workspaceId) {
+      setActiveWorkspaceId(activeProject.workspaceId);
+    }
+  }, [activeProject]);
+
+  const refreshActiveProjectData = useCallback(async () => {
+    if (!isAuthenticated || !activeProjectId) {
+      setMembers([]);
+      setColumns([]);
+      setIssues([]);
+      setLabels([]);
+      setBoardVersion(1);
+      return;
+    }
+
+    const [membersResult, kanbanResult, labelsResult] = await Promise.allSettled([
+      getProjectMembersApi(activeProjectId, { skipToast: true }),
+      getProjectKanbanApi(activeProjectId, { skipToast: true }),
+      getProjectLabelsApi(activeProjectId, { skipToast: true }),
+    ]);
+
+    if (membersResult.status === 'fulfilled') {
+      const rawMembers = Array.isArray(membersResult.value?.data?.data)
+        ? membersResult.value.data.data
+        : [];
+      setMembers(
+        rawMembers.map((m) => ({
+          id: m.userId || m.id || m._id,
+          name: m.name || m.email || m.userId || '',
+          email: m.email || '',
+          role: m.roleName || m.role || '',
+          avatar: m.avatar || '',
+        })),
+      );
+    } else {
+      setMembers([]);
+    }
+
+    let labelMap = {};
+    if (labelsResult.status === 'fulfilled') {
+      const rawPayload = labelsResult.value?.data?.data;
+      const rawLabels = Array.isArray(rawPayload?.items)
+        ? rawPayload.items
+        : Array.isArray(rawPayload)
+          ? rawPayload
+          : [];
+      const normalizedLabels = rawLabels.map((l) => ({
+        id: l.id || l._id,
+        name: l.name || '',
+        color: l.color || '#3b82f6',
+      }));
+      setLabels(normalizedLabels);
+      labelMap = normalizedLabels.reduce((acc, item) => {
+        acc[item.id] = item.name;
+        return acc;
+      }, {});
+    } else {
+      setLabels([]);
+    }
+
+    if (kanbanResult.status === 'fulfilled') {
+      const board = kanbanResult.value?.data?.data || {};
+      const rawCols = Array.isArray(board.columns) ? board.columns : [];
+      setBoardVersion(Number(board.boardVersion) || 1);
+
+      const mappedCols = rawCols.map((col) => ({
+        id: col.id,
+        title: col.name || col.title || col.statusGroup || '',
+        statusGroup: col.statusGroup || 'TODO',
+        color: STATUS_GROUP_COLOR[col.statusGroup] || 'slate',
+        wipLimit: col.wipLimit || null,
+      }));
+      setColumns(mappedCols);
+
+      if (mappedCols.length > 0) {
+        setCreateDefaultColumnId((prev) =>
+          mappedCols.some((c) => c.id === prev) ? prev : mappedCols[0].id,
+        );
+      }
+
+      const mappedIssues = [];
+      rawCols.forEach((col) => {
+        const cards = Array.isArray(col.cards) ? col.cards : [];
+        cards.forEach((card) => {
+          const cardLabelNames = Array.isArray(card.labelIds)
+            ? card.labelIds.map((lid) => labelMap[lid] || lid).filter(Boolean)
+            : [];
+          mappedIssues.push({
+            id: card.id,
+            key: card.code || card.id?.slice(-6)?.toUpperCase() || '',
+            title: card.title || '',
+            description: card.description || '',
+            columnId: card.columnId || col.id,
+            status: card.status || col.statusGroup || 'TODO',
+            priority: normalizePriorityToUi(card.priority),
+            assigneeId: card.assigneeId || '',
+            labels: cardLabelNames,
+            startDate: normalizeDateInput(card.startDate),
+            dueDate: normalizeDateInput(card.dueDate),
+            version: Number(card.version) || 1,
+            subtasks: Array.isArray(card.subtasks) ? card.subtasks : [],
+            comments: Array.isArray(card.comments) ? card.comments : [],
+            createdAt: card.createdAt || new Date().toISOString(),
+          });
+        });
+      });
+      setIssues(mappedIssues);
+    } else {
+      setColumns([]);
+      setIssues([]);
+      setBoardVersion(1);
+    }
+  }, [isAuthenticated, activeProjectId]);
 
   useEffect(() => {
-    localStorage.setItem('plane_labels', JSON.stringify(labels));
-  }, [labels]);
-
-  useEffect(() => {
-    localStorage.setItem('plane_project_meta', JSON.stringify(projectMeta));
-  }, [projectMeta]);
-
-  useEffect(() => {
-    localStorage.setItem('plane_features', JSON.stringify(features));
-  }, [features]);
+    refreshActiveProjectData();
+  }, [refreshActiveProjectData]);
 
   const createPage = (pageData) => {
     const newPage = {
@@ -477,8 +394,8 @@ export function ProjectProvider({ children }) {
   const updatePage = (pageId, updates) => {
     setPages((prev) =>
       prev.map((p) =>
-        p.id === pageId ? { ...p, ...updates, updatedAt: new Date().toISOString() } : p
-      )
+        p.id === pageId ? { ...p, ...updates, updatedAt: new Date().toISOString() } : p,
+      ),
     );
   };
 
@@ -503,17 +420,37 @@ export function ProjectProvider({ children }) {
     setViews((prev) => prev.filter((v) => v.id !== viewId));
   };
 
-  const createLabel = (labelData) => {
+  const createLabel = async (labelData) => {
+    if (activeProjectId) {
+      try {
+        await createProjectLabelApi(activeProjectId, {
+          name: labelData.name,
+          color: labelData.color || '#3b82f6',
+        });
+        await refreshActiveProjectData();
+        return;
+      } catch {
+        return;
+      }
+    }
     const newLabel = {
       id: `lbl-${Date.now()}`,
       name: labelData.name,
       color: labelData.color || '#3b82f6',
     };
     setLabels((prev) => [...prev, newLabel]);
-    return newLabel;
   };
 
-  const deleteLabel = (labelId) => {
+  const deleteLabel = async (labelId) => {
+    if (activeProjectId) {
+      try {
+        await deleteProjectLabelApi(activeProjectId, labelId);
+        await refreshActiveProjectData();
+        return;
+      } catch {
+        return;
+      }
+    }
     setLabels((prev) => prev.filter((l) => l.id !== labelId));
   };
 
@@ -563,48 +500,76 @@ export function ProjectProvider({ children }) {
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, []);
 
-  useEffect(() => {
-    localStorage.setItem('plane_columns', JSON.stringify(columns));
-  }, [columns]);
+  const moveTask = async (issueId, targetColumnId) => {
+    const targetIssue = issues.find((item) => item.id === issueId);
+    if (!targetIssue || targetIssue.columnId === targetColumnId) return;
 
-  useEffect(() => {
-    localStorage.setItem('plane_issues', JSON.stringify(issues));
-  }, [issues]);
-
-  const moveTask = (issueId, targetColumnId) => {
+    const targetCol = columns.find((c) => c.id === targetColumnId);
     setIssues((prev) =>
-      prev.map((item) => {
-        if (item.id === issueId) {
-          const targetCol = columns.find((c) => c.id === targetColumnId);
-          setActivities((actPrev) => [
-            {
-              id: `act-${Date.now()}`,
-              actorName: currentUser.name,
-              action: `đã chuyển sang ${targetCol?.title || targetColumnId}`,
-              target: `${item.key}: ${item.title}`,
-              time: 'Vừa xong',
-            },
-            ...actPrev,
-          ]);
-          return { ...item, columnId: targetColumnId };
-        }
-        return item;
-      })
+      prev.map((item) =>
+        item.id === issueId ? { ...item, columnId: targetColumnId } : item,
+      ),
     );
+
+    if (activeProjectId) {
+      try {
+        await moveKanbanTaskApi(activeProjectId, issueId, {
+          version: targetIssue.version || 1,
+          targetColumnId,
+          beforeTaskId: null,
+        });
+        await refreshActiveProjectData();
+      } catch {
+        await refreshActiveProjectData();
+        return;
+      }
+    }
+
+    setActivities((actPrev) => [
+      {
+        id: `act-${Date.now()}`,
+        actorName: currentUser.name,
+        action: `đã chuyển sang ${targetCol?.title || targetColumnId}`,
+        target: `${targetIssue.key}: ${targetIssue.title}`,
+        time: 'Vừa xong',
+      },
+      ...actPrev,
+    ]);
   };
 
-  const createIssue = (data) => {
-    const nextNum = issues.length + 101;
+  const createIssue = async (data) => {
+    const todayIso = new Date().toISOString().split('T')[0];
+    const defaultDue = new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0];
+
+    if (activeProjectId) {
+      try {
+        const res = await createProjectTaskApi(activeProjectId, {
+          title: data.title,
+          description: data.description || undefined,
+          priority: normalizePriorityToApi(data.priority),
+          startDate: data.startDate || todayIso,
+          dueDate: data.dueDate || defaultDue,
+          assigneeId: data.assigneeId || currentUser.id || undefined,
+        });
+        await refreshActiveProjectData();
+        return res?.data?.data || null;
+      } catch {
+        return null;
+      }
+    }
+
+    const prefix = projectMeta.identifier || 'TASK';
+    const nextNum = issues.length + 1;
     const newIssue = {
       id: `iss-${Date.now()}`,
-      key: `PLN-${nextNum}`,
+      key: `${prefix}-${nextNum}`,
       title: data.title,
       description: data.description || '',
-      columnId: data.columnId || 'col-todo',
+      columnId: data.columnId || columns[0]?.id || '',
       priority: data.priority || 'medium',
-      assigneeId: data.assigneeId || currentUser.id,
-      labels: data.labels || ['General'],
-      dueDate: data.dueDate || new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0],
+      assigneeId: data.assigneeId || currentUser.id || '',
+      labels: data.labels || [],
+      dueDate: data.dueDate || defaultDue,
       subtasks: data.subtasks || [],
       comments: [],
       createdAt: new Date().toISOString(),
@@ -624,34 +589,86 @@ export function ProjectProvider({ children }) {
     return newIssue;
   };
 
-  const updateIssue = (issueId, updates) => {
+  const updateIssue = async (issueId, updates) => {
+    const current = issues.find((item) => item.id === issueId);
     setIssues((prev) =>
-      prev.map((item) => (item.id === issueId ? { ...item, ...updates } : item))
+      prev.map((item) => (item.id === issueId ? { ...item, ...updates } : item)),
     );
     if (activeModalIssue?.id === issueId) {
       setActiveModalIssue((prev) => (prev ? { ...prev, ...updates } : null));
     }
+
+    if (activeProjectId && current) {
+      try {
+        await updateProjectTaskApi(activeProjectId, issueId, {
+          version: current.version || 1,
+          ...(updates.title !== undefined ? { title: updates.title } : {}),
+          ...(updates.description !== undefined ? { description: updates.description } : {}),
+          ...(updates.priority !== undefined
+            ? { priority: normalizePriorityToApi(updates.priority) }
+            : {}),
+        });
+        await refreshActiveProjectData();
+      } catch {
+        await refreshActiveProjectData();
+      }
+    }
   };
 
-  const deleteIssue = (issueId) => {
-    setIssues((prev) => prev.filter((item) => item.id !== issueId));
+  const deleteIssue = async (issueId) => {
+    const current = issues.find((item) => item.id === issueId);
+    if (activeProjectId && current) {
+      try {
+        await deleteProjectTaskApi(activeProjectId, issueId, current.version || 1);
+        await refreshActiveProjectData();
+      } catch {
+        return;
+      }
+    } else {
+      setIssues((prev) => prev.filter((item) => item.id !== issueId));
+    }
     if (activeModalIssue?.id === issueId) {
       setActiveModalIssue(null);
     }
   };
 
-  const addColumn = (title) => {
+  const addColumn = async (title, statusGroup = 'TODO') => {
     if (!title.trim()) return;
+    if (activeProjectId) {
+      try {
+        await createKanbanColumnApi(activeProjectId, {
+          name: title.trim(),
+          statusGroup: ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'].includes(statusGroup)
+            ? statusGroup
+            : 'TODO',
+          boardVersion,
+        });
+        await refreshActiveProjectData();
+        return;
+      } catch {
+        return;
+      }
+    }
     const newCol = {
       id: `col-${Date.now()}`,
       title: title.trim(),
+      statusGroup: 'TODO',
       color: 'slate',
-      wipLimit: 10,
+      wipLimit: null,
     };
     setColumns((prev) => [...prev, newCol]);
   };
 
-  const deleteColumn = (columnId) => {
+  const deleteColumn = async (columnId) => {
+    if (activeProjectId) {
+      try {
+        await deleteKanbanColumnApi(activeProjectId, columnId, boardVersion);
+        await refreshActiveProjectData();
+        return;
+      } catch {
+        return;
+      }
+    }
     setColumns((prev) => prev.filter((c) => c.id !== columnId));
     setIssues((prev) => prev.filter((i) => i.columnId !== columnId));
   };
@@ -660,17 +677,17 @@ export function ProjectProvider({ children }) {
     setIssues((prev) =>
       prev.map((item) => {
         if (item.id !== issueId) return item;
-        const updatedSubtasks = item.subtasks.map((st) =>
-          st.id === subtaskId ? { ...st, completed: !st.completed } : st
+        const updatedSubtasks = (item.subtasks || []).map((st) =>
+          st.id === subtaskId ? { ...st, completed: !st.completed } : st,
         );
         return { ...item, subtasks: updatedSubtasks };
-      })
+      }),
     );
     if (activeModalIssue?.id === issueId) {
       setActiveModalIssue((prev) => ({
         ...prev,
-        subtasks: prev.subtasks.map((st) =>
-          st.id === subtaskId ? { ...st, completed: !st.completed } : st
+        subtasks: (prev.subtasks || []).map((st) =>
+          st.id === subtaskId ? { ...st, completed: !st.completed } : st,
         ),
       }));
     }
@@ -681,13 +698,13 @@ export function ProjectProvider({ children }) {
     const newSt = { id: `st-${Date.now()}`, title: title.trim(), completed: false };
     setIssues((prev) =>
       prev.map((item) =>
-        item.id === issueId ? { ...item, subtasks: [...item.subtasks, newSt] } : item
-      )
+        item.id === issueId ? { ...item, subtasks: [...(item.subtasks || []), newSt] } : item,
+      ),
     );
     if (activeModalIssue?.id === issueId) {
       setActiveModalIssue((prev) => ({
         ...prev,
-        subtasks: [...prev.subtasks, newSt],
+        subtasks: [...(prev.subtasks || []), newSt],
       }));
     }
   };
@@ -703,25 +720,27 @@ export function ProjectProvider({ children }) {
     };
     setIssues((prev) =>
       prev.map((item) =>
-        item.id === issueId ? { ...item, comments: [...item.comments, newCm] } : item
-      )
+        item.id === issueId ? { ...item, comments: [...(item.comments || []), newCm] } : item,
+      ),
     );
     if (activeModalIssue?.id === issueId) {
       setActiveModalIssue((prev) => ({
         ...prev,
-        comments: [...prev.comments, newCm],
+        comments: [...(prev.comments || []), newCm],
       }));
     }
   };
 
   const bulkUpdateIssues = (issueIds, updates) => {
     setIssues((prev) =>
-      prev.map((item) => (issueIds.includes(item.id) ? { ...item, ...updates } : item))
+      prev.map((item) => (issueIds.includes(item.id) ? { ...item, ...updates } : item)),
     );
   };
 
-  const bulkDeleteIssues = (issueIds) => {
-    setIssues((prev) => prev.filter((item) => !issueIds.includes(item.id)));
+  const bulkDeleteIssues = async (issueIds) => {
+    for (const id of issueIds) {
+      await deleteIssue(id);
+    }
   };
 
   const filteredIssues = issues
@@ -783,6 +802,16 @@ export function ProjectProvider({ children }) {
   return (
     <ProjectContext.Provider
       value={{
+        workspaces,
+        projects,
+        activeWorkspaceId,
+        setActiveWorkspaceId,
+        activeWorkspace,
+        activeProjectId,
+        setActiveProjectId,
+        activeProject,
+        refreshWorkspaceData,
+        refreshActiveProjectData,
         columns,
         issues,
         filteredIssues,
@@ -868,4 +897,3 @@ export function useProject() {
   }
   return ctx;
 }
-

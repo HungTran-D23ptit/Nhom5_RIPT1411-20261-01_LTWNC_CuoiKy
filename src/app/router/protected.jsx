@@ -40,6 +40,12 @@ const protectedRoutes = {
           element: <Navigate to="/projects/kanban" />,
         },
         {
+          path: "home",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/WorkspacesHomePage")).default,
+          }),
+        },
+        {
           path: "kanban",
           lazy: async () => ({
             Component: (await import("app/pages/projects/KanbanPage")).default,

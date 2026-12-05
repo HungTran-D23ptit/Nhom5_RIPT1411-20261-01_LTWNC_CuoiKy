@@ -16,6 +16,7 @@ import { hasPermission } from 'utils/helper';
 import { PERMISSION } from 'utils/constains';
 import PlaneAvatar from './components/PlaneAvatar';
 import ModalUserForm from './components/ModalUserForm';
+import { PlaneDropdown } from './components/PlaneDropdown';
 import PermissionGuard from 'middleware/PermissionGuard';
 import { toast } from 'sonner';
 
@@ -252,18 +253,23 @@ function UsersPageContent() {
               )}
             </div>
 
-            <select
+            <PlaneDropdown
               value={roleFilter}
-              onChange={(e) => {
-                setRoleFilter(e.target.value);
+              onChange={(val) => {
+                setRoleFilter(val);
                 setPage(1);
               }}
-              className="h-9.5 px-3 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff] cursor-pointer"
-            >
-              <option value="">Tất cả loại tài khoản</option>
-              <option value="ADMIN">Quản trị viên (ADMIN)</option>
-              <option value="USER">Người dùng (USER)</option>
-            </select>
+              variant="select"
+              showSearch={false}
+              className="w-full sm:w-52"
+              dropdownWidth="w-56"
+              triggerClassName="h-9.5 py-1.5 rounded-xl"
+              options={[
+                { value: '', label: 'Tất cả loại tài khoản' },
+                { value: 'ADMIN', label: 'Quản trị viên (ADMIN)', badge: 'ADMIN' },
+                { value: 'USER', label: 'Người dùng (USER)', badge: 'USER' },
+              ]}
+            />
           </div>
 
           <div className="text-xs text-[#64748b] dark:text-[#94a3b8]">
@@ -493,20 +499,23 @@ function UsersPageContent() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 border-t border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] text-xs text-[#64748b] dark:text-[#94a3b8]">
               <div className="flex items-center gap-2">
                 <span>Hiển thị</span>
-                <select
+                <PlaneDropdown
                   value={limit}
-                  onChange={(e) => {
-                    setLimit(Number(e.target.value));
+                  onChange={(val) => {
+                    setLimit(Number(val));
                     setPage(1);
                   }}
-                  className="h-7 px-2 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] cursor-pointer"
-                >
-                  {[10, 20, 50].map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
-                  ))}
-                </select>
+                  variant="select"
+                  showSearch={false}
+                  position="top"
+                  className="w-16"
+                  dropdownWidth="w-24"
+                  triggerClassName="h-7 px-2 py-0.5 rounded-lg"
+                  options={[10, 20, 50].map((size) => ({
+                    value: size,
+                    label: String(size),
+                  }))}
+                />
                 <span>
                   / tổng <strong>{total}</strong> tài khoản
                 </span>

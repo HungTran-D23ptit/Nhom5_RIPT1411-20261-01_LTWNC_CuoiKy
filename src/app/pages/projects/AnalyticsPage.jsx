@@ -11,9 +11,11 @@ import { ActivityFeed } from 'src/features/activity/components/ActivityFeed';
 
 export default function AnalyticsPage() {
   const {
+    activeProjectId,
     columns,
     issues,
     members: allMembers,
+    activities,
     setSelectedAssignee,
     setSearchQuery,
     setSelectedPriority,
@@ -42,13 +44,22 @@ export default function AnalyticsPage() {
 
   const { isDark } = useThemeContext();
   const [activeTab, setActiveTab] = useState('overview');
-  const activityProjectId = localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '';
+  const activityProjectId =
+    activeProjectId || localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '';
+
+  const isDoneIssue = (i) =>
+    i.status === 'DONE' || String(i.columnId || '').toLowerCase().includes('done');
+  const isReviewIssue = (i) =>
+    i.status === 'REVIEW' || String(i.columnId || '').toLowerCase().includes('review');
+  const isInProgressIssue = (i) =>
+    i.status === 'IN_PROGRESS' ||
+    i.status === 'REVIEW' ||
+    String(i.columnId || '').toLowerCase().includes('progress') ||
+    String(i.columnId || '').toLowerCase().includes('review');
 
   const total = issues.length;
-  const doneCount = issues.filter((i) => i.columnId === 'col-done').length;
-  const inProgressCount = issues.filter(
-    (i) => i.columnId === 'col-progress' || i.columnId === 'col-review',
-  ).length;
+  const doneCount = issues.filter(isDoneIssue).length;
+  const inProgressCount = issues.filter(isInProgressIssue).length;
 
   const overdueCount = issues.filter(
     (i) =>
@@ -56,13 +67,12 @@ export default function AnalyticsPage() {
       new Date(
         i.dueDate.length === 10 ? `${i.dueDate}T23:59:59.999+07:00` : i.dueDate,
       ).getTime() < Date.now() &&
-      !['col-done', 'col-review'].includes(i.columnId),
+      !isDoneIssue(i) &&
+      !isReviewIssue(i),
   ).length;
 
   const completionRate = total > 0 ? Math.round((doneCount / total) * 100) : 0;
 
-  // Single source of truth for workload partitioning:
-  // Historical assignment is independent of current role and action permissions.
   const validlyAssignedIssues = useMemo(
     () => issues.filter((i) => Boolean(i.assigneeId) && eligibleMemberIds.has(i.assigneeId)),
     [issues, eligibleMemberIds],
@@ -74,6 +84,13 @@ export default function AnalyticsPage() {
   const validlyAssignedCount = validlyAssignedIssues.length;
   const invalidOrUnassignedCount = invalidOrUnassignedIssues.length;
 
+  const statusColorMap = {
+    TODO: '#f59e0b',
+    IN_PROGRESS: '#3f76ff',
+    REVIEW: '#8b5cf6',
+    DONE: '#10b981',
+  };
+
   const columnColorMap = {
     'col-backlog': '#64748b',
     'col-todo': '#f59e0b',
@@ -82,8 +99,11 @@ export default function AnalyticsPage() {
     'col-done': '#10b981',
   };
 
+  const resolveColumnColor = (col) =>
+    statusColorMap[col.statusGroup] || columnColorMap[col.id] || '#3f76ff';
+
   const columnChartCategories = columns.map((c) => c.title);
-  const columnChartColors = columns.map((c) => columnColorMap[c.id] || '#3f76ff');
+  const columnChartColors = columns.map(resolveColumnColor);
   const columnChartData = columns.map(
     (c) => issues.filter((i) => i.columnId === c.id).length,
   );
@@ -164,7 +184,6 @@ export default function AnalyticsPage() {
     },
   ];
 
-  // Keep `#f59e0b` reserved exclusively for the invalid/unassigned slice so member slices remain distinct.
   const memberPalette = ['#3f76ff', '#06b6d4', '#10b981', '#8b5cf6', '#ec4899'];
   const INVALID_SLICE_COLOR = '#f59e0b';
 
@@ -244,7 +263,30 @@ export default function AnalyticsPage() {
     },
   };
 
-  const trendDates = ['12 Th11', '13 Th11', '14 Th11', '15 Th11', '16 Th11', '17 Th11', '18 Th11'];
+  const last7Days = Array.from({ length: 7 }, (_, idx) => {
+    const d = new Date();
+    d.setHours(23, 59, 59, 999);
+    d.setDate(d.getDate() - (6 - idx));
+    return d;
+  });
+  const trendDates = last7Days.map(
+    (d) => `${d.getDate()} Th${d.getMonth() + 1}`
+  );
+  const createdTrendData = last7Days.map(
+    (d) =>
+      issues.filter(
+        (i) => i.createdAt && new Date(i.createdAt).getTime() <= d.getTime()
+      ).length
+  );
+  const resolvedTrendData = last7Days.map(
+    (d) =>
+      issues.filter(
+        (i) =>
+          isDoneIssue(i) &&
+          i.createdAt &&
+          new Date(i.createdAt).getTime() <= d.getTime()
+      ).length
+  );
   const createdVsResolvedOptions = {
     chart: {
       type: 'area',
@@ -312,11 +354,11 @@ export default function AnalyticsPage() {
   const createdVsResolvedSeries = [
     {
       name: 'Đã hoàn thành (Resolved)',
-      data: [0, 1, 1, 2, 2, 3, doneCount],
+      data: resolvedTrendData,
     },
     {
       name: 'Tạo mới (Created)',
-      data: [1, 2, 4, 4, 5, 5, total],
+      data: createdTrendData,
     },
   ];
 
@@ -362,7 +404,7 @@ export default function AnalyticsPage() {
             </h1>
           </div>
           <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
-            Dữ liệu mẫu tại máy này · Chưa kết nối dữ liệu dự án từ backend
+            Thông số tiến độ, phân bổ công việc và mức độ hoạt động của các thành viên
           </p>
         </div>
 
@@ -507,12 +549,18 @@ export default function AnalyticsPage() {
             </div>
 
             <div className="h-72 w-full">
-              <Chart
-                options={columnChartOptions}
-                series={columnChartSeries}
-                type="bar"
-                height="100%"
-              />
+              {columns.length > 0 ? (
+                <Chart
+                  options={columnChartOptions}
+                  series={columnChartSeries}
+                  type="bar"
+                  height="100%"
+                />
+              ) : (
+                <div className="h-full flex items-center justify-center text-xs text-[#94a3b8]">
+                  Chưa có dữ liệu cột Kanban
+                </div>
+              )}
             </div>
           </div>
 
@@ -521,7 +569,7 @@ export default function AnalyticsPage() {
               <div key={col.id} className="flex items-center gap-1.5 text-[11px] text-[#64748b] dark:text-[#94a3b8]">
                 <span
                   className="w-2.5 h-2.5 rounded-xs shrink-0"
-                  style={{ backgroundColor: columnColorMap[col.id] || '#3f76ff' }}
+                  style={{ backgroundColor: resolveColumnColor(col) }}
                 />
                 <span>{col.title}:</span>
                 <span className="font-semibold text-[#0f172a] dark:text-white">
@@ -550,7 +598,7 @@ export default function AnalyticsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
               <div className="sm:col-span-5 h-64 flex items-center justify-center">
-                {total > 0 ? (
+                {total > 0 && workloadSeries.some((c) => c > 0) ? (
                   <Chart
                     options={memberChartOptions}
                     series={workloadSeries}
@@ -566,6 +614,11 @@ export default function AnalyticsPage() {
               </div>
 
               <div className="sm:col-span-7 space-y-2.5">
+                {eligibleMembers.length === 0 && invalidOrUnassignedCount === 0 && (
+                  <div className="text-xs text-[#94a3b8] py-8 text-center">
+                    Chưa có thành viên nào trong dự án
+                  </div>
+                )}
                 {eligibleMembers.map((m, idx) => {
                   const mCount = memberCounts[idx];
                   const pct = total > 0 ? Math.round((mCount / total) * 100) : 0;
@@ -725,8 +778,43 @@ export default function AnalyticsPage() {
             <h3 className="mb-3 text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
               Nhật ký hoạt động dự án gần đây
             </h3>
-            <div className="max-h-56 overflow-y-auto pr-1">
-              <ActivityFeed projectId={activityProjectId} compact limit={8} />
+            <div className="space-y-3 max-h-56 overflow-y-auto pr-1">
+              {activityProjectId ? (
+                <ActivityFeed projectId={activityProjectId} compact limit={8} />
+              ) : activities.length === 0 ? (
+                <div className="py-8 text-center text-xs text-[#94a3b8]">
+                  Chưa có hoạt động dự án nào
+                </div>
+              ) : (
+                activities.map((act) => {
+                  const actorDisplay = act.actorName || act.userName || 'Thành viên';
+                  return (
+                    <div
+                      key={act.id}
+                      className="flex items-center justify-between border-b border-[#f1f5f9] pb-2.5 text-xs dark:border-[#1e293b] last:border-0"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <PlaneAvatar
+                          name={actorDisplay}
+                          avatar={act.userAvatar}
+                          size="h-6 w-6"
+                          textSize="text-xs"
+                        />
+                        <div className="truncate">
+                          <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                            {actorDisplay}
+                          </span>{' '}
+                          <span className="text-[#64748b] dark:text-[#94a3b8]">{act.action}</span>{' '}
+                          <span className="font-medium text-[#3f76ff]">{act.target}</span>
+                        </div>
+                      </div>
+                      <span className="text-[10px] text-[#94a3b8] shrink-0 ml-2">
+                        {act.time}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

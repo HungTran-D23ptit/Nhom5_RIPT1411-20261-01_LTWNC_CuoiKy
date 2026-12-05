@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useProject } from './context/ProjectContext';
+import { PlaneDropdown } from './components/PlaneDropdown';
+import { PlaneStatusIcon } from './components/PlaneStatusIcon';
+import { PlanePriorityIcon } from './components/PlanePriorityIcon';
+import PlaneAvatar from './components/PlaneAvatar';
 
 export default function ViewsPage() {
   const {
@@ -127,6 +131,11 @@ export default function ViewsPage() {
           </div>
         </div>
 
+        {filteredViews.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#cbd5e1] dark:border-[#334155] py-16 text-center text-xs text-[#94a3b8]">
+            Chưa có chế độ xem nào. Nhấn &ldquo;Tạo chế độ xem&rdquo; để lưu bộ lọc thường dùng.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredViews.map((v) => {
             const targetCol = columns.find((c) => c.id === v.filters?.state);
@@ -203,6 +212,7 @@ export default function ViewsPage() {
             );
           })}
         </div>
+        )}
 
         {isCreateModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs select-none">
@@ -251,33 +261,39 @@ export default function ViewsPage() {
                     <label className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] block mb-1">
                       Bố cục hiển thị
                     </label>
-                    <select
+                    <PlaneDropdown
                       value={newViewLayout}
-                      onChange={(e) => setNewViewLayout(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-2 text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden"
-                    >
-                      <option value="kanban">Bảng Kanban</option>
-                      <option value="list">Dạng danh sách (List)</option>
-                      <option value="calendar">Lịch tiến độ (Calendar)</option>
-                    </select>
+                      onChange={setNewViewLayout}
+                      variant="select"
+                      showSearch={false}
+                      dropdownWidth="w-full"
+                      options={[
+                        { value: 'kanban', label: 'Bảng Kanban', badge: 'BOARD' },
+                        { value: 'list', label: 'Dạng danh sách (List)', badge: 'LIST' },
+                        { value: 'calendar', label: 'Lịch tiến độ (Calendar)', badge: 'CAL' },
+                      ]}
+                    />
                   </div>
 
                   <div>
                     <label className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] block mb-1">
                       Trạng thái lọc
                     </label>
-                    <select
+                    <PlaneDropdown
                       value={newViewState}
-                      onChange={(e) => setNewViewState(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-2 text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden"
-                    >
-                      <option value="all">Tất cả trạng thái</option>
-                      {columns.map((col) => (
-                        <option key={col.id} value={col.id}>
-                          {col.title}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setNewViewState}
+                      variant="select"
+                      searchPlaceholder="Tìm trạng thái..."
+                      dropdownWidth="w-full min-w-[200px]"
+                      options={[
+                        { value: 'all', label: 'Tất cả trạng thái' },
+                        ...columns.map((col) => ({
+                          value: col.id,
+                          label: col.title,
+                          icon: <PlaneStatusIcon columnId={col.id} stateGroup={col.statusGroup} />,
+                        })),
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -286,35 +302,42 @@ export default function ViewsPage() {
                     <label className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] block mb-1">
                       Mức ưu tiên
                     </label>
-                    <select
+                    <PlaneDropdown
                       value={newViewPriority}
-                      onChange={(e) => setNewViewPriority(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-2 text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden"
-                    >
-                      <option value="all">Tất cả ưu tiên</option>
-                      <option value="urgent">Urgent (Khẩn cấp)</option>
-                      <option value="high">High (Ưu tiên cao)</option>
-                      <option value="medium">Medium (Trung bình)</option>
-                      <option value="low">Low (Thấp)</option>
-                    </select>
+                      onChange={setNewViewPriority}
+                      variant="select"
+                      showSearch={false}
+                      dropdownWidth="w-full"
+                      options={[
+                        { value: 'all', label: 'Tất cả ưu tiên' },
+                        { value: 'urgent', label: 'Urgent (Khẩn cấp)', icon: <PlanePriorityIcon priority="urgent" /> },
+                        { value: 'high', label: 'High (Ưu tiên cao)', icon: <PlanePriorityIcon priority="high" /> },
+                        { value: 'medium', label: 'Medium (Trung bình)', icon: <PlanePriorityIcon priority="medium" /> },
+                        { value: 'low', label: 'Low (Thấp)', icon: <PlanePriorityIcon priority="low" /> },
+                      ]}
+                    />
                   </div>
 
                   <div>
                     <label className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] block mb-1">
                       Người thực hiện
                     </label>
-                    <select
+                    <PlaneDropdown
                       value={newViewAssignee}
-                      onChange={(e) => setNewViewAssignee(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-2 text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden"
-                    >
-                      <option value="all">Tất cả thành viên</option>
-                      {members.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setNewViewAssignee}
+                      variant="select"
+                      searchPlaceholder="Tìm thành viên..."
+                      dropdownWidth="w-full min-w-[200px]"
+                      options={[
+                        { value: 'all', label: 'Tất cả thành viên' },
+                        ...members.map((m) => ({
+                          value: m.id,
+                          label: m.name,
+                          sublabel: m.email || m.role,
+                          icon: <PlaneAvatar user={m} size="w-5 h-5" />,
+                        })),
+                      ]}
+                    />
                   </div>
                 </div>
 

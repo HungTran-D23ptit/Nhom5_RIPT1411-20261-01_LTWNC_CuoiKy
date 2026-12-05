@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'utils/axios';
 import { SegmentedProgress } from './components/SegmentedProgress';
+import { PlaneDropdown } from './components/PlaneDropdown';
 
 const SOURCE_EXCLUSION_LABELS = {
   MULTIPLE_ASSIGNEES: 'Có nhiều hơn 1 người phụ trách',
@@ -922,14 +923,26 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
               <label className="text-[11px] font-semibold text-[#475569] dark:text-[#cbd5e1] block mb-1">
                 Loại báo cáo
               </label>
-              <select
+              <PlaneDropdown
                 value={type}
-                onChange={(e) => setType(e.target.value)}
-                className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
-              >
-                <option value="PROJECT">Tổng thể dự án (Điều phối & phân bổ thành viên)</option>
-                <option value="PERSONAL">Đóng góp cá nhân (Đúng hạn & điểm từng việc)</option>
-              </select>
+                onChange={setType}
+                variant="select"
+                showSearch={false}
+                dropdownWidth="w-full min-w-[260px]"
+                triggerClassName="h-8 py-1 rounded-lg"
+                options={[
+                  {
+                    value: 'PROJECT',
+                    label: 'Tổng thể dự án (Điều phối & phân bổ thành viên)',
+                    badge: 'PROJECT',
+                  },
+                  {
+                    value: 'PERSONAL',
+                    label: 'Đóng góp cá nhân (Đúng hạn & điểm từng việc)',
+                    badge: 'PERSONAL',
+                  },
+                ]}
+              />
             </div>
 
             <div className={type === 'PERSONAL' ? 'md:col-span-4' : 'md:col-span-8'}>
@@ -973,14 +986,18 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
               <label className="text-[11px] font-semibold text-[#475569] dark:text-[#cbd5e1] block mb-1">
                 Phạm vi thời gian
               </label>
-              <select
+              <PlaneDropdown
                 value={scopeMode}
-                onChange={(e) => setScopeMode(e.target.value)}
-                className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
-              >
-                <option value="ALL">Toàn bộ công việc hiện có</option>
-                <option value="DATE_RANGE">Theo khoảng ngày (giờ Việt Nam)</option>
-              </select>
+                onChange={setScopeMode}
+                variant="select"
+                showSearch={false}
+                dropdownWidth="w-full min-w-[220px]"
+                triggerClassName="h-8 py-1 rounded-lg"
+                options={[
+                  { value: 'ALL', label: 'Toàn bộ công việc hiện có' },
+                  { value: 'DATE_RANGE', label: 'Theo khoảng ngày (giờ Việt Nam)' },
+                ]}
+              />
             </div>
 
             {scopeMode === 'DATE_RANGE' && (
@@ -989,15 +1006,19 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                   <label className="text-[11px] font-semibold text-[#475569] dark:text-[#cbd5e1] block mb-1">
                     Tiêu chí lọc thời gian
                   </label>
-                  <select
+                  <PlaneDropdown
                     value={dateBasis}
-                    onChange={(e) => setDateBasis(e.target.value)}
-                    className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
-                  >
-                    <option value="CREATED_AT">Ngày tạo công việc</option>
-                    <option value="SUBMITTED_AT">Ngày nộp bài (đã duyệt / chờ duyệt)</option>
-                    <option value="APPROVED_AT">Ngày trưởng nhóm duyệt hoàn thành</option>
-                  </select>
+                    onChange={setDateBasis}
+                    variant="select"
+                    showSearch={false}
+                    dropdownWidth="w-full min-w-[240px]"
+                    triggerClassName="h-8 py-1 rounded-lg"
+                    options={[
+                      { value: 'CREATED_AT', label: 'Ngày tạo công việc' },
+                      { value: 'SUBMITTED_AT', label: 'Ngày nộp bài (đã duyệt / chờ duyệt)' },
+                      { value: 'APPROVED_AT', label: 'Ngày trưởng nhóm duyệt hoàn thành' },
+                    ]}
+                  />
                 </div>
 
                 <div className="md:col-span-4">
