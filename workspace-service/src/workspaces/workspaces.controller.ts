@@ -52,7 +52,7 @@ export class WorkspacesController {
     @Headers('authorization') authorization: string | undefined,
     @Query('search') search?: string,
     @Query('keyword') keyword?: string,
-  ) {
+  ): Promise<Record<string, unknown>> {
     return this.workspacesService.getHomeOverview(
       authorization,
       search ?? keyword,

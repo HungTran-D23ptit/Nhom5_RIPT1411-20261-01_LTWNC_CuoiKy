@@ -28,6 +28,7 @@ import {
 } from '../../../common/access/project-access.types';
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
+import { ProjectPermissions } from '../../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
@@ -82,6 +83,7 @@ export class DocumentsController {
 
   @Post()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ProjectPermissions('document.upload')
   @ResponseMessage('Tải lên tài liệu thành công')
   @UseInterceptors(createFileUploadInterceptor(DOCUMENT_MIME_TYPES))
   @ApiConsumes('multipart/form-data')
@@ -132,6 +134,7 @@ export class DocumentsController {
   }
 
   @Patch(':documentId')
+  @ProjectPermissions('document.upload')
   @ResponseMessage('Cập nhật tài liệu thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @UseInterceptors(createFileUploadInterceptor(DOCUMENT_MIME_TYPES))
@@ -169,6 +172,7 @@ export class DocumentsController {
   }
 
   @Delete(':documentId')
+  @ProjectPermissions('document.delete')
   @ResponseMessage('Xóa tài liệu thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -194,6 +198,7 @@ export class DocumentsController {
   }
 
   @Post(':documentId/evidence')
+  @ProjectPermissions('evidence.submit')
   @ResponseMessage('Gắn tài liệu làm minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @LogActivity<EvidenceResponse>({

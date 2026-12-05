@@ -29,6 +29,8 @@ export interface EvidencePolicy {
 interface MembershipResponse {
   userId?: unknown;
   role?: unknown;
+  roleName?: unknown;
+  permissions?: unknown;
   projectStatus?: unknown;
 }
 
@@ -64,7 +66,13 @@ export class WorkspaceClient {
     authorization: string,
     includeProjectStatus = false,
     requireExistingProject = false,
-  ): Promise<{ userId: string; role: ProjectRole; projectStatus?: string | null }> {
+  ): Promise<{
+    userId: string;
+    role: ProjectRole;
+    roleName?: string;
+    permissions: string[];
+    projectStatus?: string | null;
+  }> {
     const query = new URLSearchParams();
     if (includeProjectStatus) query.set('includeProjectStatus', 'true');
     if (requireExistingProject) query.set('requireExistingProject', 'true');
@@ -90,13 +98,32 @@ export class WorkspaceClient {
         'Workspace returned an invalid project membership role',
       );
     }
-    if (!includeProjectStatus) return { userId: membership.userId, role: normalizedRole };
+    const permissions = Array.isArray(membership.permissions)
+      ? membership.permissions.filter((p): p is string => typeof p === 'string')
+      : [];
+    const roleName =
+      typeof membership.roleName === 'string' ? membership.roleName : undefined;
+
+    if (!includeProjectStatus) {
+      return {
+        userId: membership.userId,
+        role: normalizedRole,
+        roleName,
+        permissions,
+      };
+    }
     const { projectStatus } = membership;
     if (projectStatus !== null &&
         (typeof projectStatus !== 'string' || !projectStatus.trim())) {
       throw new ServiceUnavailableException('Workspace returned an invalid project status');
     }
-    return { userId: membership.userId, role: normalizedRole, projectStatus };
+    return {
+      userId: membership.userId,
+      role: normalizedRole,
+      roleName,
+      permissions,
+      projectStatus,
+    };
   }
 
   async getEvidencePolicy(

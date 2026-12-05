@@ -36,6 +36,9 @@ export class DashboardController {
     @Param('projectId') projectId: string,
     @Req() request: AuthenticatedRequest,
   ): Promise<DashboardStats> {
-    return this.dashboardService.getDashboard(projectId, request.projectRole === 'OWNER');
+    const canViewMemberStats =
+      request.projectRole === 'OWNER' ||
+      Boolean(request.projectPermissions?.includes('report.manage'));
+    return this.dashboardService.getDashboard(projectId, canViewMemberStats);
   }
 }

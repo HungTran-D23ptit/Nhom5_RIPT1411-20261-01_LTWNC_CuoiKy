@@ -27,6 +27,8 @@ import {
   WorkspaceDocument,
   WorkspaceEntity,
 } from '../schemas/workspace.schema';
+import { PROJECT_PERMISSION } from './project-permissions.constants';
+import { ProjectRolesService } from './project-roles.service';
 
 @Injectable()
 export class ProjectInvitationsService {
@@ -41,6 +43,7 @@ export class ProjectInvitationsService {
     private readonly workspaceModel: Model<WorkspaceDocument>,
     private readonly authClient: AuthClientService,
     private readonly mailService: MailService,
+    private readonly projectRoles: ProjectRolesService,
   ) {}
 
   async createInvitation(
@@ -86,12 +89,17 @@ export class ProjectInvitationsService {
     const expiresInHours = dto.expiresInHours ?? 72;
     const expiresAt = new Date(Date.now() + expiresInHours * 3600 * 1000);
     const token = uuidv4();
-    const role = dto.role || 'MEMBER';
+    const assignedRole = await this.projectRoles.resolveRoleForAssignment(
+      oid,
+      dto,
+    );
+    const role = assignedRole.baseRole as 'MEMBER' | 'VIEWER';
 
     const invitation = await this.invitationModel.create({
       projectId: oid,
       email: normalizedEmail,
       role,
+      projectRoleId: assignedRole._id,
       token,
       invitedBy: user.id,
       status: 'PENDING',
@@ -102,13 +110,14 @@ export class ProjectInvitationsService {
     const emailSent = await this.mailService.sendProjectInvitation({
       to: normalizedEmail,
       projectName: project.name,
-      role,
+      role: assignedRole.name,
       token,
       expiresAt,
     });
 
     return {
       ...invitation.toObject(),
+      roleName: assignedRole.name,
       emailSent,
     };
   }
@@ -181,6 +190,7 @@ export class ProjectInvitationsService {
           email: user.email || invitation.email,
           displayName: user.name,
           role: invitation.role,
+          projectRoleId: invitation.projectRoleId ?? null,
           joinedAt: new Date(),
           deletedAt: null,
         },
@@ -201,6 +211,9 @@ export class ProjectInvitationsService {
       accepted: true,
       projectId: invitation.projectId.toString(),
       role: invitation.role,
+      projectRoleId: invitation.projectRoleId
+        ? invitation.projectRoleId.toString()
+        : null,
       userId: user.id,
     };
   }
@@ -291,25 +304,11 @@ export class ProjectInvitationsService {
   }
 
   private async requireOwner(projectId: string, userId: string) {
-    if (!Types.ObjectId.isValid(projectId)) {
-      throw new NotFoundException('Không tìm thấy dự án');
-    }
-    const oid = new Types.ObjectId(projectId);
-    const project = await this.projectModel
-      .findOne({ _id: oid, deletedAt: null })
-      .exec();
-    if (!project) {
-      throw new NotFoundException('Không tìm thấy dự án');
-    }
-    const membership = await this.memberModel
-      .findOne({ projectId: oid, userId, deletedAt: null })
-      .lean()
-      .exec();
-    if (!membership || membership.role !== 'OWNER') {
-      throw new ForbiddenException(
-        'Chỉ Owner của dự án mới được quản lý lời mời',
-      );
-    }
+    const { project, oid } = await this.projectRoles.requireProjectPermission(
+      projectId,
+      userId,
+      PROJECT_PERMISSION.MEMBER_INVITE,
+    );
     return { project, oid };
   }
 

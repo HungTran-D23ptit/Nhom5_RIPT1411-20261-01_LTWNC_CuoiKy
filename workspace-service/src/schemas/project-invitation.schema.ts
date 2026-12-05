@@ -16,8 +16,11 @@ export class ProjectInvitationEntity {
   @Prop({ required: true, lowercase: true, trim: true, index: true })
   email!: string;
 
-  @Prop({ enum: ['MEMBER', 'VIEWER'], default: 'MEMBER' })
+  @Prop({ type: String, enum: ['MEMBER', 'VIEWER'], default: 'MEMBER' })
   role!: Exclude<ProjectRole, 'OWNER'>;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ProjectRoleEntity', default: null })
+  projectRoleId!: Types.ObjectId | null;
 
   @Prop({ required: true, unique: true, index: true })
   token!: string;
@@ -25,7 +28,7 @@ export class ProjectInvitationEntity {
   @Prop({ required: true })
   invitedBy!: string;
 
-  @Prop({ enum: ['PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED'], default: 'PENDING', index: true })
+  @Prop({ type: String, enum: ['PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED'], default: 'PENDING', index: true })
   status!: InvitationStatus;
 
   @Prop({ type: Date, required: true, index: true })

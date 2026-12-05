@@ -4,6 +4,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ProjectAccessContext, ProjectRole } from '../../common/access/project-access.types';
 import { ProjectAccess } from '../../common/decorators/project-access.decorator';
+import { ProjectPermissions } from '../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
@@ -27,6 +28,7 @@ export class LabelsController {
 
   @Post('labels')
   @ProjectRoles(ProjectRole.OWNER)
+  @ProjectPermissions('label.manage')
   @ResponseMessage('Tạo nhãn dự án thành công')
   @ApiOperation({ summary: 'Create a label in the project' })
   create(
@@ -39,6 +41,7 @@ export class LabelsController {
 
   @Patch('labels/:labelId')
   @ProjectRoles(ProjectRole.OWNER)
+  @ProjectPermissions('label.manage')
   @ResponseMessage('Cập nhật nhãn dự án thành công')
   @ApiOperation({ summary: 'Rename or recolor a project label' })
   update(
@@ -53,6 +56,7 @@ export class LabelsController {
   @Delete('labels/:labelId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ProjectRoles(ProjectRole.OWNER)
+  @ProjectPermissions('label.manage')
   @ApiOperation({ summary: 'Delete a project label and detach it from active tasks' })
   remove(
     @Param('projectId') projectId: string,
@@ -64,6 +68,7 @@ export class LabelsController {
 
   @Put('tasks/:taskId/labels')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ProjectPermissions('task.update')
   @ResponseMessage('Cập nhật nhãn cho công việc thành công')
   @ApiOperation({ summary: 'Replace the labels assigned to a task' })
   setTaskLabels(

@@ -108,23 +108,14 @@ function formatScopeText(report: ReportRecord): string {
   return 'Toàn bộ công việc tại thời điểm chụp';
 }
 
-// Nhãn hiển thị cho thành viên mẫu của môi trường demo; thành viên thật hiển thị theo ID
-// cho tới khi có API hồ sơ thành viên của Workspace.
-const SAMPLE_MEMBER_LABELS: Record<string, string> = {
-  'demo-member-1': 'Thành viên mẫu 1',
-  'demo-member-2': 'Thành viên mẫu 2',
-};
-
 function memberLabel(id?: string | null): string {
   if (!id) return '—';
-  const name = SAMPLE_MEMBER_LABELS[id];
-  return name ? `${name} (${id})` : id;
+  return id;
 }
 
-/** Tên ngắn cho bảng PDF hẹp: tên mẫu nếu có, ngược lại là ID. */
 function memberShort(id?: string | null): string {
   if (!id) return '—';
-  return SAMPLE_MEMBER_LABELS[id] ?? id;
+  return id;
 }
 
 function formatVnDate(iso?: string | Date | null): string {

@@ -1,8 +1,43 @@
-import { Injectable, Optional } from '@nestjs/common';
+import {
+    BadRequestException,
+    Injectable,
+    NotFoundException,
+    Optional,
+    StreamableFile,
+} from '@nestjs/common';
+import { createReadStream } from 'node:fs';
+import { access, mkdir, writeFile } from 'node:fs/promises';
+import * as path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { DatabaseService } from 'src/common/services/database.service';
 import { RoleService } from 'src/modules/role/services/role.service';
 import { PERMISSION } from 'src/modules/role/constants/role.constants';
 import { UserResponseDto } from '../dtos/user.response.dto';
+
+export interface UploadedAvatarFile {
+    buffer: Buffer;
+    mimetype: string;
+    originalname: string;
+    size: number;
+}
+
+const ALLOWED_AVATAR_MIME_TO_EXT: Readonly<Record<string, string>> = {
+    'image/jpeg': '.jpg',
+    'image/jpg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'image/gif': '.gif',
+};
+
+const EXT_TO_MIME: Readonly<Record<string, string>> = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+};
+
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 @Injectable()
 export class UserAuthService {
@@ -61,6 +96,62 @@ export class UserAuthService {
         return this.databaseService.userRepository.update(userId, {
             password: hashedPassword,
         }) as Promise<UserResponseDto>;
+    }
+
+    async uploadAvatar(
+        userId: string,
+        file: UploadedAvatarFile | undefined,
+    ): Promise<UserResponseDto> {
+        if (!file || !file.buffer || file.size <= 0) {
+            throw new BadRequestException('Vui lòng chọn tệp ảnh đại diện để tải lên');
+        }
+        if (file.size > MAX_AVATAR_BYTES) {
+            throw new BadRequestException('Kích thước ảnh đại diện tối đa là 5MB');
+        }
+        const ext = ALLOWED_AVATAR_MIME_TO_EXT[file.mimetype?.toLowerCase()];
+        if (!ext) {
+            throw new BadRequestException(
+                'Định dạng ảnh không hợp lệ (chỉ hỗ trợ JPG, PNG, WEBP, GIF)',
+            );
+        }
+
+        const storageDir =
+            process.env.AVATAR_STORAGE_DIR ||
+            path.resolve(process.cwd(), 'uploads/avatars');
+        await mkdir(storageDir, { recursive: true });
+
+        const fileName = `${userId}-${randomUUID()}${ext}`;
+        const filePath = path.join(storageDir, fileName);
+        await writeFile(filePath, file.buffer);
+
+        const avatarUrl = `/api/user/avatar/${fileName}`;
+        const updated = (await this.databaseService.userRepository.update(userId, {
+            avatar: avatarUrl,
+        })) as UserResponseDto;
+        return (await this.attachPermissions(updated)) as UserResponseDto;
+    }
+
+    async getAvatarFile(fileName: string): Promise<StreamableFile> {
+        const safeName = path.basename(fileName);
+        if (!safeName || safeName !== fileName || !/^[a-zA-Z0-9._-]+$/.test(safeName)) {
+            throw new BadRequestException('Tên tệp ảnh đại diện không hợp lệ');
+        }
+        const storageDir =
+            process.env.AVATAR_STORAGE_DIR ||
+            path.resolve(process.cwd(), 'uploads/avatars');
+        const filePath = path.join(storageDir, safeName);
+        try {
+            await access(filePath);
+        } catch {
+            throw new NotFoundException('Không tìm thấy ảnh đại diện');
+        }
+
+        const ext = path.extname(safeName).toLowerCase();
+        const contentType = EXT_TO_MIME[ext] || 'application/octet-stream';
+        return new StreamableFile(createReadStream(filePath), {
+            type: contentType,
+            disposition: `inline; filename="${safeName}"`,
+        });
     }
 
     async createUser(data: Partial<UserResponseDto>): Promise<UserResponseDto> {

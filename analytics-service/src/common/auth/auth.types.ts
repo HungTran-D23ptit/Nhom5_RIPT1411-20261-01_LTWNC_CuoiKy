@@ -11,4 +11,5 @@ export type ProjectRole = 'OWNER' | 'MEMBER' | 'VIEWER';
 export interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
   projectRole?: ProjectRole;
+  projectPermissions?: string[];
 }

@@ -49,7 +49,7 @@ export class ProjectsController {
     @Query('search') search?: string,
     @Query('keyword') keyword?: string,
     @Query('status') status?: string,
-  ) {
+  ): Promise<Record<string, unknown>[]> {
     return this.projectsService.listProjects(authorization, {
       workspaceId,
       keyword: search ?? keyword,

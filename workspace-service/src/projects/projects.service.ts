@@ -24,6 +24,8 @@ import {
   ProjectMemberEntity,
   ProjectRole,
 } from '../schemas/project-member.schema';
+import { PROJECT_PERMISSION } from './project-permissions.constants';
+import { ProjectRolesService } from './project-roles.service';
 
 @Injectable()
 export class ProjectsService {
@@ -36,6 +38,7 @@ export class ProjectsService {
     private readonly memberModel: Model<ProjectMemberDocument>,
     private readonly authClient: AuthClientService,
     private readonly boardClient: BoardClientService,
+    private readonly projectRoles: ProjectRolesService,
   ) {}
 
   async createProject(
@@ -86,12 +89,17 @@ export class ProjectsService {
       ownerId: user.id,
     });
 
+    const { ownerRole } = await this.projectRoles.ensureDefaultRoles(
+      created._id,
+    );
+
     await this.memberModel.create({
       projectId: created._id,
       userId: user.id,
       email: user.email,
       displayName: user.name,
       role: 'OWNER',
+      projectRoleId: ownerRole._id,
       joinedAt: new Date(),
       deletedAt: null,
     });
@@ -109,13 +117,15 @@ export class ProjectsService {
     return {
       ...created.toObject(),
       myRole: 'OWNER' as ProjectRole,
+      projectRoleId: ownerRole._id.toString(),
+      myPermissions: ownerRole.permissions,
     };
   }
 
   async listProjects(
     authorization: string | undefined,
     query: { workspaceId?: string; keyword?: string; status?: string },
-  ) {
+  ): Promise<Record<string, unknown>[]> {
     const user = await this.authClient.verifyBearerToken(authorization);
     const memberships = await this.memberModel
       .find({ userId: user.id, deletedAt: null })
@@ -169,13 +179,18 @@ export class ProjectsService {
 
   async getProject(projectId: string, authorization: string | undefined) {
     const user = await this.authClient.verifyBearerToken(authorization);
-    const { project, membership } = await this.requireProjectMember(
-      projectId,
-      user.id,
-    );
+    const { project, resolved } =
+      await this.projectRoles.requireProjectPermission(
+        projectId,
+        user.id,
+        PROJECT_PERMISSION.PROJECT_READ,
+      );
     return {
       ...project.toObject(),
-      myRole: membership.role,
+      myRole: resolved.role,
+      projectRoleId: resolved.projectRoleId,
+      roleName: resolved.roleName,
+      myPermissions: resolved.permissions,
     };
   }
 
@@ -185,13 +200,12 @@ export class ProjectsService {
     dto: UpdateProjectDto,
   ) {
     const user = await this.authClient.verifyBearerToken(authorization);
-    const { project } = await this.requireProjectOwner(projectId, user.id);
-
-    if (project.status === 'CLOSED') {
-      throw new ConflictException(
-        'Dự án đang ở trạng thái chỉ đọc (CLOSED), vui lòng mở lại trước khi chỉnh sửa',
-      );
-    }
+    const { project } = await this.projectRoles.requireProjectPermission(
+      projectId,
+      user.id,
+      PROJECT_PERMISSION.PROJECT_UPDATE,
+      { requireOpenProject: true },
+    );
 
     if (dto.name !== undefined) project.name = dto.name.trim();
     if (dto.description !== undefined) project.description = dto.description.trim();
@@ -208,7 +222,11 @@ export class ProjectsService {
 
   async closeProject(projectId: string, authorization: string | undefined) {
     const user = await this.authClient.verifyBearerToken(authorization);
-    const { project } = await this.requireProjectOwner(projectId, user.id);
+    const { project } = await this.projectRoles.requireProjectPermission(
+      projectId,
+      user.id,
+      PROJECT_PERMISSION.PROJECT_CLOSE,
+    );
 
     if (project.status === 'CLOSED') {
       throw new ConflictException('Dự án đã ở trạng thái đóng (CLOSED)');
@@ -222,7 +240,11 @@ export class ProjectsService {
 
   async reopenProject(projectId: string, authorization: string | undefined) {
     const user = await this.authClient.verifyBearerToken(authorization);
-    const { project } = await this.requireProjectOwner(projectId, user.id);
+    const { project } = await this.projectRoles.requireProjectPermission(
+      projectId,
+      user.id,
+      PROJECT_PERMISSION.PROJECT_CLOSE,
+    );
 
     if (project.status === 'ACTIVE') {
       throw new ConflictException('Dự án đang ở trạng thái hoạt động (ACTIVE)');
@@ -239,7 +261,11 @@ export class ProjectsService {
     authorization: string | undefined,
   ) {
     const user = await this.authClient.verifyBearerToken(authorization);
-    const { project } = await this.requireProjectMember(projectId, user.id);
+    const { project } = await this.projectRoles.requireProjectPermission(
+      projectId,
+      user.id,
+      PROJECT_PERMISSION.PROJECT_READ,
+    );
     return {
       mode: project.evidencePolicy?.mode || 'OPTIONAL',
       supplementDeadlineHours: project.evidencePolicy?.supplementDeadlineHours,
@@ -255,13 +281,12 @@ export class ProjectsService {
     dto: UpdateProjectPoliciesDto,
   ) {
     const user = await this.authClient.verifyBearerToken(authorization);
-    const { project } = await this.requireProjectOwner(projectId, user.id);
-
-    if (project.status === 'CLOSED') {
-      throw new ConflictException(
-        'Không thể cập nhật chính sách khi dự án đang đóng (CLOSED)',
-      );
-    }
+    const { project } = await this.projectRoles.requireProjectPermission(
+      projectId,
+      user.id,
+      PROJECT_PERMISSION.PROJECT_POLICY_MANAGE,
+      { requireOpenProject: true },
+    );
 
     if (
       dto.mode === 'SUPPLEMENT_AFTER_APPROVAL' &&
@@ -297,36 +322,5 @@ export class ProjectsService {
       requireOwnerApproval: project.approvalPolicy.requireOwnerApproval,
       allowSelfApproval: project.approvalPolicy.allowSelfApproval,
     };
-  }
-
-  private async requireProjectMember(projectId: string, userId: string) {
-    if (!Types.ObjectId.isValid(projectId)) {
-      throw new NotFoundException('Không tìm thấy dự án');
-    }
-    const oid = new Types.ObjectId(projectId);
-    const project = await this.projectModel
-      .findOne({ _id: oid, deletedAt: null })
-      .exec();
-    if (!project) {
-      throw new NotFoundException('Không tìm thấy dự án');
-    }
-    const membership = await this.memberModel
-      .findOne({ projectId: oid, userId, deletedAt: null })
-      .lean()
-      .exec();
-    if (!membership) {
-      throw new ForbiddenException('Bạn không phải thành viên của dự án này');
-    }
-    return { project, membership };
-  }
-
-  private async requireProjectOwner(projectId: string, userId: string) {
-    const result = await this.requireProjectMember(projectId, userId);
-    if (result.membership.role !== 'OWNER') {
-      throw new ForbiddenException(
-        'Chỉ chủ sở hữu dự án (OWNER) mới được thực hiện hành động này',
-      );
-    }
-    return result;
   }
 }

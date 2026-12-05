@@ -158,7 +158,6 @@ export class ReportsService {
     scopeFilter: ReportScopeFilter;
     emptyErrorPrefix: string;
   }): Promise<ReportSnapshotRecord> {
-    // `load` trả kèm chất lượng nguồn Board; giữ tương thích với nguồn chỉ có `tasks()`.
     const { tasks: rawSourceTasks, sourceQuality } =
       typeof this.source.load === 'function'
         ? await this.source.load(params.projectId)
@@ -201,7 +200,7 @@ export class ReportsService {
             },
           }
         : {}),
-      dataSource: params.context.mode === 'development' ? 'DEVELOPMENT_FIXTURE' : 'BOARD',
+      dataSource: 'BOARD',
       tasks,
       overview,
       dataQuality,

@@ -44,10 +44,10 @@ export class ProjectEntity {
   @Prop({ default: '', trim: true })
   description!: string;
 
-  @Prop({ enum: ['ACTIVE', 'CLOSED'], default: 'ACTIVE', index: true })
+  @Prop({ type: String, enum: ['ACTIVE', 'CLOSED'], default: 'ACTIVE', index: true })
   status!: ProjectStatus;
 
-  @Prop({ enum: ['READY', 'PENDING'], default: 'PENDING' })
+  @Prop({ type: String, enum: ['READY', 'PENDING'], default: 'PENDING' })
   boardInitStatus!: BoardInitStatus;
 
   @Prop({ required: true, index: true })

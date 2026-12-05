@@ -121,7 +121,8 @@ export class ProxyController {
     const isMultipart = contentType
       .toLowerCase()
       .startsWith('multipart/form-data');
-    const isFileDownload = rawPath.endsWith('/file');
+    const isFileDownload =
+      rawPath.endsWith('/file') || rawPath.startsWith('/api/user/avatar/');
 
     const headers: Record<string, string> = {
       'content-type': contentType,

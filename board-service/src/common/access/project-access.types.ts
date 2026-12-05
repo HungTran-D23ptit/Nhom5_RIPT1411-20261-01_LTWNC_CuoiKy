@@ -8,6 +8,8 @@ export interface ProjectAccessContext {
   userId: string;
   userName: string | null;
   role: ProjectRole;
+  roleName?: string;
+  permissions?: string[];
   authorization: string;
 }
 

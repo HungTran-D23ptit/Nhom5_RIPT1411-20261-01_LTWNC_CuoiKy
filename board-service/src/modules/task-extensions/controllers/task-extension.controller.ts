@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
+import { ProjectPermissions } from '../../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
@@ -57,6 +58,7 @@ export class TaskExtensionController {
   @Post('tasks/:taskId/extension-requests/:requestId/decision')
   @HttpCode(HttpStatus.OK)
   @ProjectRoles(...WORK_ROLES.managers)
+  @ProjectPermissions('result.review')
   @ResponseMessage('Xử lý yêu cầu gia hạn công việc thành công')
   @LogActivity<ExtensionRequestResponse>({
     action: 'TASK_EXTENSION_DECIDED',

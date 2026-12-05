@@ -74,7 +74,7 @@ export class CreateReportDto {
   @ApiPropertyOptional({
     minLength: 1,
     maxLength: 100,
-    example: 'demo-member-1',
+    example: 'user-1',
     description: 'Required when type is PERSONAL; must be omitted for PROJECT',
   })
   @IsOptional()

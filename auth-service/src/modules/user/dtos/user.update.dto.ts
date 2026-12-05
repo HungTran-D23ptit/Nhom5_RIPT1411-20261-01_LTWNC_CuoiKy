@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString, IsEmail, Matches, IsUrl } from 'class-validator';
+import { IsOptional, IsString, IsEmail, Matches } from 'class-validator';
 
 export class UserUpdateDto {
     @ApiProperty({
@@ -40,11 +40,10 @@ export class UserUpdateDto {
     lastName?: string;
 
     @ApiProperty({
-        description: 'User profile picture URL',
+        description: 'User profile picture URL or uploaded avatar path',
         required: false,
-        format: 'uri',
     })
     @IsOptional()
-    @IsUrl()
+    @IsString()
     avatar?: string;
 }

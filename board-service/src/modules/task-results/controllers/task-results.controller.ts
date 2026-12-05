@@ -22,6 +22,7 @@ import {
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { RequireActiveProject } from '../../../common/decorators/active-project.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
+import { ProjectPermissions } from '../../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
@@ -46,6 +47,7 @@ export class TaskResultsController {
   ) {}
 
   @Post()
+  @ProjectPermissions('result.submit')
   @ResponseMessage('Nộp kết quả công việc thành công')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
@@ -105,6 +107,7 @@ export class TaskResultsController {
   }
 
   @Post(':resultId/reviews')
+  @ProjectPermissions('result.review')
   @ResponseMessage('Duyệt kết quả công việc thành công')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)

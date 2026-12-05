@@ -32,8 +32,8 @@ export class ResponseInterceptor implements NestInterceptor<unknown, unknown> {
 
     return next.handle().pipe(
       map((data: unknown): IApiResponse<unknown> | StreamableFile | undefined => {
-        if (data instanceof StreamableFile || response.headersSent) return data;
-        if (response.statusCode === 204) return undefined;
+        if (data instanceof StreamableFile) return data;
+        if (response.headersSent || response.statusCode === 204) return undefined;
 
         const status = response.statusCode;
         return {
