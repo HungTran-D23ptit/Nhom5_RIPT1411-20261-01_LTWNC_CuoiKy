@@ -13,6 +13,9 @@ export function PlanePeekOverview() {
   const {
     columns,
     members,
+    labels: projectLabels,
+    projectMeta,
+    currentUser,
     activeModalIssue,
     setActiveModalIssue,
     isCreateModalOpen,
@@ -33,11 +36,11 @@ export function PlanePeekOverview() {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [columnId, setColumnId] = useState('col-todo');
+  const [columnId, setColumnId] = useState('');
   const [priority, setPriority] = useState('medium');
-  const [assigneeId, setAssigneeId] = useState('usr-001');
+  const [assigneeId, setAssigneeId] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [labels, setLabels] = useState(['Frontend']);
+  const [labels, setLabels] = useState([]);
   const [estimate, setEstimate] = useState(3);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [newCommentContent, setNewCommentContent] = useState('');
@@ -47,29 +50,29 @@ export function PlanePeekOverview() {
   const [linkedBoardTaskId, setLinkedBoardTaskId] = useState('');
   const [boardTaskOptions, setBoardTaskOptions] = useState([]);
 
-  const availableLabels = ['Frontend', 'Backend', 'UI/UX', 'NestJS', 'Architecture', 'DevOps', 'Testing', 'Bug', 'Feature'];
+  const availableLabels = projectLabels.map((l) => l.name);
 
   useEffect(() => {
     if (activeModalIssue) {
       setTitle(activeModalIssue.title);
       setDescription(activeModalIssue.description || '');
-      setColumnId(activeModalIssue.columnId);
+      setColumnId(activeModalIssue.columnId || columns[0]?.id || '');
       setPriority(activeModalIssue.priority || 'medium');
-      setAssigneeId(activeModalIssue.assigneeId || 'usr-001');
+      setAssigneeId(activeModalIssue.assigneeId || '');
       setDueDate(activeModalIssue.dueDate || '');
       setLabels(activeModalIssue.labels || []);
       setEstimate(activeModalIssue.estimate || 3);
     } else {
       setTitle('');
       setDescription('');
-      setColumnId(createDefaultColumnId || 'col-todo');
+      setColumnId(createDefaultColumnId || columns[0]?.id || '');
       setPriority('medium');
-      setAssigneeId('usr-001');
+      setAssigneeId(currentUser?.id || members[0]?.id || '');
       setDueDate(new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0]);
-      setLabels(['Frontend', 'UI/UX']);
+      setLabels([]);
       setEstimate(3);
     }
-  }, [activeModalIssue, createDefaultColumnId]);
+  }, [activeModalIssue, createDefaultColumnId, columns, currentUser, members]);
 
   const resultProjectId = useMemo(
     () => (typeof window !== 'undefined' ? localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '' : ''),
@@ -258,7 +261,7 @@ export function PlanePeekOverview() {
             <div className="h-4 w-px bg-[#e2e8f0] dark:bg-[#1e293b]" />
 
             <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#64748b] dark:text-[#94a3b8]">
-              <span>PTIT Groupwork</span>
+              <span>{projectMeta.name || 'Dự án'}</span>
               <span>/</span>
               <span className="text-[#3f76ff]">{isEditing ? activeModalIssue.key : 'NEW ISSUE'}</span>
             </div>
@@ -707,25 +710,29 @@ export function PlanePeekOverview() {
                   <label className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block mb-1.5">
                     Nhãn dán (Labels)
                   </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {availableLabels.map((lbl) => {
-                      const isSelected = labels.includes(lbl);
-                      return (
-                        <button
-                          key={lbl}
-                          type="button"
-                          onClick={() => toggleLabel(lbl)}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-medium cursor-pointer transition-colors ${
-                            isSelected
-                              ? 'bg-[#3f76ff] text-white font-semibold'
-                              : 'bg-[#f1f5f9] dark:bg-[#1e293b] text-[#64748b] dark:text-[#94a3b8] hover:bg-[#e2e8f0]'
-                          }`}
-                        >
-                          {lbl}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {availableLabels.length === 0 ? (
+                    <p className="text-[11px] text-[#94a3b8]">Chưa có nhãn dán nào</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableLabels.map((lbl) => {
+                        const isSelected = labels.includes(lbl);
+                        return (
+                          <button
+                            key={lbl}
+                            type="button"
+                            onClick={() => toggleLabel(lbl)}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-medium cursor-pointer transition-colors ${
+                              isSelected
+                                ? 'bg-[#3f76ff] text-white font-semibold'
+                                : 'bg-[#f1f5f9] dark:bg-[#1e293b] text-[#64748b] dark:text-[#94a3b8] hover:bg-[#e2e8f0]'
+                            }`}
+                          >
+                            {lbl}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

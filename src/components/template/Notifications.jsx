@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Popover,
   PopoverButton,
@@ -23,13 +22,10 @@ import clsx from "clsx";
 import { Fragment, useState } from "react";
 import { Link } from "react-router";
 
-// Local Imports
 import { Avatar, AvatarDot, Badge, Button } from "components/ui";
 import { useThemeContext } from "app/contexts/theme/context";
 import AlarmIcon from "assets/dualicons/alarm.svg?react";
 import GirlEmptyBox from "assets/illustrations/girl-empty-box.svg?react";
-
-// ----------------------------------------------------------------------
 
 const types = {
   message: {
@@ -54,20 +50,10 @@ const types = {
   },
 };
 
-const fakeNotifications = [
-  {
-    id: 1,
-    title: "Logged in",
-    description: "You have successfully logged in",
-    type: "log",
-    time: "few seconds ago",
-  },
-];
-
 const typesKey = Object.keys(types);
 
 export function Notifications() {
-  const [notifications, setNotifications] = useState(fakeNotifications);
+  const [notifications, setNotifications] = useState([]);
   const [activeTab, setActiveTab] = useState(0);
 
   const filteredNotifications = notifications.filter(
@@ -230,7 +216,6 @@ export function Notifications() {
                 filteredNotifications.length > 0) && (
                 <div className="shrink-0 overflow-hidden rounded-b-lg bg-gray-100 dark:bg-dark-800">
                   <Button
-                    // variant="flat"
                     className="w-full rounded-t-none"
                     onClick={clearNotifications}
                   >

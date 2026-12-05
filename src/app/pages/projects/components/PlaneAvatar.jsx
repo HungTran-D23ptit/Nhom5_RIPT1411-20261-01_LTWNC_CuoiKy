@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { resolveAvatarUrl } from 'api/auth';
 
 const COLOR_PALETTES = [
   'bg-[#3f76ff] text-white',
@@ -24,7 +25,8 @@ export default function PlaneAvatar({
   const [imgError, setImgError] = useState(false);
 
   const displayName = user?.name || name || '';
-  const avatarSrc = user?.avatar !== undefined ? user.avatar : avatar;
+  const rawAvatarSrc = user?.avatar !== undefined ? user.avatar : avatar;
+  const avatarSrc = resolveAvatarUrl(rawAvatarSrc);
 
   useEffect(() => {
     setImgError(false);

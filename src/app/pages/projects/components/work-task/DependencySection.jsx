@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getDependencies, removeDependency, setDependencies, workErrorMessage } from 'api/work';
 import { PlaneStatusIcon } from '../PlaneStatusIcon';
-import { buttonClass, inputClass, selectClass, STATUS_GROUP, STATUS_LABEL } from './format';
+import { PlaneDropdown } from '../PlaneDropdown';
+import { buttonClass, inputClass, STATUS_GROUP, STATUS_LABEL } from './format';
 import { Badge, EmptyText, InlineError, ListRow, WidgetSection } from './ui';
 import { CloseIcon, PlusIcon } from './icons';
 
@@ -94,15 +95,22 @@ export default function DependencySection({ projectId, taskId, taskOptions = [],
       {adding && (
         <form onSubmit={add} className="mb-3 flex gap-2">
           {taskOptions.length ? (
-            <select className={`${selectClass} min-w-0 flex-1`} value={selected} onChange={(e) => setSelected(e.target.value)} aria-label="Chọn task tiền đề">
-              <option value="">Chọn task tiền đề…</option>
-              {candidates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.key ? `${t.key} · ` : ''}
-                  {t.title}
-                </option>
-              ))}
-            </select>
+            <PlaneDropdown
+              value={selected}
+              onChange={setSelected}
+              variant="select"
+              ariaLabel="Chọn task tiền đề"
+              placeholder="Chọn task tiền đề…"
+              searchPlaceholder="Tìm công việc..."
+              className="min-w-0 flex-1"
+              dropdownWidth="w-full min-w-[240px]"
+              triggerClassName="h-8 py-1 rounded-lg"
+              options={candidates.map((t) => ({
+                value: t.id,
+                label: t.key ? `${t.key} · ${t.title}` : t.title,
+                badge: t.key || undefined,
+              }))}
+            />
           ) : (
             <input className={inputClass} placeholder="ID task tiền đề" value={selected} onChange={(e) => setSelected(e.target.value)} aria-label="ID task tiền đề" />
           )}

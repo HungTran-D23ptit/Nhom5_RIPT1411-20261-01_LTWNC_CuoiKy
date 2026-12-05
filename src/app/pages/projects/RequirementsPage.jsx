@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRequirement, deleteRequirement, listRequirements, updateRequirement, workErrorMessage } from 'api/work';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
-import { buttonClass, formatDate, selectClass } from './components/work-task/format';
+import { PlaneDropdown } from './components/PlaneDropdown';
+import { buttonClass, formatDate } from './components/work-task/format';
 import { Badge, InlineError, Modal, PropertyChip } from './components/work-task/ui';
 import { PaperclipIcon, PencilIcon, TrashIcon } from './components/work-task/icons';
 
@@ -128,14 +129,25 @@ export default function RequirementsPage({ projectId }) {
               aria-label="Tìm yêu cầu"
             />
           </label>
-          <select className={selectClass} value={query.priority} onChange={(e) => setQuery((q) => ({ ...q, priority: e.target.value, page: 1 }))} aria-label="Lọc mức ưu tiên">
-            <option value="">Mọi mức ưu tiên</option>
-            {PRIORITIES.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          <PlaneDropdown
+            value={query.priority}
+            onChange={(val) => setQuery((q) => ({ ...q, priority: val, page: 1 }))}
+            variant="select"
+            showSearch={false}
+            ariaLabel="Lọc mức ưu tiên"
+            className="w-40"
+            dropdownWidth="w-48"
+            align="right"
+            triggerClassName="h-7 py-0.5 rounded-md"
+            options={[
+              { value: '', label: 'Mọi mức ưu tiên' },
+              ...PRIORITIES.map((p) => ({
+                value: p.value,
+                label: p.label,
+                icon: <PlanePriorityIcon priority={p.value} className="size-3.5" />,
+              })),
+            ]}
+          />
           <button type="button" className={buttonClass.primary} onClick={() => setModal({ ...EMPTY_FORM })}>
             + Thêm yêu cầu
           </button>
@@ -271,14 +283,21 @@ export default function RequirementsPage({ projectId }) {
               aria-label="Mô tả yêu cầu"
             />
             <div className="flex items-center gap-2">
-              <PlanePriorityIcon priority={modal.priority} className="size-4" />
-              <select className={selectClass} value={modal.priority} onChange={(e) => setModal((m) => ({ ...m, priority: e.target.value }))} aria-label="Mức ưu tiên">
-                {PRIORITIES.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    Ưu tiên: {p.label}
-                  </option>
-                ))}
-              </select>
+              <PlaneDropdown
+                value={modal.priority}
+                onChange={(val) => setModal((m) => ({ ...m, priority: val }))}
+                variant="select"
+                showSearch={false}
+                ariaLabel="Mức ưu tiên"
+                className="w-48"
+                dropdownWidth="w-52"
+                triggerClassName="h-8 py-1 rounded-lg"
+                options={PRIORITIES.map((p) => ({
+                  value: p.value,
+                  label: `Ưu tiên: ${p.label}`,
+                  icon: <PlanePriorityIcon priority={p.value} className="size-3.5" />,
+                }))}
+              />
             </div>
             <InlineError message={modalError} />
           </form>

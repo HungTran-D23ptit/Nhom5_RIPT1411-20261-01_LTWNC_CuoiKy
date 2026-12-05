@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import axios from 'utils/axios';
 import RequirementsPage from './RequirementsPage';
+import { PlaneDropdown } from './components/PlaneDropdown';
 
 /**
  * Route /projects/requirements (mục 46 — Yêu cầu dự án).
@@ -75,19 +76,21 @@ export default function RequirementsRoute() {
     <div className="flex h-full min-h-full flex-col">
       {options.length > 1 && (
         <div className="flex items-center gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-2 text-xs text-[#64748b] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-[#94a3b8]">
-          <label htmlFor="requirements-project">Dự án</label>
-          <select
-            id="requirements-project"
+          <span>Dự án</span>
+          <PlaneDropdown
             value={selected}
-            onChange={(e) => choose(e.target.value)}
-            className="h-7 rounded-md border border-[#e2e8f0] bg-white px-2 text-xs text-[#0f172a] dark:border-[#1e293b] dark:bg-[#131b2e] dark:text-[#f8fafc]"
-          >
-            {options.map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
+            onChange={choose}
+            variant="select"
+            ariaLabel="Dự án"
+            searchPlaceholder="Tìm dự án..."
+            className="min-w-[200px]"
+            dropdownWidth="w-64"
+            triggerClassName="h-7 py-0.5 rounded-md"
+            options={options.map((id) => ({
+              value: id,
+              label: id,
+            }))}
+          />
         </div>
       )}
       {!selected && loadError ? (

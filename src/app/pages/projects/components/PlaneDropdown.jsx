@@ -6,12 +6,17 @@ export function PlaneDropdown({
   onChange,
   options = [],
   searchPlaceholder = 'Tìm theo tên hoặc mã...',
+  placeholder,
   footerAction,
   className = '',
+  triggerClassName = '',
   dropdownWidth = 'w-72',
   align = 'left',
+  position = 'bottom',
   variant = 'pill',
   showSearch = true,
+  disabled = false,
+  ariaLabel,
   customTrigger,
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -20,7 +25,8 @@ export function PlaneDropdown({
   const dropdownRef = useRef(null);
   const searchInputRef = useRef(null);
 
-  const selectedItem = options.find((opt) => opt.value === value) || options[0];
+  const matchedItem = options.find((opt) => opt.value === value);
+  const selectedItem = matchedItem || (placeholder ? null : options[0]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -45,16 +51,28 @@ export function PlaneDropdown({
     }
   }, [isOpen, showSearch]);
 
+  useEffect(() => {
+    if (disabled && isOpen) {
+      setIsOpen(false);
+    }
+  }, [disabled, isOpen]);
+
   const filteredOptions = options.filter((opt) => {
     if (!searchTerm.trim()) return true;
     const query = searchTerm.toLowerCase();
-    const matchLabel = opt.label?.toLowerCase().includes(query);
-    const matchSublabel = opt.sublabel?.toLowerCase().includes(query);
-    const matchBadge = opt.badge?.toLowerCase().includes(query);
+    const matchLabel = String(opt.label || '').toLowerCase().includes(query);
+    const matchSublabel = String(opt.sublabel || '').toLowerCase().includes(query);
+    const matchBadge = String(opt.badge || '').toLowerCase().includes(query);
     return matchLabel || matchSublabel || matchBadge;
   });
 
+  const handleToggle = () => {
+    if (disabled) return;
+    setIsOpen((prev) => !prev);
+  };
+
   const handleKeyDown = (e) => {
+    if (disabled) return;
     if (!isOpen) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -74,52 +92,63 @@ export function PlaneDropdown({
       setHighlightedIndex((prev) => (prev - 1 + filteredOptions.length) % Math.max(1, filteredOptions.length));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (filteredOptions[highlightedIndex]) {
-        onChange(filteredOptions[highlightedIndex].value);
+      const target = filteredOptions[highlightedIndex];
+      if (target && !target.disabled) {
+        onChange?.(target.value);
         setIsOpen(false);
       }
     }
   };
 
   const getTriggerClasses = () => {
+    const disabledStyle = disabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer';
+
     if (variant === 'select') {
-      return `flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+      return `flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${disabledStyle} ${
         isOpen
           ? 'border-[#3f76ff] bg-[#eff6ff] text-[#2563eb] ring-2 ring-[#3f76ff]/20 dark:bg-[#1e293b] dark:border-[#3f76ff] dark:text-[#3f76ff]'
           : 'border-[#e2e8f0] bg-white text-[#0f172a] hover:border-[#cbd5e1] hover:bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#131b2e] dark:text-[#f8fafc] dark:hover:bg-[#1e293b]'
-      }`;
+      } ${triggerClassName}`;
     }
 
     if (variant === 'ghost') {
-      return `flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[#475569] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+      return `flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[#475569] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] transition-colors whitespace-nowrap shrink-0 ${disabledStyle} ${
         isOpen ? 'bg-[#f1f5f9] text-[#0f172a] dark:bg-[#1e293b] dark:text-white' : ''
-      }`;
+      } ${triggerClassName}`;
     }
 
-    return `flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+    return `flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${disabledStyle} ${
       isOpen
         ? 'border-[#3f76ff] bg-[#eff6ff] text-[#2563eb] ring-2 ring-[#3f76ff]/20 dark:bg-[#1e293b] dark:border-[#3f76ff] dark:text-[#3f76ff]'
         : 'border-[#e2e8f0] bg-white text-[#0f172a] hover:border-[#cbd5e1] hover:bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#131b2e] dark:text-[#f8fafc] dark:hover:bg-[#1e293b]'
-    }`;
+    } ${triggerClassName}`;
   };
+
+  const isSelectVariant = variant === 'select';
+  const menuPositionClass = position === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5';
 
   return (
     <div
       ref={dropdownRef}
       onKeyDown={handleKeyDown}
-      className={`relative inline-block shrink-0 ${className}`}
+      className={`relative ${isSelectVariant ? 'block' : 'inline-block'} shrink-0 ${className}`}
     >
       {customTrigger ? (
-        <div onClick={() => setIsOpen(!isOpen)} className="cursor-pointer">
+        <div
+          onClick={handleToggle}
+          className={disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
+        >
           {customTrigger(selectedItem, isOpen)}
         </div>
       ) : (
         <button
           type="button"
-          onClick={() => setIsOpen(!isOpen)}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          onClick={handleToggle}
           className={getTriggerClasses()}
         >
-          <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+          <div className={`flex items-center gap-1.5 min-w-0 ${isSelectVariant ? 'flex-1 text-left' : 'shrink-0'}`}>
             {labelPrefix && (
               <span className="font-normal text-[#64748b] dark:text-[#94a3b8] whitespace-nowrap shrink-0">
                 {labelPrefix}
@@ -132,12 +161,16 @@ export function PlaneDropdown({
               </span>
             )}
 
-            <span className="truncate max-w-[130px] whitespace-nowrap">
-              {selectedItem?.label || 'Chọn...'}
+            <span
+              className={`truncate whitespace-nowrap ${
+                isSelectVariant ? 'flex-1 text-left' : 'max-w-[130px]'
+              } ${!selectedItem ? 'text-[#94a3b8]' : ''}`}
+            >
+              {selectedItem?.label || placeholder || 'Chọn...'}
             </span>
 
             {selectedItem?.badge && (
-              <span className="rounded bg-[#f1f5f9] px-1 py-0.2 font-mono text-[9px] font-semibold uppercase text-[#64748b] dark:bg-[#1e293b] dark:text-[#94a3b8]">
+              <span className="rounded bg-[#f1f5f9] px-1 py-0.2 font-mono text-[9px] font-semibold uppercase text-[#64748b] dark:bg-[#1e293b] dark:text-[#94a3b8] shrink-0">
                 {selectedItem.badge}
               </span>
             )}
@@ -161,7 +194,7 @@ export function PlaneDropdown({
 
       {isOpen && (
         <div
-          className={`absolute top-full mt-1.5 ${
+          className={`absolute ${menuPositionClass} ${
             align === 'right' ? 'right-0' : 'left-0'
           } ${dropdownWidth} z-50 rounded-2xl border border-[#e2e8f0] bg-white p-2 shadow-2xl dark:border-[#1e293b] dark:bg-[#0c111d] ring-1 ring-black/5 animate-fade-in`}
         >
@@ -208,22 +241,28 @@ export function PlaneDropdown({
             {filteredOptions.map((opt, idx) => {
               const isSelected = opt.value === value;
               const isHighlighted = idx === highlightedIndex;
+              const isOptDisabled = Boolean(opt.disabled);
 
               return (
                 <div
-                  key={opt.value}
-                  onMouseEnter={() => setHighlightedIndex(idx)}
+                  key={String(opt.value)}
+                  onMouseEnter={() => {
+                    if (!isOptDisabled) setHighlightedIndex(idx);
+                  }}
                   onClick={() => {
-                    onChange(opt.value);
+                    if (isOptDisabled) return;
+                    onChange?.(opt.value);
                     setIsOpen(false);
                     setSearchTerm('');
                   }}
-                  className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-[#eff6ff] text-[#2563eb] font-semibold dark:bg-[#1e293b] dark:text-[#3f76ff]'
+                  className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 transition-colors ${
+                    isOptDisabled
+                      ? 'opacity-45 cursor-not-allowed text-[#94a3b8]'
+                      : isSelected
+                      ? 'cursor-pointer bg-[#eff6ff] text-[#2563eb] font-semibold dark:bg-[#1e293b] dark:text-[#3f76ff]'
                       : isHighlighted
-                      ? 'bg-[#f8fafc] text-[#0f172a] dark:text-white dark:bg-[#131b2e]'
-                      : 'text-[#0f172a] dark:text-[#cbd5e1]'
+                      ? 'cursor-pointer bg-[#f8fafc] text-[#0f172a] dark:text-white dark:bg-[#131b2e]'
+                      : 'cursor-pointer text-[#0f172a] dark:text-[#cbd5e1]'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">

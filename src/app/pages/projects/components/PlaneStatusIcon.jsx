@@ -38,19 +38,24 @@ function ProgressCircle({ center, radius, color, strokeWidth, circumference, das
 }
 
 export function PlaneStatusIcon({ columnId, stateGroup, className = 'w-4 h-4' }) {
-  const group = stateGroup || (
-    columnId === 'col-done'
+  const normalizedId = String(columnId || '').toLowerCase();
+  const normalizedGroup = String(stateGroup || '').toUpperCase();
+  const group =
+    normalizedGroup === 'DONE' || normalizedGroup === 'COMPLETED' || normalizedId.includes('done')
       ? 'completed'
-      : columnId === 'col-review'
+      : normalizedGroup === 'REVIEW' || normalizedId.includes('review')
       ? 'review'
-      : columnId === 'col-progress'
+      : normalizedGroup === 'IN_PROGRESS' ||
+        normalizedGroup === 'STARTED' ||
+        normalizedId.includes('progress')
       ? 'started'
-      : columnId === 'col-todo'
+      : normalizedGroup === 'TODO' ||
+        normalizedGroup === 'UNSTARTED' ||
+        normalizedId.includes('todo')
       ? 'unstarted'
-      : columnId === 'col-cancelled'
+      : normalizedGroup === 'CANCELLED' || normalizedId.includes('cancel')
       ? 'cancelled'
-      : 'backlog'
-  );
+      : 'backlog';
 
   const viewBoxSize = 16;
   const center = viewBoxSize / 2;
