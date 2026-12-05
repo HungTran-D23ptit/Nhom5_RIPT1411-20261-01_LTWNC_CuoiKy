@@ -97,14 +97,42 @@
         "type": "object",
         "properties": {
           "userId": { "type": "string", "example": "6748e1a2b3c4d5e6f7a8b9c0" },
-          "role": { "type": "string", "enum": ["OWNER", "MEMBER", "VIEWER"] }
+          "role": { "type": "string", "enum": ["OWNER", "MEMBER", "VIEWER"] },
+          "projectRoleId": { "type": "string", "nullable": true },
+          "roleName": { "type": "string", "example": "QA Reviewer" },
+          "roleCode": { "type": "string", "example": "qa-reviewer" },
+          "permissions": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "CreateProjectRoleRequest": {
+        "type": "object",
+        "required": ["name", "permissions"],
+        "properties": {
+          "name": { "type": "string", "example": "QA Reviewer" },
+          "code": { "type": "string", "example": "qa-reviewer" },
+          "description": { "type": "string" },
+          "baseRole": { "type": "string", "enum": ["MEMBER", "VIEWER"], "default": "MEMBER" },
+          "permissions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "example": ["project.read", "task.read", "evidence.review"]
+          }
+        }
+      },
+      "UpdateProjectRoleRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "baseRole": { "type": "string", "enum": ["MEMBER", "VIEWER"] },
+          "permissions": { "type": "array", "items": { "type": "string" } }
         }
       },
       "UpdateMemberRoleRequest": {
         "type": "object",
-        "required": ["role"],
         "properties": {
-          "role": { "type": "string", "enum": ["MEMBER", "VIEWER"] }
+          "role": { "type": "string", "enum": ["MEMBER", "VIEWER"] },
+          "projectRoleId": { "type": "string", "example": "6748e1a2b3c4d5e6f7a8b9c2" }
         }
       },
       "TransferOwnershipRequest": {
@@ -400,6 +428,104 @@
           "400": { "description": "Thiếu supplementDeadlineHours khi chọn SUPPLEMENT_AFTER_APPROVAL" },
           "403": { "description": "Chỉ Owner mới có quyền cập nhật chính sách" },
           "409": { "description": "Dự án đang ở trạng thái chỉ đọc" }
+        }
+      }
+    },
+    "/projects/permissions/catalog": {
+      "get": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Lấy danh mục quyền dự án dùng chung toàn hệ thống",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Danh sách nhóm quyền và mã quyền dự án" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/projects/{projectId}/roles": {
+      "get": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Lấy danh sách vai trò (mặc định và tùy chỉnh) của dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách vai trò của dự án" },
+          "403": { "description": "Không phải thành viên dự án" }
+        }
+      },
+      "post": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Tạo vai trò tùy chỉnh cho dự án và gắn tập quyền",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateProjectRoleRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Tạo vai trò dự án thành công" },
+          "400": { "description": "Mã quyền không hợp lệ" },
+          "403": { "description": "Không có quyền project_role.manage" },
+          "409": { "description": "Mã vai trò đã tồn tại hoặc dự án đang đóng" }
+        }
+      }
+    },
+    "/projects/{projectId}/roles/{roleId}": {
+      "get": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Xem chi tiết vai trò dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "roleId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Chi tiết vai trò dự án" },
+          "404": { "description": "Không tìm thấy vai trò" }
+        }
+      },
+      "put": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Cập nhật thông tin và tập quyền của vai trò dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "roleId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateProjectRoleRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật vai trò dự án thành công" },
+          "403": { "description": "Không có quyền project_role.manage" },
+          "409": { "description": "Không thể sửa vai trò Owner bảo vệ hoặc dự án đang đóng" }
+        }
+      },
+      "delete": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Xóa vai trò tùy chỉnh trong dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "roleId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Xóa vai trò dự án thành công" },
+          "403": { "description": "Không có quyền project_role.manage" },
+          "409": { "description": "Không thể xóa vai trò mặc định hoặc vai trò đang có thành viên sử dụng" }
         }
       }
     },

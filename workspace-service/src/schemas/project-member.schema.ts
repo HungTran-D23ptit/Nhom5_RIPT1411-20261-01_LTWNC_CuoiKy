@@ -21,8 +21,11 @@ export class ProjectMemberEntity {
   @Prop({ default: '', trim: true })
   displayName!: string;
 
-  @Prop({ enum: ['OWNER', 'MEMBER', 'VIEWER'], default: 'MEMBER' })
+  @Prop({ type: String, enum: ['OWNER', 'MEMBER', 'VIEWER'], default: 'MEMBER' })
   role!: ProjectRole;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ProjectRoleEntity', default: null })
+  projectRoleId!: Types.ObjectId | null;
 
   @Prop({ type: Date, default: () => new Date() })
   joinedAt!: Date;

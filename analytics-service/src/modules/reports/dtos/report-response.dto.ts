@@ -100,7 +100,7 @@ export class ReportSnapshotResponseDto {
   @ApiPropertyOptional({ type: () => SnapshotDateRangeResponseDto })
   dateRange?: SnapshotDateRangeResponseDto;
 
-  @ApiProperty({ type: String, enum: REPORT_DATA_SOURCES, example: 'DEVELOPMENT_FIXTURE' })
+  @ApiProperty({ type: String, enum: REPORT_DATA_SOURCES, example: 'BOARD' })
   dataSource!: ReportDataSource;
 
   @ApiProperty({ type: [Object] })
@@ -135,7 +135,7 @@ export class ReportListItemResponseDto {
   @ApiProperty({ type: String, enum: REPORT_STATUSES, example: 'DRAFT' })
   status!: ReportStatus;
 
-  @ApiPropertyOptional({ example: 'demo-member-1' })
+  @ApiPropertyOptional({ example: 'user-1' })
   subjectUserId?: string;
 
   @ApiProperty({ example: '2026-11-29T00:00:00.000Z' })
@@ -180,7 +180,7 @@ export class ReportVersionHistoryResponseDto {
 }
 
 export class ReportDetailResponseDto extends ReportListItemResponseDto {
-  @ApiProperty({ example: 'demo-analytics' })
+  @ApiProperty({ example: 'project-id' })
   projectId!: string;
 
   @ApiProperty({ example: 'user-1' })

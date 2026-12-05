@@ -28,6 +28,7 @@ async function bootstrap() {
     .setVersion('1.1')
     .addTag('Workspaces & Preferences')
     .addTag('Projects & Policies')
+    .addTag('Project Roles & Permissions')
     .addTag('Project Members & Permissions')
     .addTag('Project Invitations')
     .addTag('Health')
@@ -37,7 +38,7 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, document);
 
   const port = process.env.PORT || 3001;
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
 }
 
 bootstrap();

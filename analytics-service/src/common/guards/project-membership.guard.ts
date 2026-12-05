@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -36,11 +37,22 @@ export class ProjectMembershipGuard implements CanActivate {
       );
     }
 
-    request.projectRole = await this.workspaceClient.requireProjectMembership(
+    const membership = await this.workspaceClient.getProjectMembership(
       projectId,
       userId,
       authorization,
     );
+    if (
+      membership.role !== 'OWNER' &&
+      membership.permissions.length > 0 &&
+      !membership.permissions.includes('analytics.read')
+    ) {
+      throw new ForbiddenException(
+        'Bạn không có quyền xem thống kê và phân tích của dự án này',
+      );
+    }
+    request.projectRole = membership.role;
+    request.projectPermissions = membership.permissions;
     return true;
   }
 }

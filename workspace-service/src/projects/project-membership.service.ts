@@ -18,7 +18,10 @@ import { ProjectDocument, ProjectEntity } from '../schemas/project.schema';
 import {
   ProjectMemberDocument,
   ProjectMemberEntity,
+  ProjectRole,
 } from '../schemas/project-member.schema';
+import { PROJECT_PERMISSION } from './project-permissions.constants';
+import { ProjectRolesService } from './project-roles.service';
 
 interface RawProjectMembership {
   _id?: Types.ObjectId | string;
@@ -27,6 +30,7 @@ interface RawProjectMembership {
   email?: string;
   displayName?: string;
   role: string;
+  projectRoleId?: Types.ObjectId | string | null;
   joinedAt?: Date;
   deletedAt?: Date | null;
 }
@@ -47,6 +51,7 @@ export class ProjectMembershipService {
     private readonly memberModel: Model<ProjectMemberDocument>,
     private readonly authClient: AuthClientService,
     private readonly boardClient: BoardClientService,
+    private readonly projectRoles: ProjectRolesService,
   ) {}
 
   async getMyMembership(
@@ -56,9 +61,24 @@ export class ProjectMembershipService {
     requireExistingProject = false,
   ) {
     const user = await this.authClient.verifyBearerToken(authorization);
-    const role = await this.getActiveRole(projectId, user.id);
+    const active = await this.getActiveMembershipRecord(projectId, user.id);
+    const resolved = await this.projectRoles.resolveMemberRole(
+      projectId,
+      active.role,
+      active.projectRoleId,
+    );
+
+    const basePayload = {
+      userId: user.id,
+      role: resolved.role,
+      projectRoleId: resolved.projectRoleId,
+      roleName: resolved.roleName,
+      roleCode: resolved.roleCode,
+      permissions: resolved.permissions,
+    };
+
     if (!includeProjectStatus && !requireExistingProject) {
-      return { userId: user.id, role };
+      return basePayload;
     }
 
     const project = await this.getProject(projectId);
@@ -66,7 +86,7 @@ export class ProjectMembershipService {
       throw new ForbiddenException('Bạn không có quyền truy cập dự án này');
     }
     if (!includeProjectStatus) {
-      return { userId: user.id, role };
+      return basePayload;
     }
     if (
       project &&
@@ -76,7 +96,10 @@ export class ProjectMembershipService {
         'Trạng thái dự án chưa được cấu hình hợp lệ',
       );
     }
-    return { userId: user.id, role, projectStatus: project?.status ?? null };
+    return {
+      ...basePayload,
+      projectStatus: project?.status ?? null,
+    };
   }
 
   async getMyProjects(
@@ -155,14 +178,26 @@ export class ProjectMembershipService {
     authorization: string | undefined,
   ) {
     const caller = await this.getMyMembership(projectId, authorization);
-    if (caller.role !== 'OWNER') {
+    if (
+      caller.role !== 'OWNER' &&
+      !caller.permissions.includes(PROJECT_PERMISSION.MEMBER_LIST)
+    ) {
       throw new ForbiddenException(
-        'Chỉ Owner của dự án mới có quyền tra cứu thông tin thành viên khác',
+        'Bạn không có quyền tra cứu thông tin thành viên khác trong dự án',
       );
     }
+    const target = await this.getActiveMembershipRecord(projectId, targetUserId);
+    const resolved = await this.projectRoles.resolveMemberRole(
+      projectId,
+      target.role,
+      target.projectRoleId,
+    );
     return {
       userId: targetUserId,
-      role: await this.getActiveRole(projectId, targetUserId),
+      role: resolved.role,
+      projectRoleId: resolved.projectRoleId,
+      roleName: resolved.roleName,
+      permissions: resolved.permissions,
     };
   }
 
@@ -181,6 +216,7 @@ export class ProjectMembershipService {
           projection: {
             userId: 1,
             role: 1,
+            projectRoleId: 1,
             email: 1,
             displayName: 1,
             joinedAt: 1,
@@ -196,7 +232,11 @@ export class ProjectMembershipService {
       string,
       {
         userId: string;
-        role: string;
+        role: ProjectRole;
+        projectRoleId: string | null;
+        roleName: string;
+        roleCode: string;
+        permissions: string[];
         email?: string;
         displayName?: string;
         joinedAt?: Date;
@@ -213,9 +253,18 @@ export class ProjectMembershipService {
       const id = String(record.userId);
       const key = Types.ObjectId.isValid(id) ? id.toLowerCase() : id;
       if (key && !members.has(key)) {
+        const resolved = await this.projectRoles.resolveMemberRole(
+          projectId,
+          record.role as ProjectRole,
+          record.projectRoleId,
+        );
         members.set(key, {
           userId: key,
-          role: record.role,
+          role: resolved.role,
+          projectRoleId: resolved.projectRoleId,
+          roleName: resolved.roleName,
+          roleCode: resolved.roleCode,
+          permissions: resolved.permissions,
           ...(record.email ? { email: record.email } : {}),
           ...(record.displayName ? { displayName: record.displayName } : {}),
           ...(record.joinedAt ? { joinedAt: record.joinedAt } : {}),
@@ -233,9 +282,11 @@ export class ProjectMembershipService {
     dto: UpdateMemberRoleDto,
   ) {
     const user = await this.authClient.verifyBearerToken(authorization);
-    const { project, oid } = await this.requireOwnerAndOpenProject(
+    const { project, oid } = await this.projectRoles.requireProjectPermission(
       projectId,
       user.id,
+      PROJECT_PERMISSION.MEMBER_ROLE_ASSIGN,
+      { requireOpenProject: true },
     );
 
     const target = await this.memberModel
@@ -250,9 +301,20 @@ export class ProjectMembershipService {
       );
     }
 
-    target.role = dto.role;
+    const assignedRole = await this.projectRoles.resolveRoleForAssignment(
+      oid,
+      dto,
+    );
+
+    target.role = assignedRole.baseRole;
+    target.projectRoleId = assignedRole._id;
     await target.save();
-    return target.toObject();
+    return {
+      ...target.toObject(),
+      roleName: assignedRole.name,
+      roleCode: assignedRole.code,
+      permissions: assignedRole.permissions,
+    };
   }
 
   async transferOwnership(
@@ -283,8 +345,13 @@ export class ProjectMembershipService {
       );
     }
 
+    const { ownerRole, memberRole } =
+      await this.projectRoles.ensureDefaultRoles(oid);
+
     newOwner.role = 'OWNER';
+    newOwner.projectRoleId = ownerRole._id;
     ownerMember.role = 'MEMBER';
+    ownerMember.projectRoleId = memberRole._id;
     project.ownerId = newOwner.userId;
 
     await Promise.all([newOwner.save(), ownerMember.save(), project.save()]);
@@ -333,7 +400,12 @@ export class ProjectMembershipService {
     authorization: string | undefined,
   ) {
     const user = await this.authClient.verifyBearerToken(authorization);
-    const { oid } = await this.requireOwnerAndOpenProject(projectId, user.id);
+    const { project, oid } = await this.projectRoles.requireProjectPermission(
+      projectId,
+      user.id,
+      PROJECT_PERMISSION.MEMBER_REMOVE,
+      { requireOpenProject: true },
+    );
 
     const target = await this.memberModel
       .findOne({ projectId: oid, userId: targetUserId, deletedAt: null })
@@ -341,8 +413,12 @@ export class ProjectMembershipService {
     if (!target) {
       throw new NotFoundException('Không tìm thấy thành viên trong dự án');
     }
-    if (target.role === 'OWNER' || targetUserId === user.id) {
-      throw new ConflictException('Không thể loại Owner ra khỏi dự án');
+    if (
+      target.role === 'OWNER' ||
+      target.userId === project.ownerId ||
+      targetUserId === user.id
+    ) {
+      throw new ConflictException('Không thể loại Owner hoặc chính mình ra khỏi dự án');
     }
 
     target.deletedAt = new Date();
@@ -368,7 +444,7 @@ export class ProjectMembershipService {
       .catch((error: unknown) => this.throwProjectLookupError(error));
   }
 
-  private async getActiveRole(projectId: string, userId: string) {
+  private async getActiveMembershipRecord(projectId: string, userId: string) {
     const membership = await this.connection.db
       .collection<RawProjectMembership>('project_members')
       .findOne(
@@ -377,7 +453,7 @@ export class ProjectMembershipService {
           userId: this.idFilter(userId),
           deletedAt: null,
         },
-        { projection: { _id: 0, role: 1 }, maxTimeMS: 500 },
+        { projection: { _id: 0, role: 1, projectRoleId: 1 }, maxTimeMS: 500 },
       )
       .catch((error: unknown) => this.throwProjectLookupError(error));
 
@@ -385,7 +461,10 @@ export class ProjectMembershipService {
     if (role !== 'OWNER' && role !== 'MEMBER' && role !== 'VIEWER') {
       throw new ForbiddenException('Bạn không phải thành viên của dự án này');
     }
-    return role;
+    return {
+      role: role as ProjectRole,
+      projectRoleId: membership?.projectRoleId ?? null,
+    };
   }
 
   private throwProjectLookupError(error: unknown): never {
@@ -394,9 +473,13 @@ export class ProjectMembershipService {
       (error instanceof mongo.MongoServerError &&
         [50, 262].includes(Number(error.code)))
     ) {
-      throw new GatewayTimeoutException('Truy vấn dữ liệu dự án quá thời gian quy định');
+      throw new GatewayTimeoutException(
+        'Truy vấn dữ liệu dự án quá thời gian quy định',
+      );
     }
-    throw new ServiceUnavailableException('Không thể truy vấn dữ liệu dự án vào lúc này');
+    throw new ServiceUnavailableException(
+      'Không thể truy vấn dữ liệu dự án vào lúc này',
+    );
   }
 
   private async inspectAssignedTasks(projectId: string, userId: string) {

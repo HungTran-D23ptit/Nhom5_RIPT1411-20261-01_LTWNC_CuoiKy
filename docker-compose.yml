@@ -59,6 +59,12 @@ services:
       - REFRESH_TOKEN_SECRET_KEY=${REFRESH_TOKEN_SECRET_KEY:-ptit_groupwork_refresh_secret_key_2026}
       - REFRESH_TOKEN_EXPIRED=7d
       - REGISTER_OTP_EXPIRE_IN=${REGISTER_OTP_EXPIRE_IN:-300}
+      - MAIL_HOST=${MAIL_HOST:-smtp.gmail.com}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_SECURE=${MAIL_SECURE:-false}
+      - MAIL_USERNAME=${MAIL_USERNAME:-}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+      - MAIL_FROM=${MAIL_FROM:-no-reply@ptit.edu.vn}
       - GRPC_URL=0.0.0.0:50051
       - GRPC_PACKAGE=auth
     depends_on:
@@ -143,6 +149,7 @@ services:
     environment:
       - PORT=3002
       - WORK_MONGO_URI=${WORK_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_work?authSource=admin}
+      - TASK_REPORTS_DB=${TASK_REPORTS_DB:-ptit_groupwork_analytics}
       - EVIDENCE_STORAGE_DIR=/app/uploads/evidence
       - DOCUMENT_STORAGE_DIR=/app/uploads/documents
       - WORKSPACE_SERVICE_URL=http://workspace-service:3001

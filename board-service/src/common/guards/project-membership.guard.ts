@@ -12,6 +12,7 @@ import { Request } from 'express';
 import { WorkspaceClient } from '../clients/workspace.client';
 import { ACTIVE_PROJECT_KEY } from '../decorators/active-project.decorator';
 import { EXISTING_PROJECT_KEY } from '../decorators/project-access.decorator';
+import { PROJECT_PERMISSIONS_KEY } from '../decorators/project-permissions.decorator';
 import { PROJECT_ROLES_KEY } from '../decorators/project-roles.decorator';
 import {
   ProjectAccessContext,
@@ -58,15 +59,30 @@ export class ProjectMembershipGuard implements CanActivate {
       requiresActiveProject,
       requiresExistingProject,
     );
-    const { role, projectStatus } = membership;
+    const { role, roleName, permissions, projectStatus } = membership;
+    const requiredPermissions = this.reflector.getAllAndOverride<string[]>(
+      PROJECT_PERMISSIONS_KEY,
+      [context.getHandler(), context.getClass()],
+    );
     const allowedRoles = this.reflector.getAllAndOverride<ProjectRole[]>(
       PROJECT_ROLES_KEY,
       [context.getHandler(), context.getClass()],
     );
 
-    if (allowedRoles?.length && !allowedRoles.includes(role)) {
+    if (requiredPermissions?.length) {
+      const hasPermission =
+        role === ProjectRole.OWNER ||
+        (permissions.length > 0
+          ? requiredPermissions.some((code) => permissions.includes(code))
+          : Boolean(allowedRoles?.length && allowedRoles.includes(role)));
+      if (!hasPermission) {
+        throw new ForbiddenException(
+          'Bạn không có quyền thực hiện chức năng này trong dự án',
+        );
+      }
+    } else if (allowedRoles?.length && !allowedRoles.includes(role)) {
       throw new ForbiddenException(
-        'Your project role cannot perform this action',
+        'Bạn không có quyền thực hiện chức năng này trong dự án',
       );
     }
     if (requiresActiveProject) {
@@ -85,6 +101,8 @@ export class ProjectMembershipGuard implements CanActivate {
       userId: membership.userId,
       userName: this.readUserName(request.headers['x-user-name']),
       role,
+      roleName,
+      permissions,
       authorization,
     };
     request.projectAccess = projectAccess;

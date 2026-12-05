@@ -189,6 +189,9 @@ export class JwtAuthGuard implements CanActivate, OnModuleDestroy {
     if (path.startsWith('/docs')) {
       return true;
     }
+    if (method === 'GET' && path.startsWith('/api/user/avatar/')) {
+      return true;
+    }
 
     return this.publicRoutes.some(
       (route) =>

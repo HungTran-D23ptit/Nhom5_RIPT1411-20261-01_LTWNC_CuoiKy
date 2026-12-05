@@ -21,6 +21,11 @@ export class InviteMemberDto {
   @IsIn(['MEMBER', 'VIEWER'])
   role?: 'MEMBER' | 'VIEWER';
 
+  @ApiPropertyOptional({ example: '6748e1a2b3c4d5e6f7a8b9c2' })
+  @IsOptional()
+  @IsString()
+  projectRoleId?: string;
+
   @ApiPropertyOptional({ example: 72, default: 72 })
   @IsOptional()
   @IsInt()
@@ -37,9 +42,15 @@ export class AcceptInvitationDto {
 }
 
 export class UpdateMemberRoleDto {
-  @ApiProperty({ enum: ['MEMBER', 'VIEWER'], example: 'MEMBER' })
+  @ApiPropertyOptional({ enum: ['MEMBER', 'VIEWER'], example: 'MEMBER' })
+  @IsOptional()
   @IsIn(['MEMBER', 'VIEWER'])
-  role!: 'MEMBER' | 'VIEWER';
+  role?: 'MEMBER' | 'VIEWER';
+
+  @ApiPropertyOptional({ example: '6748e1a2b3c4d5e6f7a8b9c2' })
+  @IsOptional()
+  @IsString()
+  projectRoleId?: string;
 }
 
 export class TransferOwnershipDto {

@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
+import { ProjectPermissions } from '../../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
@@ -28,6 +29,7 @@ export class RequirementController {
 
   @Post()
   @ProjectRoles(...WORK_ROLES.managers)
+  @ProjectPermissions('requirement.manage')
   @ResponseMessage('Tạo yêu cầu dự án thành công')
   @log('REQUIREMENT_CREATED', 'Created')
   @ApiOperation({ summary: 'Create a project requirement (Owner); code REQ-xxx is assigned automatically' })
@@ -51,6 +53,7 @@ export class RequirementController {
 
   @Patch(':requirementId')
   @ProjectRoles(...WORK_ROLES.managers)
+  @ProjectPermissions('requirement.manage')
   @ResponseMessage('Cập nhật yêu cầu dự án thành công')
   @log('REQUIREMENT_UPDATED', 'Updated')
   @ApiOperation({ summary: 'Update a requirement (Owner); accepted requirements are locked' })
@@ -66,6 +69,7 @@ export class RequirementController {
 
   @Delete(':requirementId')
   @ProjectRoles(...WORK_ROLES.managers)
+  @ProjectPermissions('requirement.manage')
   @ResponseMessage('Xóa yêu cầu dự án thành công')
   @log('REQUIREMENT_DELETED', 'Deleted')
   @ApiOperation({ summary: 'Soft delete a requirement (Owner); blocked when evidence is linked' })

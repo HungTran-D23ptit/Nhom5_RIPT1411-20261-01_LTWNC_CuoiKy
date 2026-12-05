@@ -265,6 +265,45 @@
         }
       }
     },
+    "/user/profile/avatar": {
+      "post": {
+        "tags": ["User Profile"],
+        "summary": "Tải lên ảnh đại diện cá nhân (JPG, PNG, WEBP, GIF tối đa 5MB)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Cập nhật ảnh đại diện thành công" },
+          "400": { "description": "Tệp không hợp lệ hoặc vượt quá 5MB" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/user/avatar/{fileName}": {
+      "get": {
+        "tags": ["User Profile"],
+        "summary": "Tải/hiển thị tệp ảnh đại diện đã tải lên",
+        "parameters": [
+          { "name": "fileName", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Dữ liệu nhị phân ảnh đại diện" },
+          "404": { "description": "Không tìm thấy ảnh đại diện" }
+        }
+      }
+    },
     "/admin/user": {
       "get": {
         "tags": ["Admin Users"],

@@ -28,6 +28,7 @@ import {
 } from '../../common/access/project-access.types';
 import { ProjectAccess, RequireExistingProject } from '../../common/decorators/project-access.decorator';
 import { RequireActiveProject } from '../../common/decorators/active-project.decorator';
+import { ProjectPermissions } from '../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
@@ -70,6 +71,7 @@ export class TasksController {
   @Post('tasks')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ProjectPermissions('task.create')
   @ResponseMessage('Tạo công việc thành công')
   @ApiOperation({ summary: 'Create a task with one assignee and a due date' })
   create(
@@ -92,6 +94,7 @@ export class TasksController {
 
   @Patch('tasks/:taskId')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ProjectPermissions('task.update')
   @ResponseMessage('Cập nhật công việc thành công')
   @ApiOperation({
     summary: 'Update allowed task fields using its current version',
@@ -171,6 +174,7 @@ export class TasksController {
 
   @Patch('tasks/:taskId/assignee')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ProjectPermissions('task.update')
   @ResponseMessage('Giao hoặc bàn giao công việc thành công')
   @ApiOperation({
     summary: 'Assign or hand over a task using its current version',
@@ -187,6 +191,7 @@ export class TasksController {
   @Delete('tasks/:taskId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ProjectRoles(ProjectRole.OWNER)
+  @ProjectPermissions('task.delete')
   @ApiOperation({ summary: 'Soft-delete a task after checking its references' })
   remove(
     @Param('projectId') projectId: string,
@@ -201,6 +206,7 @@ export class TasksController {
   @RequireActiveProject()
   @HttpCode(HttpStatus.OK)
   @ProjectRoles(ProjectRole.OWNER)
+  @ProjectPermissions('task.reopen')
   @ResponseMessage('Mở lại công việc thành công')
   @ApiOperation({ summary: 'Reopen a completed task with a reason' })
   reopen(

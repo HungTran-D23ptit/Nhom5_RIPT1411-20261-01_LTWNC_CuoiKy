@@ -16,6 +16,7 @@ import { withRetry } from '../http/resilient-request';
 interface MembershipResponse {
   userId?: unknown;
   role?: unknown;
+  permissions?: unknown;
 }
 
 type WorkspaceResponse = MembershipResponse & { data?: MembershipResponse };
@@ -40,6 +41,19 @@ export class WorkspaceClient {
     userId: string,
     authorization: string,
   ): Promise<ProjectRole> {
+    const result = await this.getProjectMembership(
+      projectId,
+      userId,
+      authorization,
+    );
+    return result.role;
+  }
+
+  async getProjectMembership(
+    projectId: string,
+    userId: string,
+    authorization: string,
+  ): Promise<{ role: ProjectRole; permissions: string[] }> {
     const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members/me?requireExistingProject=true`;
     let body: WorkspaceResponse | null;
     try {
@@ -90,6 +104,9 @@ export class WorkspaceClient {
         'Workspace returned an invalid membership role',
       );
     }
-    return role;
+    const permissions = Array.isArray(membership.permissions)
+      ? membership.permissions.filter((p): p is string => typeof p === 'string')
+      : [];
+    return { role, permissions };
   }
 }

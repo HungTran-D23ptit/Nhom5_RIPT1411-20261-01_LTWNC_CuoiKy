@@ -11,13 +11,13 @@ export class UserPreferenceEntity {
   @Prop({ required: true, unique: true, index: true })
   userId!: string;
 
-  @Prop({ enum: ['light', 'dark', 'system'], default: 'light' })
+  @Prop({ type: String, enum: ['light', 'dark', 'system'], default: 'light' })
   theme!: 'light' | 'dark' | 'system';
 
-  @Prop({ enum: ['vi', 'en'], default: 'vi' })
+  @Prop({ type: String, enum: ['vi', 'en'], default: 'vi' })
   language!: 'vi' | 'en';
 
-  @Prop({ enum: ['kanban', 'list', 'calendar'], default: 'kanban' })
+  @Prop({ type: String, enum: ['kanban', 'list', 'calendar'], default: 'kanban' })
   defaultView!: 'kanban' | 'list' | 'calendar';
 
   @Prop({ default: true })

@@ -29,6 +29,7 @@ import {
 } from '../../../common/access/project-access.types';
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
+import { ProjectPermissions } from '../../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
@@ -176,6 +177,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('requirements/:requirementId/acceptance')
+  @ProjectPermissions('requirement.manage')
   @ResponseMessage('Xác nhận hoàn thành yêu cầu thành công')
   @ProjectRoles(ProjectRole.OWNER)
   @HttpCode(HttpStatus.OK)
@@ -219,6 +221,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('evidence')
+  @ProjectPermissions('evidence.submit')
   @ResponseMessage('Nộp tệp minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @evidenceActivity('EVIDENCE_SUBMITTED', 'Submitted')
@@ -261,6 +264,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('evidence/link')
+  @ProjectPermissions('evidence.submit')
   @ResponseMessage('Nộp liên kết minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
   @evidenceActivity('EVIDENCE_SUBMITTED', 'Submitted')
@@ -369,6 +373,7 @@ export class RequirementsEvidenceController {
   }
 
   @Post('evidence/:evidenceId/reviews')
+  @ProjectPermissions('evidence.review')
   @ResponseMessage('Duyệt minh chứng thành công')
   @ProjectRoles(ProjectRole.OWNER)
   @HttpCode(HttpStatus.OK)

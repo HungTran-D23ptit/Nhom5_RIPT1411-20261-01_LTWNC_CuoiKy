@@ -178,7 +178,7 @@ export class WorkspacesService {
   async getHomeOverview(
     authorization: string | undefined,
     keyword?: string,
-  ) {
+  ): Promise<Record<string, unknown>> {
     const user = await this.authClient.verifyBearerToken(authorization);
     const trimmedKeyword = keyword?.trim() || '';
     const regex = trimmedKeyword

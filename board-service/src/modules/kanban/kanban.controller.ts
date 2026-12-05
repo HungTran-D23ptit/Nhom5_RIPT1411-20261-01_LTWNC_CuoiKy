@@ -7,6 +7,7 @@ import {
 import { ProjectAccessContext, ProjectRole } from '../../common/access/project-access.types';
 import { RequireActiveProject } from '../../common/decorators/active-project.decorator';
 import { ProjectAccess } from '../../common/decorators/project-access.decorator';
+import { ProjectPermissions } from '../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../common/guards/project-membership.guard';
@@ -51,6 +52,7 @@ export class KanbanController {
   @Post('kanban/columns')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)
+  @ProjectPermissions('kanban.manage')
   @ResponseMessage('Tạo cột Kanban thành công')
   @ApiOperation({ summary: 'Add a column to a workflow status group' })
   create(@Param('projectId') projectId: string, @Body() dto: CreateColumnDto) {
@@ -60,6 +62,7 @@ export class KanbanController {
   @Patch('kanban/columns/:columnId')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)
+  @ProjectPermissions('kanban.manage')
   @ResponseMessage('Đổi tên cột Kanban thành công')
   @ApiOperation({ summary: 'Rename a column within its workflow group' })
   rename(@Param('projectId') projectId: string, @Param('columnId') columnId: string, @Body() dto: RenameColumnDto) {
@@ -69,6 +72,7 @@ export class KanbanController {
   @Put('kanban/columns/order')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)
+  @ProjectPermissions('kanban.manage')
   @ResponseMessage('Cập nhật thứ tự cột Kanban thành công')
   @ApiOperation({ summary: 'Replace the display order of all columns' })
   reorder(@Param('projectId') projectId: string, @Body() dto: ReorderColumnsDto) {
@@ -79,6 +83,7 @@ export class KanbanController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER)
+  @ProjectPermissions('kanban.manage')
   @ApiOperation({ summary: 'Delete an empty column while keeping every workflow group' })
   @ApiNoContentResponse({ description: 'Column deleted' })
   @ApiConflictResponse({ description: 'Board version changed, column contains tasks, or status group would be empty' })
@@ -89,6 +94,7 @@ export class KanbanController {
   @Patch('tasks/:taskId/placement')
   @RequireActiveProject()
   @ProjectRoles(ProjectRole.OWNER, ProjectRole.MEMBER)
+  @ProjectPermissions('task.update')
   @ResponseMessage('Di chuyển vị trí công việc trên bảng Kanban thành công')
   @ApiOperation({
     summary: 'Move a task to a column and position using its current version',

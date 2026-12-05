@@ -25,6 +25,17 @@ export class KanbanService {
     private readonly kanban: KanbanStore,
   ) {}
 
+  initBoard(projectId: string) {
+    return this.tasks.transaction(projectId, async (session) => {
+      const board = await this.kanban.ensureBoard(projectId, session);
+      return {
+        projectId: board._id,
+        boardVersion: board.boardVersion,
+        columns: board.columns,
+      };
+    });
+  }
+
   board(projectId: string, limit = 30) {
     return this.tasks.snapshot(async (session) => {
       const board = await this.kanban.getBoard(projectId, session);
