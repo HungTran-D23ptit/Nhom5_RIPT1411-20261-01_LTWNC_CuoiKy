@@ -1,5 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Bars3Icon, Squares2X2Icon } from '@heroicons/react/24/outline';
+import { getProjectTaskApi } from 'api/board.api';
+import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
+import { toIssue } from 'src/features/kanban/mappers';
+import { unwrapData } from 'src/features/shared/types/api';
 import { ProjectProvider, useProject } from '../context/ProjectContext';
 import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
 import { useUnreadCount } from 'src/features/notifications/hooks/useUnreadCount';
@@ -18,7 +23,7 @@ import { PERMISSION } from 'utils/constains';
 import { APP_NAME } from 'constants/app.constant';
 import { useDocumentTitle } from 'hooks';
 
-function PlaneSidebar() {
+function PlaneSidebar({ onProjectChange }) {
   const {
     workspaces,
     projects,
@@ -66,6 +71,7 @@ function PlaneSidebar() {
   const isKanbanPath = /\/kanban$/.test(location.pathname);
   const selectProject = (id) => {
     setActiveProjectId(id);
+    onProjectChange?.();
     if (isKanbanPath && location.pathname !== '/projects/kanban') navigate('/projects/kanban');
   };
   const canCreateTask = canCreateTasks;
@@ -333,6 +339,19 @@ function PlaneSidebar() {
             )}
 
             <div className="pl-3 pt-1 space-y-0.5">
+              <NavLink
+                to="/projects/overview"
+                className={({ isActive }) =>
+                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    isActive
+                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                      : 'text-[#475569] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#131b2e]'
+                  }`
+                }
+              >
+                <Squares2X2Icon className="size-4 shrink-0" aria-hidden="true" />
+                Tổng quan
+              </NavLink>
               <NavLink
                 to="/projects/kanban"
                 className={() =>
@@ -656,7 +675,7 @@ function PlaneSidebar() {
   );
 }
 
-function PlaneTopBar() {
+function PlaneTopBar({ mobileMenu }) {
   const {
     activeWorkspace,
     canCreateTasks,
@@ -680,6 +699,7 @@ function PlaneTopBar() {
     p === '/projects/calendar';
 
   const getSubpathTitle = () => {
+    if (p === '/projects/overview') return 'Tổng quan';
     if (p.includes('/home')) return 'Trang chủ & Dự án';
     if (p.includes('/list')) return 'Công việc (List)';
     if (p.includes('/calendar')) return 'Công việc (Calendar)';
@@ -721,7 +741,13 @@ function PlaneTopBar() {
   return (
     <header className="h-12 shrink-0 border-b border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#0c111d] flex items-center justify-between px-4 select-none">
       <div className="flex items-center gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 text-xs text-[#64748b] dark:text-[#94a3b8] shrink-0 truncate">
+        {mobileMenu && (
+          <button type="button" aria-label="Menu dự án" aria-expanded={mobileMenu.open} aria-controls="plane-project-sidebar"
+            className="shrink-0 cursor-pointer rounded-md p-1 hover:bg-slate-100 md:hidden dark:hover:bg-slate-800" onClick={mobileMenu.toggle}>
+            <Bars3Icon className="size-5" aria-hidden="true" />
+          </button>
+        )}
+        <div className={`flex items-center gap-1.5 text-xs text-[#64748b] dark:text-[#94a3b8] truncate ${mobileMenu ? 'min-w-0' : 'shrink-0'}`}>
           <span
             onClick={() => navigate('/projects/home')}
             className="hover:text-[#0f172a] dark:hover:text-white cursor-pointer"
@@ -729,7 +755,7 @@ function PlaneTopBar() {
             {activeWorkspace?.name || 'Workspace'}
           </span>
           <span>/</span>
-          <span className="font-medium text-[#0f172a] dark:text-[#f8fafc] cursor-pointer">
+          <span className="truncate font-medium text-[#0f172a] dark:text-[#f8fafc] cursor-pointer">
             {projectMeta.name}
           </span>
           <span>/</span>
@@ -877,41 +903,89 @@ function PlaneTopBar() {
 }
 
 function PlaneLayoutInner() {
-  const { activeModalIssue, setActiveModalIssue } = useProject();
-  const [searchParams] = useSearchParams();
+  const { activeModalIssue, setActiveModalIssue, activeProjectId } = useProject();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const isOverview = pathname === '/projects/overview';
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const taskId = searchParams.get('task');
-  const taskTitle = searchParams.get('title');
+  const taskKey = taskId && activeProjectId ? `${activeProjectId}:${taskId}` : null;
+  const [taskResult, setTaskResult] = useState(null);
+  const [taskAttempt, setTaskAttempt] = useState(0);
 
   useEffect(() => {
-    if (!taskId) return;
-    setActiveModalIssue((current) => {
-      if (current?.id === taskId) return current;
-      return {
-        id: taskId,
-        key: taskId.slice(-6).toUpperCase(),
-        title: taskTitle || 'Công việc',
-        description: '',
-        columnId: 'col-todo',
-        priority: 'medium',
-        assigneeId: '',
-        labels: [],
-        estimate: 0,
-      };
+    if (!isOverview) setMobileSidebarOpen(false);
+  }, [isOverview]);
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setMobileSidebarOpen(false);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [mobileSidebarOpen]);
+
+  useEffect(() => {
+    if (!taskKey) {
+      setActiveModalIssue((issue) => issue?.openedFromLink ? null : issue);
+      return;
+    }
+    const controller = new AbortController();
+    setActiveModalIssue(null);
+    setTaskResult(null);
+    getProjectTaskApi(activeProjectId, taskId, { signal: controller.signal }).then(({ data }) => {
+      if (controller.signal.aborted) return;
+      const task = unwrapData(data);
+      if (!task?.id) throw new Error('Không tải được chi tiết công việc.');
+      setActiveModalIssue({ ...toIssue(task), openedFromLink: true });
+      setTaskResult({ key: taskKey });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setTaskResult({ key: taskKey, error });
     });
-  }, [setActiveModalIssue, taskId, taskTitle]);
+    return () => controller.abort();
+  }, [activeProjectId, setActiveModalIssue, taskAttempt, taskId, taskKey]);
+
+  const dismissTaskLink = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('task');
+    next.delete('title');
+    setSearchParams(next, { replace: true });
+  };
+  const linkedTaskError = taskKey && taskResult?.key === taskKey ? taskResult.error : null;
+  const isLoadingTask = taskKey && taskResult?.key !== taskKey;
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-[#f8fafc] dark:bg-[#0c111d] text-[#0f172a] dark:text-[#f8fafc] font-sans antialiased">
-      <PlaneSidebar />
+      {isOverview && mobileSidebarOpen && (
+        <button type="button" aria-label="Đóng menu dự án" className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMobileSidebarOpen(false)} />
+      )}
+      <div id="plane-project-sidebar" className={isOverview
+        ? `${mobileSidebarOpen ? 'fixed inset-y-0 left-0 z-40 flex' : 'hidden'} md:static md:flex`
+        : 'flex'}>
+        <PlaneSidebar onProjectChange={() => setMobileSidebarOpen(false)} />
+      </div>
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <PlaneTopBar />
+        <PlaneTopBar mobileMenu={isOverview ? { open: mobileSidebarOpen, toggle: () => setMobileSidebarOpen((open) => !open) } : undefined} />
         <main className="flex-1 overflow-auto">
+          {isLoadingTask && <p role="status" className="px-4 pt-3 text-sm text-slate-600 dark:text-slate-300">Đang tải chi tiết công việc…</p>}
+          {linkedTaskError && (
+            <div role="alert" className="m-3 flex flex-wrap items-center gap-3 rounded-md border border-rose-200 p-3 text-sm text-rose-700 dark:border-rose-900 dark:text-rose-300">
+              {errorStatus(linkedTaskError) === 404 ? 'Không tìm thấy công việc.' : kanbanErrorMessage(linkedTaskError, 'Bạn không có quyền xem công việc này.')}
+              {![403, 404].includes(errorStatus(linkedTaskError)) && (
+                <button type="button" className="cursor-pointer font-medium underline" onClick={() => setTaskAttempt((previous) => previous + 1)}>Thử lại</button>
+              )}
+              <button type="button" className="cursor-pointer font-medium underline" onClick={dismissTaskLink}>Đóng</button>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>
 
-      {activeModalIssue && <PlanePeekOverview />}
-      <PlaneIssueModal />
+      {activeModalIssue && (!activeModalIssue.openedFromLink || (taskKey && taskResult?.key === taskKey)) && (
+        <PlanePeekOverview onCloseLink={taskKey ? dismissTaskLink : undefined} />
+      )}
+      <PlaneIssueModal onCloseLink={taskKey ? dismissTaskLink : undefined} />
       <PlaneCommandPalette />
       <PlaneShortcutsModal />
     </div>

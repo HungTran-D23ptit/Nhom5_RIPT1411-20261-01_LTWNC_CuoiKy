@@ -44,7 +44,7 @@ function renderProject() {
   return renderHook(useProject as () => {
     canCreateTasks: boolean;
     columns: { id: string }[];
-    createIssue: (input: typeof issue) => Promise<unknown>;
+    createIssue: (input: Omit<typeof issue, 'startDate'> & { startDate?: string }) => Promise<unknown>;
   }, { wrapper });
 }
 
@@ -66,6 +66,28 @@ beforeEach(() => {
 });
 
 describe('creating a task from Kanban', () => {
+  it('requires an explicit due date and uses the Vietnam calendar day for the default start date', async () => {
+    const draft = { ...issue, startDate: undefined };
+    const { result } = renderProject();
+    await waitFor(() => expect(result.current.canCreateTasks).toBe(true));
+
+    await act(async () => {
+      await expect(result.current.createIssue({ ...draft, dueDate: '' })).resolves.toBeNull();
+    });
+    expect(createProjectTaskApi).not.toHaveBeenCalled();
+
+    vi.setSystemTime(new Date('2026-12-06T17:05:00Z'));
+    vi.mocked(createProjectTaskApi).mockResolvedValue(ok({ ...task, assigneeId: 'owner', columnId: 'backlog' }));
+    try {
+      await act(async () => { await result.current.createIssue({ ...draft, dueDate: '2026-12-08' }); });
+      expect(vi.mocked(createProjectTaskApi).mock.calls[0]?.[1]).toMatchObject({
+        startDate: '2026-12-07', dueDate: '2026-12-08',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('omits assigneeId from POST, assigns an unassigned task, then moves it with the new version', async () => {
     vi.mocked(createProjectTaskApi).mockResolvedValue(ok(task));
     vi.mocked(assignProjectTaskApi).mockResolvedValue(ok({ ...task, assigneeId: 'owner', version: 2 }));

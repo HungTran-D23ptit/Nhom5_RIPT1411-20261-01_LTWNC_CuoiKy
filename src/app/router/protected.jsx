@@ -46,6 +46,12 @@ const protectedRoutes = {
           }),
         },
         {
+          path: "overview",
+          lazy: async () => ({
+            Component: (await import("src/features/project-overview/pages/ProjectOverviewPage")).default,
+          }),
+        },
+        {
           path: "kanban",
           lazy: async () => ({
             Component: (await import("app/pages/projects/KanbanPage")).default,

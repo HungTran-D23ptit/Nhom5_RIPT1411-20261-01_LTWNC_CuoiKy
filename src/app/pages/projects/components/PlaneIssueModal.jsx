@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { taskCalendarDay } from 'src/features/kanban/constants';
 import { useProject } from '../context/ProjectContext';
 import { PlaneDropdown } from './PlaneDropdown';
 import { PlanePriorityIcon } from './PlanePriorityIcon';
@@ -6,8 +7,9 @@ import { PlaneStatusIcon } from './PlaneStatusIcon';
 import { PlaneLogo } from './PlaneLogo';
 import PlaneAvatar from './PlaneAvatar';
 
-export function PlaneIssueModal() {
+export function PlaneIssueModal({ onCloseLink } = {}) {
   const {
+    activeProjectId,
     columns,
     members,
     labels: projectLabels,
@@ -32,6 +34,8 @@ export function PlaneIssueModal() {
   const isEditing = Boolean(activeModalIssue);
   const isOpen = isCreateModalOpen || isEditing;
   const canEdit = isEditing ? canWriteTasks : canCreateTasks;
+  const lockedDueDate = isEditing && Boolean(activeProjectId);
+  const savedDueDate = activeModalIssue?.dueDate ?? '';
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -39,6 +43,7 @@ export function PlaneIssueModal() {
   const [priority, setPriority] = useState('medium');
   const [assigneeId, setAssigneeId] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [saving, setSaving] = useState(false);
   const [labels, setLabels] = useState([]);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [newCommentContent, setNewCommentContent] = useState('');
@@ -52,7 +57,6 @@ export function PlaneIssueModal() {
       setColumnId(activeModalIssue.columnId || columns[0]?.id || '');
       setPriority(activeModalIssue.priority || 'medium');
       setAssigneeId(activeModalIssue.assigneeId || '');
-      setDueDate(activeModalIssue.dueDate || '');
       setLabels(activeModalIssue.labels || []);
     } else {
       setTitle('');
@@ -60,44 +64,33 @@ export function PlaneIssueModal() {
       setColumnId(createDefaultColumnId || columns[0]?.id || '');
       setPriority('medium');
       setAssigneeId(currentUser?.id || members[0]?.id || '');
-      setDueDate(new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0]);
       setLabels([]);
     }
   }, [activeModalIssue, createDefaultColumnId, columns, currentUser, members]);
+
+  useEffect(() => {
+    setDueDate(isEditing ? savedDueDate : '');
+  }, [isOpen, isEditing, activeModalIssue?.id, savedDueDate]);
 
   if (!isOpen) return null;
 
   const closeModal = () => {
     setIsCreateModalOpen(false);
     setActiveModalIssue(null);
+    onCloseLink?.();
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    if (!canEdit || !title.trim()) return;
+    if (!canEdit || saving || !title.trim() || (!isEditing && !dueDate)) return;
 
-    if (isEditing) {
-      updateIssue(activeModalIssue.id, {
-        title,
-        description,
-        columnId,
-        priority,
-        assigneeId,
-        dueDate,
-        labels,
-      });
-      closeModal();
-    } else {
-      createIssue({
-        title,
-        description,
-        columnId,
-        priority,
-        assigneeId,
-        dueDate,
-        labels,
-      });
-      closeModal();
+    const details = { title, description, columnId, priority, assigneeId, labels, ...(!lockedDueDate && { dueDate }) };
+    setSaving(true);
+    try {
+      const saved = isEditing ? await updateIssue(activeModalIssue.id, details) : await createIssue(details);
+      if (saved) closeModal();
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -389,16 +382,20 @@ export function PlaneIssueModal() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-[#64748b] uppercase dark:text-[#94a3b8] mb-1.5">
+                <label htmlFor="task-modal-due-date" className="block text-[11px] font-semibold text-[#64748b] uppercase dark:text-[#94a3b8] mb-1.5">
                   Hạn chót (Due date)
                 </label>
                 <input
+                  id="task-modal-due-date"
                   type="date"
-                  disabled={!canEdit}
-                  value={dueDate}
+                  disabled={!canEdit || lockedDueDate || saving}
+                  required={!isEditing}
+                  min={isEditing ? undefined : taskCalendarDay()}
+                  value={lockedDueDate ? savedDueDate : dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
                   className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-medium text-[#0f172a] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-white cursor-pointer transition-colors"
                 />
+                {lockedDueDate && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Hạn chót chỉ thay đổi khi yêu cầu gia hạn được duyệt.</p>}
               </div>
 
               <div>
@@ -457,9 +454,10 @@ export function PlaneIssueModal() {
             {canEdit && (
               <button
                 type="submit"
+                disabled={saving || (!isEditing && !dueDate)}
                 className="rounded-xl bg-[#3f76ff] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#2b64f3] cursor-pointer"
               >
-                {isEditing ? 'Lưu thay đổi' : 'Tạo mới'}
+                {saving ? 'Đang lưu…' : isEditing ? 'Lưu thay đổi' : 'Tạo mới'}
               </button>
             )}
           </div>

@@ -2,6 +2,12 @@ import axios from 'utils/axios';
 
 const quiet = { skipToast: true };
 
+export const getProjectAlertsApi = (projectId, params, config = {}) =>
+  axios.get(`/api/work/projects/${encodeURIComponent(projectId)}/alerts`, { ...config, ...quiet, params });
+
+export const getProjectTaskApi = (projectId, taskId, config = {}) =>
+  axios.get(`/api/work/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`, { ...config, ...quiet });
+
 export const getProjectKanbanApi = (projectId, config = {}) => {
   return axios.get(`/api/work/projects/${projectId}/kanban`, { ...quiet, ...config });
 };

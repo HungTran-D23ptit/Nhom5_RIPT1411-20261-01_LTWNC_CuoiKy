@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { taskCalendarDay } from 'src/features/kanban/constants';
 import { listTaskOptions } from 'src/features/evidence/api';
 import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
 import { TaskResultsPanel } from 'src/features/task-results/components/TaskResultsPanel';
@@ -9,9 +10,11 @@ import { PlanePriorityIcon } from './PlanePriorityIcon';
 import { PlaneStatusIcon } from './PlaneStatusIcon';
 import PlaneAvatar from './PlaneAvatar';
 
-export function PlanePeekOverview() {
+export function PlanePeekOverview({ onCloseLink } = {}) {
   const {
+    activeProjectId,
     columns,
+    issues,
     members,
     labels: projectLabels,
     projectMeta,
@@ -37,7 +40,10 @@ export function PlanePeekOverview() {
 
   const isEditing = Boolean(activeModalIssue);
   const isOpen = isCreateModalOpen || isEditing;
-  const canEdit = isEditing ? canWriteTasks : canCreateTasks;
+  const isOnBoard = !activeModalIssue?.openedFromLink || issues.some(({ id }) => id === activeModalIssue.id);
+  const canEdit = isEditing ? canWriteTasks && isOnBoard : canCreateTasks;
+  const lockedDueDate = isEditing && Boolean(activeProjectId);
+  const savedDueDate = activeModalIssue?.dueDate ?? '';
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -45,6 +51,7 @@ export function PlanePeekOverview() {
   const [priority, setPriority] = useState('medium');
   const [assigneeId, setAssigneeId] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [saving, setSaving] = useState(false);
   const [labels, setLabels] = useState([]);
   const [estimate, setEstimate] = useState(3);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
@@ -64,7 +71,6 @@ export function PlanePeekOverview() {
       setColumnId(activeModalIssue.columnId || columns[0]?.id || '');
       setPriority(activeModalIssue.priority || 'medium');
       setAssigneeId(activeModalIssue.assigneeId || '');
-      setDueDate(activeModalIssue.dueDate || '');
       setLabels(activeModalIssue.labels || []);
       setEstimate(activeModalIssue.estimate || 3);
     } else {
@@ -73,16 +79,16 @@ export function PlanePeekOverview() {
       setColumnId(createDefaultColumnId || columns[0]?.id || '');
       setPriority('medium');
       setAssigneeId(currentUser?.id || members[0]?.id || '');
-      setDueDate(new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0]);
       setLabels([]);
       setEstimate(3);
     }
   }, [activeModalIssue, createDefaultColumnId, columns, currentUser, members]);
 
-  const resultProjectId = useMemo(
-    () => (typeof window !== 'undefined' ? localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '' : ''),
-    [activeModalIssue?.id],
-  );
+  useEffect(() => {
+    setDueDate(isEditing ? savedDueDate : '');
+  }, [isOpen, isEditing, activeModalIssue?.id, savedDueDate]);
+
+  const resultProjectId = activeModalIssue?.projectId || activeProjectId || localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '';
   const resolvedIssueTaskId = useMemo(() => resolveBackendTaskId(activeModalIssue), [activeModalIssue]);
   const resultTaskId = resolvedIssueTaskId || linkedBoardTaskId || '';
 
@@ -111,36 +117,20 @@ export function PlanePeekOverview() {
   const closePeek = () => {
     setIsCreateModalOpen(false);
     setActiveModalIssue(null);
+    onCloseLink?.();
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     if (e) e.preventDefault();
-    if (!canEdit || !title.trim()) return;
+    if (!canEdit || saving || !title.trim() || (!isEditing && !dueDate)) return;
 
-    if (isEditing) {
-      updateIssue(activeModalIssue.id, {
-        title,
-        description,
-        columnId,
-        priority,
-        assigneeId,
-        dueDate,
-        labels,
-        estimate,
-      });
-      closePeek();
-    } else {
-      createIssue({
-        title,
-        description,
-        columnId,
-        priority,
-        assigneeId,
-        dueDate,
-        labels,
-        estimate,
-      });
-      closePeek();
+    const details = { title, description, columnId, priority, assigneeId, labels, estimate, ...(!lockedDueDate && { dueDate }) };
+    setSaving(true);
+    try {
+      const saved = isEditing ? await updateIssue(activeModalIssue.id, details) : await createIssue(details);
+      if (saved) closePeek();
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -335,7 +325,7 @@ export function PlanePeekOverview() {
               )}
             </button>
 
-            {isEditing && canDeleteTasks && (
+            {isEditing && canDeleteTasks && isOnBoard && (
               <button
                 type="button"
                 onClick={() => {
@@ -462,7 +452,7 @@ export function PlanePeekOverview() {
                       >
                         <input
                           type="checkbox"
-                          disabled={!canWriteTasks}
+                          disabled={!canEdit}
                           checked={st.completed}
                           onChange={() => toggleSubtask(activeModalIssue.id, st.id)}
                           className="h-4 w-4 rounded border-[#cbd5e1] text-[#3f76ff] focus:ring-[#3f76ff] cursor-pointer"
@@ -562,7 +552,7 @@ export function PlanePeekOverview() {
                         )}
                       </div>
 
-                      {canCommentTasks && <div className="flex items-center gap-2 pt-2">
+                      {canCommentTasks && isOnBoard && <div className="flex items-center gap-2 pt-2">
                         <input
                           type="text"
                           value={newCommentContent}
@@ -683,16 +673,20 @@ export function PlanePeekOverview() {
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block mb-1">
+                  <label htmlFor="task-peek-due-date" className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block mb-1">
                     Hạn chót
                   </label>
                   <input
+                    id="task-peek-due-date"
                     type="date"
-                    disabled={!canEdit}
-                    value={dueDate}
+                    disabled={!canEdit || lockedDueDate || saving}
+                    required={!isEditing}
+                    min={isEditing ? undefined : taskCalendarDay()}
+                    value={lockedDueDate ? savedDueDate : dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
                     className="w-full h-8 px-2.5 rounded-xl border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
                   />
+                  {lockedDueDate && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Hạn chót chỉ thay đổi khi yêu cầu gia hạn được duyệt.</p>}
                 </div>
 
                 <div>
@@ -769,9 +763,10 @@ export function PlanePeekOverview() {
               {canEdit && (
                 <button
                   type="submit"
+                  disabled={saving || (!isEditing && !dueDate)}
                   className="px-4 py-1.5 rounded-lg bg-[#3f76ff] text-white text-xs font-semibold hover:bg-[#2b64f3] shadow-xs cursor-pointer"
                 >
-                  {isEditing ? 'Lưu thay đổi' : 'Tạo thẻ mới'}
+                  {saving ? 'Đang lưu…' : isEditing ? 'Lưu thay đổi' : 'Tạo thẻ mới'}
                 </button>
               )}
             </div>

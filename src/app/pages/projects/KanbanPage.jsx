@@ -9,6 +9,7 @@ import { KanbanBoardSkeleton, KanbanStateView } from 'src/features/kanban/compon
 import { ManageColumnsModal } from 'src/features/kanban/components/ManageColumnsModal';
 import { control, moveColumnId } from 'src/features/kanban/components/columnControls';
 import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
+import { taskCalendarDay } from 'src/features/kanban/constants';
 import { useProject } from './context/ProjectContext';
 import { PlaneIssueCard } from './components/PlaneIssueCard';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
@@ -139,7 +140,7 @@ function KanbanBoard() {
                 canAddTask={canQuickAdd} onAddTask={() => setQuickColumnId(col.id)} onCollapse={() => toggleCollapse(col.id)}
                 onRename={renameColumn} onMove={changeOrder} onDelete={() => setDeletingId(col.id)} />
               <div className="flex min-h-24 flex-col gap-2 overflow-y-auto pr-0.5" onDragEnd={() => setDropColumn(null)}>
-                {canQuickAdd && quickColumnId === col.id && <QuickTaskForm onCreate={(title) => createIssue({ title, columnId: col.id })} onClose={() => setQuickColumnId(null)} />}
+                {canQuickAdd && quickColumnId === col.id && <QuickTaskForm onCreate={(data) => createIssue({ ...data, columnId: col.id })} onClose={() => setQuickColumnId(null)} />}
                 {cards.map((issue) => <PlaneIssueCard key={issue.id} issue={issue} badge={badges.get(issue.id)} canWrite={canEditTasks} />)}
                 {!cards.length && (!canQuickAdd || quickColumnId !== col.id) && (
                   <div className="rounded-lg border border-dashed border-slate-300 px-3 py-7 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
@@ -191,12 +192,13 @@ function KanbanBoard() {
 
 function QuickTaskForm({ onCreate, onClose }) {
   const [title, setTitle] = useState('');
+  const [dueDate, setDueDate] = useState('');
   const [saving, setSaving] = useState(false);
   const submit = async (event) => {
     event.preventDefault();
-    if (!title.trim() || saving) return;
+    if (!title.trim() || !dueDate || saving) return;
     setSaving(true);
-    if (await onCreate(title.trim())) onClose();
+    if (await onCreate({ title: title.trim(), dueDate })) onClose();
     else setSaving(false);
   };
   return (
@@ -204,9 +206,14 @@ function QuickTaskForm({ onCreate, onClose }) {
       <input aria-label="Tiêu đề thẻ mới" autoFocus value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)}
         onKeyDown={(event) => { if (event.key === 'Escape' && !saving) onClose(); }}
         className="w-full rounded-sm text-sm outline-hidden" placeholder="Tiêu đề thẻ mới" readOnly={saving} />
+      <label className="mt-2 block text-xs text-slate-600 dark:text-slate-300">
+        Hạn chót
+        <input type="date" required min={taskCalendarDay()} value={dueDate} onChange={(event) => setDueDate(event.target.value)} disabled={saving}
+          className="mt-1 block w-full rounded-md border border-slate-200 px-2 py-1 text-xs dark:border-slate-700" />
+      </label>
       <div className="mt-2 flex justify-end gap-1">
         <button type="button" className={control} onClick={onClose} disabled={saving}>Hủy</button>
-        <button type="submit" className={`${control} text-blue-600 dark:text-blue-400`} disabled={saving || !title.trim()}>{saving ? 'Đang tạo…' : 'Tạo thẻ'}</button>
+        <button type="submit" className={`${control} text-blue-600 dark:text-blue-400`} disabled={saving || !title.trim() || !dueDate}>{saving ? 'Đang tạo…' : 'Tạo thẻ'}</button>
       </div>
     </form>
   );

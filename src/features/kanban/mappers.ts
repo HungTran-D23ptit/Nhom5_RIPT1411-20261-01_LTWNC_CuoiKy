@@ -1,4 +1,4 @@
-import { STATUS_GROUPS } from './constants';
+import { STATUS_GROUPS, taskCalendarDay } from './constants';
 import type { BoardColumn, KanbanCard, KanbanColumn } from './types';
 
 type Label = { id: string; name: string; color: string };
@@ -27,8 +27,8 @@ export function toIssue(card: KanbanCard, fallbackColumn?: BoardColumn) {
     assigneeId: card.assigneeId || assigneeIds[0] || '',
     assigneeIds,
     labelIds: card.labelIds ?? [],
-    startDate: card.startDate?.slice(0, 10) || '',
-    dueDate: card.dueDate?.slice(0, 10) || '',
+    startDate: card.startDate ? taskCalendarDay(card.startDate) : '',
+    dueDate: card.dueDate ? taskCalendarDay(card.dueDate) : '',
     version: Number(card.version) || 1,
     position: card.position,
     subtasks: card.subtasks ?? [],

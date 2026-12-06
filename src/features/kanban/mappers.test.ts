@@ -30,4 +30,10 @@ describe('Kanban card mapping', () => {
     expect(daysUntilDue('2026-12-06', new Date('2026-12-06T16:59:59Z'))).toBe(0);
     expect(daysUntilDue('2026-12-06', new Date('2026-12-06T17:00:00Z'))).toBe(-1);
   });
+
+  it('shows a stored timestamp on its Vietnamese calendar day', () => {
+    expect(toIssue({ id: 'task', version: 1, startDate: '2026-12-06T17:00:00Z', dueDate: '2026-12-09T17:30:00Z' })).toMatchObject({
+      startDate: '2026-12-07', dueDate: '2026-12-10',
+    });
+  });
 });

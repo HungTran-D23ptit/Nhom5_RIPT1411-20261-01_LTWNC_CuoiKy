@@ -5,6 +5,7 @@ import { useKanbanBoard } from 'src/features/kanban/hooks/useKanbanBoard';
 import { useKanbanPermissions } from 'src/features/kanban/hooks/useKanbanPermissions';
 import { useProjectTaskRows } from 'src/features/kanban/hooks/useProjectTaskRows';
 import { kanbanErrorMessage, errorStatus, errorCode } from 'src/features/kanban/errors';
+import { taskCalendarDay } from 'src/features/kanban/constants';
 import { toIssue, withIssueLabels } from 'src/features/kanban/mappers';
 import { unwrapData } from 'src/features/shared/types/api';
 import { fetchMyProjects } from 'src/features/shared/api/projects';
@@ -548,11 +549,13 @@ export function ProjectProvider({ children }) {
   };
 
   const createIssue = async (data) => {
-    const todayIso = new Date().toISOString().split('T')[0];
-    const defaultDue = new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0];
-
     if (activeProjectId) {
       if (!canCreateTasks || isManagingColumns) return null;
+      const startDate = data.startDate || taskCalendarDay();
+      if (!data.dueDate || data.dueDate < startDate) {
+        toast.error('Hãy chọn hạn chót từ ngày bắt đầu trở đi.');
+        return null;
+      }
       const assigneeId = data.assigneeId || currentUser.id;
       if (!isOwner && assigneeId !== currentUser.id) {
         toast.error('Thành viên chỉ có thể tạo công việc cho chính mình.');
@@ -565,8 +568,8 @@ export function ProjectProvider({ children }) {
           title: data.title,
           description: data.description || undefined,
           priority: normalizePriorityToApi(data.priority),
-          startDate: data.startDate || todayIso,
-          dueDate: data.dueDate || defaultDue,
+          startDate,
+          dueDate: data.dueDate,
         });
         task = unwrapData(response.data);
       } catch {
@@ -611,7 +614,7 @@ export function ProjectProvider({ children }) {
       priority: data.priority || 'medium',
       assigneeId: data.assigneeId || currentUser.id || '',
       labels: data.labels || [],
-      dueDate: data.dueDate || defaultDue,
+      dueDate: data.dueDate || '',
       subtasks: data.subtasks || [],
       comments: [],
       createdAt: new Date().toISOString(),
@@ -632,8 +635,12 @@ export function ProjectProvider({ children }) {
   };
 
   const updateIssue = async (issueId, updates) => {
-    if (activeProjectId && (!canWriteTasks || isManagingColumns)) return;
+    if (activeProjectId && (!canWriteTasks || isManagingColumns)) return false;
     const current = issues.find((item) => item.id === issueId);
+    if (activeProjectId && (!current || (updates.dueDate !== undefined && updates.dueDate !== current.dueDate))) {
+      toast.error(current ? 'Hạn chót chỉ thay đổi khi yêu cầu gia hạn được duyệt.' : 'Không tìm thấy công việc để cập nhật.');
+      return false;
+    }
     setIssues((prev) =>
       prev.map((item) => (item.id === issueId ? { ...item, ...updates } : item)),
     );
@@ -654,8 +661,10 @@ export function ProjectProvider({ children }) {
         await refreshActiveProjectData();
       } catch {
         await refreshActiveProjectData();
+        return false;
       }
     }
+    return true;
   };
 
   const assignIssue = async (issueId, assigneeId) => {

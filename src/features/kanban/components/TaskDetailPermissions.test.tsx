@@ -4,6 +4,7 @@ import { PlaneIssueModal } from 'app/pages/projects/components/PlaneIssueModal';
 import { PlanePeekOverview } from 'app/pages/projects/components/PlanePeekOverview';
 
 const project = vi.hoisted(() => ({
+  activeProjectId: 'project-1',
   canWriteTasks: false,
   canCommentTasks: false,
   canDeleteTasks: false,
@@ -20,6 +21,7 @@ const project = vi.hoisted(() => ({
     title: 'Công việc mẫu',
     description: 'Mô tả hiện có',
     columnId: 'review',
+    dueDate: '2026-12-10',
     subtasks: [{ id: 'item-1', title: 'Mục đã lưu', completed: true }],
     comments: [{ id: 'comment-1', content: 'Bình luận đã lưu', authorName: 'Owner', createdAt: '2026-12-06T09:00:00Z' }],
   },
@@ -59,5 +61,7 @@ describe.each([
     expect(screen.getByPlaceholderText(/thêm mục/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Gửi' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Lưu thay đổi' })).toBeEnabled();
+    expect(screen.getByLabelText(/hạn chót/i)).toBeDisabled();
+    expect(screen.getByLabelText(/hạn chót/i)).toHaveValue('2026-12-10');
   });
 });
