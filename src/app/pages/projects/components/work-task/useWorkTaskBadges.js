@@ -1,43 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getProjectTimeSummary, listBlockedTasks } from 'api/work';
+import { unwrapData } from 'src/features/shared/types/api';
 
-/**
- * Nhãn trên thẻ Kanban/danh sách (đã thống nhất với phần Task):
- * - "Bị chặn": task còn tiền đề chưa xong (ưu tiên hiển thị trước)
- * - "Đang bấm giờ": task có phiên bấm giờ đang chạy (kèm ai đang bấm)
- * Gọi 2 API cấp dự án, không gọi theo từng thẻ.
- * Trả về { badges: Map<taskId, { blocked, blockingTaskIds, runningUserIds }>, reload }.
- */
-export function useWorkTaskBadges(projectId) {
-  const [badges, setBadges] = useState(() => new Map());
+const noBadges = new Map();
 
-  const reload = useCallback(async () => {
-    if (!projectId) {
-      setBadges(new Map());
-      return;
-    }
-    try {
-      const [blocked, summary] = await Promise.all([listBlockedTasks(projectId), getProjectTimeSummary(projectId)]);
-      const next = new Map();
-      for (const view of blocked.data || []) {
-        next.set(view.taskId, { blocked: true, blockingTaskIds: view.blockingTaskIds, runningUserIds: [] });
-      }
-      for (const task of summary.data?.tasks || []) {
-        const runningUserIds = task.byUser.filter((u) => u.running).map((u) => u.userId);
-        if (!runningUserIds.length) continue;
-        const current = next.get(task.taskId) || { blocked: false, blockingTaskIds: [] };
-        next.set(task.taskId, { ...current, runningUserIds });
-      }
-      setBadges(next);
-    } catch {
-      // Nhãn là phụ: lỗi mạng/quyền thì không hiện nhãn, không làm hỏng bảng.
-      setBadges(new Map());
-    }
-  }, [projectId]);
+export function useWorkTaskBadges(projectId, boardRevision) {
+  const [result, setResult] = useState(null);
 
   useEffect(() => {
-    reload();
-  }, [reload]);
+    if (!projectId) return;
+    const controller = new AbortController();
+    const config = { signal: controller.signal };
+    Promise.allSettled([listBlockedTasks(projectId, config), getProjectTimeSummary(projectId, config)])
+      .then(([blocked, summary]) => {
+        if (controller.signal.aborted) return;
+        const badges = new Map();
+        const blockedData = blocked.status === 'fulfilled' ? unwrapData(blocked.value.data) : null;
+        const blockedTasks = Array.isArray(blockedData) ? blockedData : [];
+        for (const task of blockedTasks) {
+          badges.set(task.taskId, { blocked: true, blockingTaskIds: task.blockingTaskIds ?? [] });
+        }
+        const timedTasks = summary.status === 'fulfilled' ? unwrapData(summary.value.data)?.tasks ?? [] : [];
+        for (const task of timedTasks) {
+          const runningUserIds = (task.byUser ?? []).filter((user) => user.running).map((user) => user.userId);
+          if (runningUserIds.length) badges.set(task.taskId, { ...badges.get(task.taskId), runningUserIds });
+        }
+        setResult({ projectId, badges });
+      });
+    return () => controller.abort();
+  }, [projectId, boardRevision]);
 
-  return { badges, reload };
+  return result?.projectId === projectId ? result.badges : noBadges;
 }

@@ -212,6 +212,7 @@ export function PlaneFiltersPopover() {
     { id: 'high', title: 'High' },
     { id: 'medium', title: 'Medium' },
     { id: 'low', title: 'Low' },
+    { id: 'none', title: 'Không ưu tiên' },
   ];
 
   return (

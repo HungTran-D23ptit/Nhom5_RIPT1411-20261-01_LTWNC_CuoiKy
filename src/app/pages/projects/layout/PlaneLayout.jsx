@@ -26,6 +26,7 @@ function PlaneSidebar() {
     setActiveWorkspaceId,
     activeProjectId,
     setActiveProjectId,
+    canCreateTasks,
     issues,
     notifications,
     currentUser,
@@ -59,21 +60,26 @@ function PlaneSidebar() {
   const handleWorkspaceChange = (nextWsId) => {
     setActiveWorkspaceId(nextWsId);
     const firstProj = projects.find((p) => p.workspaceId === nextWsId);
-    setActiveProjectId(firstProj?._id || '');
+    selectProject(firstProj?._id || '');
   };
 
-  const canCreateTask = hasPermission(authUser, [PERMISSION.CREATE_TASK]);
+  const isKanbanPath = /\/kanban$/.test(location.pathname);
+  const selectProject = (id) => {
+    setActiveProjectId(id);
+    if (isKanbanPath && location.pathname !== '/projects/kanban') navigate('/projects/kanban');
+  };
+  const canCreateTask = canCreateTasks;
   const canReadAnalytics = hasPermission(authUser, [PERMISSION.READ_ANALYTICS]);
   const canListRole = hasPermission(authUser, [PERMISSION.LIST_ROLE]);
   const canListUser = hasPermission(authUser, [PERMISSION.LIST_USER]);
 
   const myIssuesCount = currentUser.id
-    ? issues.filter((i) => i.assigneeId === currentUser.id).length
+    ? issues.filter((i) => (i.assigneeIds ?? [i.assigneeId]).includes(currentUser.id)).length
     : 0;
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
   const isWorkItemsActive =
     location.pathname === '/projects' ||
-    location.pathname === '/projects/kanban' ||
+    isKanbanPath ||
     location.pathname === '/projects/list' ||
     location.pathname === '/projects/calendar';
   const routeProjectId =
@@ -272,7 +278,7 @@ function PlaneSidebar() {
             {workspaceProjects.length > 0 ? (
               <PlaneDropdown
                 value={activeProjectId}
-                onChange={setActiveProjectId}
+                onChange={selectProject}
                 className="w-full"
                 dropdownWidth="w-60"
                 searchPlaceholder="Tìm dự án..."
@@ -653,6 +659,7 @@ function PlaneSidebar() {
 function PlaneTopBar() {
   const {
     activeWorkspace,
+    canCreateTasks,
     filteredIssues,
     searchQuery,
     setSearchQuery,
@@ -662,14 +669,13 @@ function PlaneTopBar() {
   } = useProject();
 
   const { isDark, setThemeMode } = useThemeContext();
-  const { user: authUser } = useAuthContext();
   const location = useLocation();
   const navigate = useNavigate();
 
   const p = location.pathname;
   const isWorkItems =
     p === '/projects' ||
-    p === '/projects/kanban' ||
+    p.endsWith('/kanban') ||
     p === '/projects/list' ||
     p === '/projects/calendar';
 
@@ -701,7 +707,7 @@ function PlaneTopBar() {
   useDocumentTitle(`${currentTitle} - ${APP_NAME}`);
 
   const getPrimaryButtonConfig = () => {
-    if ((isWorkItems || p.includes('/my-issues')) && hasPermission(authUser, [PERMISSION.CREATE_TASK])) {
+    if ((isWorkItems || p.includes('/my-issues')) && canCreateTasks) {
       return {
         label: 'Thêm thẻ mới',
         action: () => setIsCreateModalOpen(true),

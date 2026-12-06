@@ -23,10 +23,15 @@ export function PlaneIssueModal() {
     toggleSubtask,
     addSubtask,
     addComment,
+    canWriteTasks,
+    canCreateTasks,
+    canCommentTasks,
+    canDeleteTasks,
   } = useProject();
 
   const isEditing = Boolean(activeModalIssue);
   const isOpen = isCreateModalOpen || isEditing;
+  const canEdit = isEditing ? canWriteTasks : canCreateTasks;
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -38,7 +43,7 @@ export function PlaneIssueModal() {
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [newCommentContent, setNewCommentContent] = useState('');
 
-  const availableLabels = projectLabels.map((l) => l.name);
+  const visibleLabels = canEdit ? projectLabels.map((l) => l.name) : labels;
 
   useEffect(() => {
     if (activeModalIssue) {
@@ -69,7 +74,7 @@ export function PlaneIssueModal() {
 
   const handleSave = (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!canEdit || !title.trim()) return;
 
     if (isEditing) {
       updateIssue(activeModalIssue.id, {
@@ -98,14 +103,14 @@ export function PlaneIssueModal() {
 
   const handleAddSubtask = (e) => {
     e.preventDefault();
-    if (!newSubtaskTitle.trim() || !activeModalIssue) return;
+    if (!canWriteTasks || !newSubtaskTitle.trim() || !activeModalIssue) return;
     addSubtask(activeModalIssue.id, newSubtaskTitle);
     setNewSubtaskTitle('');
   };
 
   const handleAddComment = (e) => {
     e.preventDefault();
-    if (!newCommentContent.trim() || !activeModalIssue) return;
+    if (!canCommentTasks || !newCommentContent.trim() || !activeModalIssue) return;
     addComment(activeModalIssue.id, newCommentContent);
     setNewCommentContent('');
   };
@@ -121,7 +126,7 @@ export function PlaneIssueModal() {
     label: col.title,
     sublabel: col.wipLimit ? `Giới hạn: ${col.wipLimit} thẻ` : 'Không giới hạn',
     badge: col.id.replace('col-', '').toUpperCase(),
-    icon: <PlaneStatusIcon columnId={col.id} />,
+    icon: <PlaneStatusIcon columnId={col.id} stateGroup={col.statusGroup} />,
   }));
 
   const priorityDropdownOptions = [
@@ -200,6 +205,7 @@ export function PlaneIssueModal() {
                 <input
                   type="text"
                   required
+                  readOnly={!canEdit}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Tiêu đề công việc..."
@@ -210,6 +216,7 @@ export function PlaneIssueModal() {
               <div>
                 <textarea
                   rows={4}
+                  readOnly={!canEdit}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Thêm mô tả, nội dung chi tiết công việc..."
@@ -245,15 +252,15 @@ export function PlaneIssueModal() {
 
                   <div className="space-y-1.5 mb-2.5">
                     {subtasksList.map((st) => (
-                      <div
+                      <label
                         key={st.id}
-                        onClick={() => toggleSubtask(activeModalIssue.id, st.id)}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-xl p-2 hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] transition-colors"
+                        className="flex items-center gap-2.5 rounded-xl p-2"
                       >
                         <input
                           type="checkbox"
                           checked={st.completed}
-                          readOnly
+                          disabled={!canWriteTasks}
+                          onChange={() => toggleSubtask(activeModalIssue.id, st.id)}
                           className="h-4 w-4 rounded border-[#cbd5e1] text-[#3f76ff] focus:ring-[#3f76ff] cursor-pointer"
                         />
                         <span
@@ -265,11 +272,11 @@ export function PlaneIssueModal() {
                         >
                           {st.title}
                         </span>
-                      </div>
+                      </label>
                     ))}
                   </div>
 
-                  <div className="flex gap-2">
+                  {canWriteTasks && <div className="flex gap-2">
                     <input
                       type="text"
                       value={newSubtaskTitle}
@@ -284,7 +291,7 @@ export function PlaneIssueModal() {
                     >
                       Thêm
                     </button>
-                  </div>
+                  </div>}
                 </div>
               )}
 
@@ -312,7 +319,7 @@ export function PlaneIssueModal() {
                     ))}
                   </div>
 
-                  <div className="flex gap-2">
+                  {canCommentTasks && <div className="flex gap-2">
                     <input
                       type="text"
                       value={newCommentContent}
@@ -327,7 +334,7 @@ export function PlaneIssueModal() {
                     >
                       Gửi
                     </button>
-                  </div>
+                  </div>}
                 </div>
               )}
             </div>
@@ -338,6 +345,7 @@ export function PlaneIssueModal() {
                   Trạng thái
                 </label>
                 <PlaneDropdown
+                  disabled={!canEdit}
                   value={columnId}
                   onChange={setColumnId}
                   options={columnDropdownOptions}
@@ -353,6 +361,7 @@ export function PlaneIssueModal() {
                   Độ ưu tiên
                 </label>
                 <PlaneDropdown
+                  disabled={!canEdit}
                   value={priority}
                   onChange={setPriority}
                   options={priorityDropdownOptions}
@@ -368,6 +377,7 @@ export function PlaneIssueModal() {
                   Người thực hiện
                 </label>
                 <PlaneDropdown
+                  disabled={!canEdit}
                   value={assigneeId}
                   onChange={setAssigneeId}
                   options={assigneeDropdownOptions}
@@ -384,6 +394,7 @@ export function PlaneIssueModal() {
                 </label>
                 <input
                   type="date"
+                  disabled={!canEdit}
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
                   className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-medium text-[#0f172a] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-white cursor-pointer transition-colors"
@@ -394,16 +405,17 @@ export function PlaneIssueModal() {
                 <label className="block text-[11px] font-semibold text-[#64748b] uppercase dark:text-[#94a3b8] mb-1.5">
                   Nhãn phân loại (Labels)
                 </label>
-                {availableLabels.length === 0 ? (
-                  <p className="text-[11px] text-[#94a3b8]">Chưa có nhãn dán nào trong dự án</p>
+                {visibleLabels.length === 0 ? (
+                  <p className="text-[11px] text-[#94a3b8]">Chưa có nhãn dán</p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
-                    {availableLabels.map((lbl) => {
+                    {visibleLabels.map((lbl) => {
                       const isAttached = labels.includes(lbl);
                       return (
                         <button
                           key={lbl}
                           type="button"
+                          disabled={!canEdit}
                           onClick={() => toggleLabel(lbl)}
                           className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
                             isAttached
@@ -412,7 +424,7 @@ export function PlaneIssueModal() {
                           }`}
                         >
                           <span>{lbl}</span>
-                          {isAttached && <span>✕</span>}
+                          {isAttached && canEdit && <span>✕</span>}
                         </button>
                       );
                     })}
@@ -420,7 +432,7 @@ export function PlaneIssueModal() {
                 )}
               </div>
 
-              {isEditing && (
+              {isEditing && canDeleteTasks && (
                 <div className="pt-2 border-t border-[#e2e8f0] dark:border-[#1e293b]">
                   <button
                     type="button"
@@ -440,14 +452,16 @@ export function PlaneIssueModal() {
               onClick={closeModal}
               className="rounded-xl px-4 py-2 text-xs font-medium text-[#64748b] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] cursor-pointer"
             >
-              Hủy
+              {canEdit ? 'Hủy' : 'Đóng'}
             </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-[#3f76ff] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#2b64f3] cursor-pointer"
-            >
-              {isEditing ? 'Lưu thay đổi' : 'Tạo mới'}
-            </button>
+            {canEdit && (
+              <button
+                type="submit"
+                className="rounded-xl bg-[#3f76ff] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#2b64f3] cursor-pointer"
+              >
+                {isEditing ? 'Lưu thay đổi' : 'Tạo mới'}
+              </button>
+            )}
           </div>
         </form>
       </div>

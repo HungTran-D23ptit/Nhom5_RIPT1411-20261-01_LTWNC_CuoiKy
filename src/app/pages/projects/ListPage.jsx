@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { daysUntilDue } from 'src/features/kanban/constants';
+import { kanbanErrorMessage } from 'src/features/kanban/errors';
 import { useProject } from './context/ProjectContext';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
@@ -9,10 +11,15 @@ export default function ListPage() {
   const {
     columns,
     filteredIssues,
+    taskRowsLoading,
+    taskRowsError,
+    retryTaskRows,
     members,
     setActiveModalIssue,
     moveTask,
     updateIssue,
+    assignIssue,
+    canWriteTasks,
     deleteIssue,
     bulkUpdateIssues,
     bulkDeleteIssues,
@@ -39,7 +46,7 @@ export default function ListPage() {
     label: col.title,
     sublabel: col.wipLimit ? `Giới hạn: ${col.wipLimit} thẻ` : 'Không giới hạn',
     badge: col.id.replace('col-', '').toUpperCase(),
-    icon: <PlaneStatusIcon columnId={col.id} />,
+    icon: <PlaneStatusIcon stateGroup={col.statusGroup} />,
   }));
 
   const priorityDropdownOptions = [
@@ -71,6 +78,7 @@ export default function ListPage() {
       badge: 'LOW',
       icon: <PlanePriorityIcon priority="low" />,
     },
+    { value: 'none', label: 'Không ưu tiên', icon: <PlanePriorityIcon priority="none" /> },
   ];
 
   const assigneeDropdownOptions = members.map((m) => ({
@@ -99,6 +107,10 @@ export default function ListPage() {
         </div>
       </div>
 
+      {taskRowsLoading && <p role="status" className="mb-3 text-xs text-slate-500">Đang tải danh sách công việc…</p>}
+      {taskRowsError && <p role="alert" className="mb-3 text-xs text-red-600 dark:text-red-400">
+        {kanbanErrorMessage(taskRowsError)} <button type="button" className="cursor-pointer font-medium underline" onClick={retryTaskRows}>Thử lại</button>
+      </p>}
       <div className="rounded-2xl border border-[#e2e8f0] bg-white shadow-2xs dark:border-[#1e293b] dark:bg-[#131b2e] min-h-[460px]">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
@@ -158,15 +170,15 @@ export default function ListPage() {
                     <div className="font-medium text-[#0f172a] hover:text-[#3f76ff] dark:text-[#f8fafc] dark:hover:text-[#3f76ff] transition-colors">
                       {issue.title}
                     </div>
-                    {issue.labels && issue.labels.length > 0 && (
+                    {issue.labelItems?.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
-                        {issue.labels.map((lbl, idx) => (
+                        {issue.labelItems.map((label) => (
                           <span
-                            key={idx}
+                            key={label.id}
                             className="inline-flex items-center gap-1 rounded-md bg-[#f1f5f9] px-1.5 py-0.2 text-[10px] text-[#475569] dark:bg-[#1e293b] dark:text-[#94a3b8]"
                           >
-                            <span className="h-1.5 w-1.5 rounded-full bg-[#3f76ff]" />
-                            {lbl}
+                            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: label.color }} />
+                            {label.name}
                           </span>
                         ))}
                       </div>
@@ -186,7 +198,7 @@ export default function ListPage() {
                       customTrigger={(selectedItem, isOpen) => (
                         <div className="inline-flex items-center gap-1.5 rounded-md border border-[#e2e8f0] bg-white px-2 py-1 text-xs font-medium text-[#0f172a] hover:border-[#cbd5e1] hover:bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-white cursor-pointer transition-colors shadow-2xs">
                           {selectedItem?.icon}
-                          <span>{selectedItem?.label}</span>
+                          <span>{selectedItem?.label || 'Chưa xếp cột'}</span>
                           <svg
                             className={`w-3.5 h-3.5 text-[#64748b] transition-transform ${
                               isOpen ? 'rotate-180' : ''
@@ -243,14 +255,15 @@ export default function ListPage() {
                   >
                     <PlaneDropdown
                       value={issue.assigneeId}
-                      onChange={(newAssigneeId) => updateIssue(issue.id, { assigneeId: newAssigneeId })}
+                      onChange={(newAssigneeId) => assignIssue(issue.id, newAssigneeId)}
+                      disabled={!canWriteTasks}
                       options={assigneeDropdownOptions}
                       searchPlaceholder="Giao cho..."
                       dropdownWidth="w-64"
                       customTrigger={(selectedItem, isOpen) => (
                         <div className="inline-flex items-center gap-1.5 rounded-md border border-[#e2e8f0] bg-white px-2 py-1 text-xs font-medium text-[#0f172a] hover:border-[#cbd5e1] hover:bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-white cursor-pointer transition-colors shadow-2xs">
                           {selectedItem?.icon}
-                          <span>{selectedItem?.label || 'Chưa gán'}</span>
+                          <span>{(issue.assigneeIds ?? [issue.assigneeId]).filter(Boolean).map((id) => members.find((member) => member.id === id)?.name || id).join(', ') || 'Chưa gán'}</span>
                           <svg
                             className={`w-3.5 h-3.5 text-[#64748b] transition-transform ${
                               isOpen ? 'rotate-180' : ''
@@ -271,7 +284,7 @@ export default function ListPage() {
 
                   <td className="px-4 py-3 text-[#64748b] dark:text-[#94a3b8] whitespace-nowrap">
                     {issue.dueDate ? (
-                      <span className="flex items-center gap-1 font-mono text-[11px]">
+                      <span className={`flex items-center gap-1 font-mono text-[11px] ${issue.status !== 'DONE' && daysUntilDue(issue.dueDate) < 0 ? 'text-red-600 dark:text-red-400' : ''}`}>
                         <svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
                           <path fillRule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clipRule="evenodd" />
                         </svg>
@@ -323,7 +336,7 @@ export default function ListPage() {
               );
             })}
 
-            {filteredIssues.length === 0 && (
+            {filteredIssues.length === 0 && !taskRowsLoading && !taskRowsError && (
               <tr>
                 <td colSpan={9} className="py-16 text-center text-xs text-[#94a3b8]">
                   Không tìm thấy thẻ công việc nào

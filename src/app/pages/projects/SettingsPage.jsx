@@ -24,8 +24,6 @@ export default function SettingsPage() {
     features,
     toggleFeature,
     columns,
-    addColumn,
-    deleteColumn,
     labels,
     createLabel,
     deleteLabel,
@@ -54,9 +52,6 @@ export default function SettingsPage() {
   const [newLabelName, setNewLabelName] = useState('');
   const [newLabelColor, setNewLabelColor] = useState('#3b82f6');
 
-  const [newColTitle, setNewColTitle] = useState('');
-  const [newColColor, setNewColColor] = useState('blue');
-  const [newColWip, setNewColWip] = useState(10);
 
   const loadBackendProjects = useCallback(async () => {
     try {
@@ -154,12 +149,6 @@ export default function SettingsPage() {
     setNewLabelName('');
   };
 
-  const handleAddColumn = (e) => {
-    e.preventDefault();
-    if (!newColTitle.trim()) return;
-    addColumn(newColTitle.trim(), newColColor, Number(newColWip) || 10);
-    setNewColTitle('');
-  };
 
   return (
     <div className="h-full flex flex-col bg-[#f8fafc] dark:bg-[#0c111d] overflow-y-auto select-none p-6">
@@ -400,70 +389,14 @@ export default function SettingsPage() {
             <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
               Luồng trạng thái công việc (Issue States & Workflow)
             </h3>
-            <form onSubmit={handleAddColumn} className="flex items-center gap-2 pt-2">
-              <input
-                type="text"
-                required
-                value={newColTitle}
-                onChange={(e) => setNewColTitle(e.target.value)}
-                placeholder="Tên trạng thái mới..."
-                className="flex-1 h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-3 text-xs text-[#0f172a] dark:text-[#f8fafc]"
-              />
-              <PlaneDropdown
-                value={newColColor}
-                onChange={setNewColColor}
-                variant="select"
-                showSearch={false}
-                className="w-36"
-                dropdownWidth="w-44"
-                triggerClassName="h-9 py-1.5 rounded-lg"
-                options={[
-                  { value: 'slate', label: 'Xám (Slate)', icon: <span className="w-2.5 h-2.5 rounded-full bg-slate-500" /> },
-                  { value: 'amber', label: 'Vàng (Amber)', icon: <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> },
-                  { value: 'blue', label: 'Xanh dương', icon: <span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> },
-                  { value: 'purple', label: 'Tím (Purple)', icon: <span className="w-2.5 h-2.5 rounded-full bg-purple-500" /> },
-                  { value: 'emerald', label: 'Xanh lục', icon: <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> },
-                ]}
-              />
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={newColWip}
-                onChange={(e) => setNewColWip(e.target.value)}
-                className="w-20 h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-2 text-xs"
-              />
-              <button
-                type="submit"
-                className="h-9 px-3.5 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                + Thêm cột
-              </button>
-            </form>
-
-            <div className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b] pt-2">
+            <ul className="divide-y divide-slate-200 dark:divide-slate-800">
               {columns.map((col) => (
-                <div key={col.id} className="py-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-[#3f76ff]" />
-                    <span className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                      {col.title}
-                    </span>
-                    <span className="text-[10px] text-[#94a3b8] font-mono">
-                      (WIP Limit: {col.wipLimit})
-                    </span>
-                  </div>
-                  {columns.length > 2 && (
-                    <button
-                      onClick={() => deleteColumn(col.id)}
-                      className="text-xs text-[#ef4444] hover:underline cursor-pointer"
-                    >
-                      Xoá cột
-                    </button>
-                  )}
-                </div>
+                <li key={col.id} className="py-3 text-xs font-medium">{col.title}</li>
               ))}
-            </div>
+            </ul>
+            <button type="button" onClick={() => navigate('/projects/kanban')} className="text-sm font-medium text-blue-600 hover:underline">
+              Mở bảng Kanban
+            </button>
           </div>
         )}
 

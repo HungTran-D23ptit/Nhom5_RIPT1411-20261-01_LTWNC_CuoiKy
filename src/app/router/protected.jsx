@@ -52,6 +52,12 @@ const protectedRoutes = {
           }),
         },
         {
+          path: ":projectId/kanban",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/KanbanPage")).default,
+          }),
+        },
+        {
           path: "list",
           lazy: async () => ({
             Component: (await import("app/pages/projects/ListPage")).default,

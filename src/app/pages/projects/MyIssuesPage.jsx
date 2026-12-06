@@ -1,23 +1,18 @@
 import { useState } from 'react';
+import { daysUntilDue } from 'src/features/kanban/constants';
+import { kanbanErrorMessage } from 'src/features/kanban/errors';
 import { useProject } from './context/ProjectContext';
 import { PlaneIssueCard } from './components/PlaneIssueCard';
 import PlaneAvatar from './components/PlaneAvatar';
 
 export default function MyIssuesPage() {
-  const { issues, currentUser } = useProject();
+  const { issues, currentUser, taskRowsLoading, taskRowsError, retryTaskRows } = useProject();
   const [tab, setTab] = useState('all');
 
-  const isDone = (issue) =>
-    issue.status === 'DONE' || String(issue.columnId || '').toLowerCase().includes('done');
-  const isActive = (issue) =>
-    issue.status === 'IN_PROGRESS' ||
-    issue.status === 'TODO' ||
-    issue.status === 'REVIEW' ||
-    String(issue.columnId || '').toLowerCase().includes('progress') ||
-    String(issue.columnId || '').toLowerCase().includes('todo');
-
+  const isDone = (issue) => issue.status === 'DONE';
+  const isActive = (issue) => ['TODO', 'IN_PROGRESS', 'REVIEW'].includes(issue.status);
   const myIssues = currentUser.id
-    ? issues.filter((i) => i.assigneeId === currentUser.id)
+    ? issues.filter((issue) => (issue.assigneeIds ?? [issue.assigneeId]).includes(currentUser.id))
     : [];
 
   const displayedIssues = myIssues.filter((issue) => {
@@ -30,7 +25,7 @@ export default function MyIssuesPage() {
     if (tab === 'overdue') {
       return (
         issue.dueDate &&
-        new Date(issue.dueDate).getTime() < Date.now() &&
+        daysUntilDue(issue.dueDate) < 0 &&
         !isDone(issue)
       );
     }
@@ -51,7 +46,7 @@ export default function MyIssuesPage() {
               Việc của tôi ({currentUser.name})
             </h2>
             <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-              Gộp tất cả các thẻ công việc được giao cho bạn trong toàn bộ workspace
+              Các công việc được giao cho bạn trong dự án đang chọn
             </p>
           </div>
         </div>
@@ -100,12 +95,16 @@ export default function MyIssuesPage() {
         </div>
       </div>
 
+      {taskRowsLoading && <p role="status" className="mb-3 text-xs text-slate-500">Đang tải công việc của bạn…</p>}
+      {taskRowsError && <p role="alert" className="mb-3 text-xs text-red-600 dark:text-red-400">
+        {kanbanErrorMessage(taskRowsError)} <button type="button" className="cursor-pointer font-medium underline" onClick={retryTaskRows}>Thử lại</button>
+      </p>}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {displayedIssues.map((issue) => (
           <PlaneIssueCard key={issue.id} issue={issue} />
         ))}
 
-        {displayedIssues.length === 0 && (
+        {displayedIssues.length === 0 && !taskRowsLoading && !taskRowsError && (
           <div className="col-span-full rounded-lg border border-dashed border-[#cbd5e1] py-16 text-center dark:border-[#334155]">
             <p className="text-xs text-[#94a3b8]">Không có thẻ công việc nào trong danh mục này</p>
           </div>

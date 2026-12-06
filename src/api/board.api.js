@@ -1,21 +1,43 @@
 import axios from 'utils/axios';
 
+const quiet = { skipToast: true };
+
 export const getProjectKanbanApi = (projectId, config = {}) => {
-  return axios.get(`/api/work/projects/${projectId}/kanban`, config);
+  return axios.get(`/api/work/projects/${projectId}/kanban`, { ...quiet, ...config });
 };
 
-export const createKanbanColumnApi = (projectId, payload) => {
-  return axios.post(`/api/work/projects/${projectId}/kanban/columns`, payload);
+export const getKanbanColumnTasksApi = (projectId, columnId, params, config = {}) => {
+  return axios.get(`/api/work/projects/${projectId}/kanban/columns/${columnId}/tasks`, {
+    ...quiet, ...config, params,
+  });
 };
 
-export const deleteKanbanColumnApi = (projectId, columnId, boardVersion) => {
+export const createKanbanColumnApi = (projectId, payload, config = {}) => {
+  return axios.post(`/api/work/projects/${projectId}/kanban/columns`, payload, { ...quiet, ...config });
+};
+
+export const renameKanbanColumnApi = (projectId, columnId, payload, config = {}) => {
+  return axios.patch(`/api/work/projects/${projectId}/kanban/columns/${columnId}`, payload, { ...quiet, ...config });
+};
+
+export const reorderKanbanColumnsApi = (projectId, payload, config = {}) => {
+  return axios.put(`/api/work/projects/${projectId}/kanban/columns/order`, payload, { ...quiet, ...config });
+};
+
+export const deleteKanbanColumnApi = (projectId, columnId, boardVersion, config = {}) => {
   return axios.delete(`/api/work/projects/${projectId}/kanban/columns/${columnId}`, {
+    ...quiet,
+    ...config,
     params: { boardVersion },
   });
 };
 
-export const moveKanbanTaskApi = (projectId, taskId, payload) => {
-  return axios.patch(`/api/work/projects/${projectId}/tasks/${taskId}/placement`, payload);
+export const moveKanbanTaskApi = (projectId, taskId, payload, config = {}) => {
+  return axios.patch(`/api/work/projects/${projectId}/tasks/${taskId}/placement`, payload, { ...quiet, ...config });
+};
+
+export const getProjectTaskListApi = (projectId, params, config = {}) => {
+  return axios.get(`/api/work/projects/${projectId}/tasks`, { ...quiet, ...config, params });
 };
 
 export const createProjectTaskApi = (projectId, payload) => {
@@ -25,6 +47,9 @@ export const createProjectTaskApi = (projectId, payload) => {
 export const updateProjectTaskApi = (projectId, taskId, payload) => {
   return axios.patch(`/api/work/projects/${projectId}/tasks/${taskId}`, payload);
 };
+
+export const assignProjectTaskApi = (projectId, taskId, payload) =>
+  axios.patch(`/api/work/projects/${projectId}/tasks/${taskId}/assignee`, payload, quiet);
 
 export const deleteProjectTaskApi = (projectId, taskId, version) => {
   return axios.delete(`/api/work/projects/${projectId}/tasks/${taskId}`, {

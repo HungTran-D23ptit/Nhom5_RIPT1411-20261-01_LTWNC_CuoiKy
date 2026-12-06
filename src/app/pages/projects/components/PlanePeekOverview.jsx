@@ -27,12 +27,17 @@ export function PlanePeekOverview() {
     toggleSubtask,
     addSubtask,
     addComment,
+    canWriteTasks,
+    canCreateTasks,
+    canCommentTasks,
+    canDeleteTasks,
     peekMode,
     setPeekMode,
   } = useProject();
 
   const isEditing = Boolean(activeModalIssue);
   const isOpen = isCreateModalOpen || isEditing;
+  const canEdit = isEditing ? canWriteTasks : canCreateTasks;
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -50,7 +55,7 @@ export function PlanePeekOverview() {
   const [linkedBoardTaskId, setLinkedBoardTaskId] = useState('');
   const [boardTaskOptions, setBoardTaskOptions] = useState([]);
 
-  const availableLabels = projectLabels.map((l) => l.name);
+  const visibleLabels = canEdit ? projectLabels.map((l) => l.name) : labels;
 
   useEffect(() => {
     if (activeModalIssue) {
@@ -110,7 +115,7 @@ export function PlanePeekOverview() {
 
   const handleSave = (e) => {
     if (e) e.preventDefault();
-    if (!title.trim()) return;
+    if (!canEdit || !title.trim()) return;
 
     if (isEditing) {
       updateIssue(activeModalIssue.id, {
@@ -148,14 +153,14 @@ export function PlanePeekOverview() {
 
   const handleAddSubtask = (e) => {
     e.preventDefault();
-    if (!newSubtaskTitle.trim() || !activeModalIssue) return;
+    if (!canWriteTasks || !newSubtaskTitle.trim() || !activeModalIssue) return;
     addSubtask(activeModalIssue.id, newSubtaskTitle);
     setNewSubtaskTitle('');
   };
 
   const handleAddComment = (e) => {
     e.preventDefault();
-    if (!newCommentContent.trim() || !activeModalIssue) return;
+    if (!canCommentTasks || !newCommentContent.trim() || !activeModalIssue) return;
     addComment(activeModalIssue.id, newCommentContent);
     setNewCommentContent('');
   };
@@ -330,7 +335,7 @@ export function PlanePeekOverview() {
               )}
             </button>
 
-            {isEditing && (
+            {isEditing && canDeleteTasks && (
               <button
                 type="button"
                 onClick={() => {
@@ -354,6 +359,7 @@ export function PlanePeekOverview() {
               <div>
                 <input
                   type="text"
+                  readOnly={!canEdit}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Tiêu đề công việc... (VD: Thiết kế cấu trúc Database)"
@@ -363,7 +369,7 @@ export function PlanePeekOverview() {
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-2">
+                {canEdit && <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5 text-xs text-[#64748b] dark:text-[#94a3b8]">
                     <button
                       type="button"
@@ -409,9 +415,9 @@ export function PlanePeekOverview() {
                   >
                     {showPreview ? 'Chỉnh sửa' : 'Xem trước'}
                   </button>
-                </div>
+                </div>}
 
-                {showPreview ? (
+                {!canEdit || showPreview ? (
                   <div className="min-h-[140px] p-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] whitespace-pre-wrap">
                     {description || 'Không có mô tả nào.'}
                   </div>
@@ -456,6 +462,7 @@ export function PlanePeekOverview() {
                       >
                         <input
                           type="checkbox"
+                          disabled={!canWriteTasks}
                           checked={st.completed}
                           onChange={() => toggleSubtask(activeModalIssue.id, st.id)}
                           className="h-4 w-4 rounded border-[#cbd5e1] text-[#3f76ff] focus:ring-[#3f76ff] cursor-pointer"
@@ -473,7 +480,7 @@ export function PlanePeekOverview() {
                     ))}
                   </div>
 
-                  <div className="pt-2">
+                  {canWriteTasks && <div className="pt-2">
                     <div className="flex items-center gap-2">
                       <input
                         type="text"
@@ -493,7 +500,7 @@ export function PlanePeekOverview() {
                         Thêm
                       </button>
                     </div>
-                  </div>
+                  </div>}
                 </div>
               )}
 
@@ -555,7 +562,7 @@ export function PlanePeekOverview() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 pt-2">
+                      {canCommentTasks && <div className="flex items-center gap-2 pt-2">
                         <input
                           type="text"
                           value={newCommentContent}
@@ -573,7 +580,7 @@ export function PlanePeekOverview() {
                         >
                           Gửi
                         </button>
-                      </div>
+                      </div>}
                     </div>
                   )}
 
@@ -638,6 +645,7 @@ export function PlanePeekOverview() {
                     Trạng thái
                   </label>
                   <PlaneDropdown
+                    disabled={!canEdit}
                     value={columnId}
                     onChange={setColumnId}
                     options={columnDropdownOptions}
@@ -651,6 +659,7 @@ export function PlanePeekOverview() {
                     Độ ưu tiên
                   </label>
                   <PlaneDropdown
+                    disabled={!canEdit}
                     value={priority}
                     onChange={setPriority}
                     options={priorityDropdownOptions}
@@ -664,6 +673,7 @@ export function PlanePeekOverview() {
                     Người thực hiện
                   </label>
                   <PlaneDropdown
+                    disabled={!canEdit}
                     value={assigneeId}
                     onChange={setAssigneeId}
                     options={assigneeDropdownOptions}
@@ -678,6 +688,7 @@ export function PlanePeekOverview() {
                   </label>
                   <input
                     type="date"
+                    disabled={!canEdit}
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
                     className="w-full h-8 px-2.5 rounded-xl border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
@@ -693,6 +704,7 @@ export function PlanePeekOverview() {
                       <button
                         key={pts}
                         type="button"
+                        disabled={!canEdit}
                         onClick={() => setEstimate(pts)}
                         className={`h-7 w-7 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                           estimate === pts
@@ -710,16 +722,17 @@ export function PlanePeekOverview() {
                   <label className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block mb-1.5">
                     Nhãn dán (Labels)
                   </label>
-                  {availableLabels.length === 0 ? (
+                  {visibleLabels.length === 0 ? (
                     <p className="text-[11px] text-[#94a3b8]">Chưa có nhãn dán nào</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
-                      {availableLabels.map((lbl) => {
+                      {visibleLabels.map((lbl) => {
                         const isSelected = labels.includes(lbl);
                         return (
                           <button
                             key={lbl}
                             type="button"
+                            disabled={!canEdit}
                             onClick={() => toggleLabel(lbl)}
                             className={`px-2 py-0.5 rounded-md text-[10px] font-medium cursor-pointer transition-colors ${
                               isSelected
@@ -739,24 +752,28 @@ export function PlanePeekOverview() {
           </div>
 
           <div className="mt-6 pt-4 border-t border-[#e2e8f0] dark:border-[#1e293b] flex items-center justify-between">
-            <span className="text-[11px] text-[#94a3b8]">
-              Nhấn <kbd className="font-mono bg-[#f1f5f9] dark:bg-[#1e293b] px-1 py-0.5 rounded border border-[#e2e8f0] dark:border-[#334155]">⌘+Enter</kbd> hoặc click nút để lưu
-            </span>
+            {canEdit && (
+              <span className="text-[11px] text-[#94a3b8]">
+                Nhấn <kbd className="font-mono bg-[#f1f5f9] dark:bg-[#1e293b] px-1 py-0.5 rounded border border-[#e2e8f0] dark:border-[#334155]">⌘+Enter</kbd> hoặc click nút để lưu
+              </span>
+            )}
 
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2">
               <button
                 type="button"
                 onClick={closePeek}
                 className="px-3.5 py-1.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] text-xs font-medium text-[#64748b] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] cursor-pointer"
               >
-                Hủy
+                {canEdit ? 'Hủy' : 'Đóng'}
               </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-lg bg-[#3f76ff] text-white text-xs font-semibold hover:bg-[#2b64f3] shadow-xs cursor-pointer"
-              >
-                {isEditing ? 'Lưu thay đổi' : 'Tạo thẻ mới'}
-              </button>
+              {canEdit && (
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 rounded-lg bg-[#3f76ff] text-white text-xs font-semibold hover:bg-[#2b64f3] shadow-xs cursor-pointer"
+                >
+                  {isEditing ? 'Lưu thay đổi' : 'Tạo thẻ mới'}
+                </button>
+              )}
             </div>
           </div>
         </form>
