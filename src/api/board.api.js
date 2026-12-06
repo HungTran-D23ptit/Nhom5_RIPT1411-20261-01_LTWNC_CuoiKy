@@ -8,6 +8,15 @@ export const getProjectAlertsApi = (projectId, params, config = {}) =>
 export const getProjectTaskApi = (projectId, taskId, config = {}) =>
   axios.get(`/api/work/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`, { ...config, ...quiet });
 
+export const getProjectTaskHistoryApi = (projectId, taskId, params, config = {}) =>
+  axios.get(`/api/work/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/history`, { ...config, ...quiet, params });
+
+export const setProjectTaskLabelsApi = (projectId, taskId, payload) =>
+  axios.put(`/api/work/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/labels`, payload, quiet);
+
+export const getProjectTaskCalendarApi = (projectId, params, config = {}) =>
+  axios.get(`/api/work/projects/${encodeURIComponent(projectId)}/task-calendar`, { ...config, ...quiet, params });
+
 export const getProjectKanbanApi = (projectId, config = {}) => {
   return axios.get(`/api/work/projects/${projectId}/kanban`, { ...quiet, ...config });
 };
@@ -46,12 +55,12 @@ export const getProjectTaskListApi = (projectId, params, config = {}) => {
   return axios.get(`/api/work/projects/${projectId}/tasks`, { ...quiet, ...config, params });
 };
 
-export const createProjectTaskApi = (projectId, payload) => {
-  return axios.post(`/api/work/projects/${projectId}/tasks`, payload);
+export const createProjectTaskApi = (projectId, payload, config) => {
+  return axios.post(`/api/work/projects/${projectId}/tasks`, payload, config);
 };
 
-export const updateProjectTaskApi = (projectId, taskId, payload) => {
-  return axios.patch(`/api/work/projects/${projectId}/tasks/${taskId}`, payload);
+export const updateProjectTaskApi = (projectId, taskId, payload, config) => {
+  return axios.patch(`/api/work/projects/${projectId}/tasks/${taskId}`, payload, config);
 };
 
 export const assignProjectTaskApi = (projectId, taskId, payload) =>

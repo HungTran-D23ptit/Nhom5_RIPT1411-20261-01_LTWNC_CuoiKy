@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Bars3Icon, Squares2X2Icon } from '@heroicons/react/24/outline';
-import { getProjectTaskApi } from 'api/board.api';
-import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
-import { toIssue } from 'src/features/kanban/mappers';
-import { unwrapData } from 'src/features/shared/types/api';
 import { ProjectProvider, useProject } from '../context/ProjectContext';
 import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
 import { useUnreadCount } from 'src/features/notifications/hooks/useUnreadCount';
@@ -903,15 +899,12 @@ function PlaneTopBar({ mobileMenu }) {
 }
 
 function PlaneLayoutInner() {
-  const { activeModalIssue, setActiveModalIssue, activeProjectId } = useProject();
+  const { isCreateModalOpen } = useProject();
   const [searchParams, setSearchParams] = useSearchParams();
   const { pathname } = useLocation();
   const isOverview = pathname === '/projects/overview';
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const taskId = searchParams.get('task');
-  const taskKey = taskId && activeProjectId ? `${activeProjectId}:${taskId}` : null;
-  const [taskResult, setTaskResult] = useState(null);
-  const [taskAttempt, setTaskAttempt] = useState(0);
 
   useEffect(() => {
     if (!isOverview) setMobileSidebarOpen(false);
@@ -926,34 +919,13 @@ function PlaneLayoutInner() {
     return () => window.removeEventListener('keydown', handleEscape);
   }, [mobileSidebarOpen]);
 
-  useEffect(() => {
-    if (!taskKey) {
-      setActiveModalIssue((issue) => issue?.openedFromLink ? null : issue);
-      return;
-    }
-    const controller = new AbortController();
-    setActiveModalIssue(null);
-    setTaskResult(null);
-    getProjectTaskApi(activeProjectId, taskId, { signal: controller.signal }).then(({ data }) => {
-      if (controller.signal.aborted) return;
-      const task = unwrapData(data);
-      if (!task?.id) throw new Error('Không tải được chi tiết công việc.');
-      setActiveModalIssue({ ...toIssue(task), openedFromLink: true });
-      setTaskResult({ key: taskKey });
-    }).catch((error) => {
-      if (!controller.signal.aborted) setTaskResult({ key: taskKey, error });
-    });
-    return () => controller.abort();
-  }, [activeProjectId, setActiveModalIssue, taskAttempt, taskId, taskKey]);
-
   const dismissTaskLink = () => {
+    if (!taskId) return;
     const next = new URLSearchParams(searchParams);
     next.delete('task');
     next.delete('title');
     setSearchParams(next, { replace: true });
   };
-  const linkedTaskError = taskKey && taskResult?.key === taskKey ? taskResult.error : null;
-  const isLoadingTask = taskKey && taskResult?.key !== taskKey;
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-[#f8fafc] dark:bg-[#0c111d] text-[#0f172a] dark:text-[#f8fafc] font-sans antialiased">
@@ -968,24 +940,13 @@ function PlaneLayoutInner() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <PlaneTopBar mobileMenu={isOverview ? { open: mobileSidebarOpen, toggle: () => setMobileSidebarOpen((open) => !open) } : undefined} />
         <main className="flex-1 overflow-auto">
-          {isLoadingTask && <p role="status" className="px-4 pt-3 text-sm text-slate-600 dark:text-slate-300">Đang tải chi tiết công việc…</p>}
-          {linkedTaskError && (
-            <div role="alert" className="m-3 flex flex-wrap items-center gap-3 rounded-md border border-rose-200 p-3 text-sm text-rose-700 dark:border-rose-900 dark:text-rose-300">
-              {errorStatus(linkedTaskError) === 404 ? 'Không tìm thấy công việc.' : kanbanErrorMessage(linkedTaskError, 'Bạn không có quyền xem công việc này.')}
-              {![403, 404].includes(errorStatus(linkedTaskError)) && (
-                <button type="button" className="cursor-pointer font-medium underline" onClick={() => setTaskAttempt((previous) => previous + 1)}>Thử lại</button>
-              )}
-              <button type="button" className="cursor-pointer font-medium underline" onClick={dismissTaskLink}>Đóng</button>
-            </div>
-          )}
           <Outlet />
         </main>
       </div>
 
-      {activeModalIssue && (!activeModalIssue.openedFromLink || (taskKey && taskResult?.key === taskKey)) && (
-        <PlanePeekOverview onCloseLink={taskKey ? dismissTaskLink : undefined} />
+      {isCreateModalOpen ? <PlaneIssueModal onCreated={dismissTaskLink} /> : (
+        <PlanePeekOverview linkedTaskId={taskId} onCloseLink={dismissTaskLink} />
       )}
-      <PlaneIssueModal onCloseLink={taskKey ? dismissTaskLink : undefined} />
       <PlaneCommandPalette />
       <PlaneShortcutsModal />
     </div>

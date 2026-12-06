@@ -19,7 +19,8 @@ export const getProjectTimeSummary = (projectId, config = {}) =>
   axios.get(`${project(projectId)}/time-entries/summary`, { ...quiet, ...config });
 
 // ---- 41–43. Dependencies ----
-export const getDependencies = (projectId, taskId) => axios.get(`${taskPath(projectId, taskId)}/dependencies`, quiet);
+export const getDependencies = (projectId, taskId, config = {}) =>
+  axios.get(`${taskPath(projectId, taskId)}/dependencies`, { ...config, ...quiet });
 export const setDependencies = (projectId, taskId, prerequisiteTaskIds) =>
   axios.put(`${taskPath(projectId, taskId)}/dependencies`, { prerequisiteTaskIds }, quiet);
 export const removeDependency = (projectId, taskId, prerequisiteTaskId) =>

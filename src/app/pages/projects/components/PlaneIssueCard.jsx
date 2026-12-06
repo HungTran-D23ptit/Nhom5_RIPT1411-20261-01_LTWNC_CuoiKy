@@ -11,9 +11,10 @@ import { useProject } from '../context/ProjectContext';
 
 export function PlaneIssueCard({ issue, badge, canWrite }) {
   const {
-    members, columns, setActiveModalIssue, moveTask, assignIssue, deleteIssue, displayProperties, canWriteTasks, canDeleteTasks,
+    members, columns, setActiveModalIssue, moveTask, deleteIssue, displayProperties, canWriteTasks, canDeleteTasks, role, permissionsForTask,
   } = useProject();
-  const writable = canWrite ?? canWriteTasks;
+  const permissions = permissionsForTask?.(issue);
+  const writable = (canWrite ?? canWriteTasks) && (role === 'OWNER' || Boolean(permissions?.edit));
   const currentColumn = columns.find((col) => col.id === issue.columnId);
   const stateGroup = currentColumn?.statusGroup || issue.status;
   const stateTitle = currentColumn?.title || STATUS_GROUPS[stateGroup]?.label || 'Chưa xếp cột';
@@ -106,15 +107,12 @@ export function PlaneIssueCard({ issue, badge, canWrite }) {
               <CalendarDaysIcon className="size-3" />{date.format('DD/MM')}
             </time>
           )}
-          {displayProperties?.assignee !== false && (
-            writable && members.length > 0 ? (
-              <div onClick={(event) => event.stopPropagation()}>
-                <PlaneDropdown value={issue.assigneeId} onChange={(id) => assignIssue(issue.id, id)}
-                  options={members.map((person) => ({ value: person.id, label: person.name, sublabel: person.email, icon: <PlaneAvatar user={person} /> }))}
-                  customTrigger={() => assigneeBadge} searchPlaceholder="Giao cho..." align="right" dropdownWidth="w-60" />
-              </div>
-            ) : assigneeBadge
-          )}
+          {displayProperties?.assignee !== false && ((permissions?.assign || permissions?.claim) ? (
+            <button type="button" className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-blue-500"
+              aria-label={`Phân công ${issue.key}`} onClick={(event) => { event.stopPropagation(); setActiveModalIssue({ ...issue, taskAction: 'assign' }); }}>
+              {assigneeBadge}
+            </button>
+          ) : assigneeBadge)}
         </div>
       </div>
     </article>

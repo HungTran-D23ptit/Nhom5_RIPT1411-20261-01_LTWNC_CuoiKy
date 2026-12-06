@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { daysUntilDue } from 'src/features/kanban/constants';
 import { kanbanErrorMessage } from 'src/features/kanban/errors';
+import { assigneeIds, eligibleAssignees } from 'src/features/work-task/taskFields';
 import { useProject } from './context/ProjectContext';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
@@ -18,8 +19,10 @@ export default function ListPage() {
     setActiveModalIssue,
     moveTask,
     updateIssue,
-    assignIssue,
+    permissionsForTask,
+    role,
     canWriteTasks,
+    canDeleteTasks,
     deleteIssue,
     bulkUpdateIssues,
     bulkDeleteIssues,
@@ -81,7 +84,7 @@ export default function ListPage() {
     { value: 'none', label: 'Không ưu tiên', icon: <PlanePriorityIcon priority="none" /> },
   ];
 
-  const assigneeDropdownOptions = members.map((m) => ({
+  const assigneeDropdownOptions = eligibleAssignees(members).map((m) => ({
     value: m.id,
     label: m.name,
     sublabel: m.email || m.role,
@@ -135,6 +138,8 @@ export default function ListPage() {
           </thead>
           <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b] font-medium">
             {filteredIssues.map((issue) => {
+              const permissions = permissionsForTask(issue);
+              const assigneeText = assigneeIds(issue).map((id) => members.find((member) => member.id === id)?.name || id).join(', ') || 'Chưa giao';
               const completedSt = (issue.subtasks || []).filter((s) => s.completed).length;
               const totalSt = (issue.subtasks || []).length;
               const progressPct = totalSt > 0 ? Math.round((completedSt / totalSt) * 100) : 0;
@@ -191,6 +196,7 @@ export default function ListPage() {
                   >
                     <PlaneDropdown
                       value={issue.columnId}
+                      disabled={!canWriteTasks || (role !== 'OWNER' && !permissions.edit)}
                       onChange={(newColId) => moveTask(issue.id, newColId)}
                       options={columnDropdownOptions}
                       searchPlaceholder="Tìm trạng thái..."
@@ -223,6 +229,7 @@ export default function ListPage() {
                   >
                     <PlaneDropdown
                       value={issue.priority}
+                      disabled={!permissions.editPriority}
                       onChange={(newPriority) => updateIssue(issue.id, { priority: newPriority })}
                       options={priorityDropdownOptions}
                       searchPlaceholder="Tìm mức ưu tiên..."
@@ -253,33 +260,8 @@ export default function ListPage() {
                     className="px-4 py-2.5"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <PlaneDropdown
-                      value={issue.assigneeId}
-                      onChange={(newAssigneeId) => assignIssue(issue.id, newAssigneeId)}
-                      disabled={!canWriteTasks}
-                      options={assigneeDropdownOptions}
-                      searchPlaceholder="Giao cho..."
-                      dropdownWidth="w-64"
-                      customTrigger={(selectedItem, isOpen) => (
-                        <div className="inline-flex items-center gap-1.5 rounded-md border border-[#e2e8f0] bg-white px-2 py-1 text-xs font-medium text-[#0f172a] hover:border-[#cbd5e1] hover:bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-white cursor-pointer transition-colors shadow-2xs">
-                          {selectedItem?.icon}
-                          <span>{(issue.assigneeIds ?? [issue.assigneeId]).filter(Boolean).map((id) => members.find((member) => member.id === id)?.name || id).join(', ') || 'Chưa gán'}</span>
-                          <svg
-                            className={`w-3.5 h-3.5 text-[#64748b] transition-transform ${
-                              isOpen ? 'rotate-180' : ''
-                            }`}
-                            viewBox="0 0 20 20"
-                            fill="currentColor"
-                          >
-                            <path
-                              fillRule="evenodd"
-                              d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                              clipRule="evenodd"
-                            />
-                          </svg>
-                        </div>
-                      )}
-                    />
+                    {(permissions.assign || permissions.claim) ? <button type="button" className="cursor-pointer rounded-md border border-slate-200 px-2 py-1 text-xs hover:border-blue-400 dark:border-slate-700"
+                      aria-label={`Phân công ${issue.key}`} onClick={() => setActiveModalIssue({ ...issue, taskAction: 'assign' })}>{assigneeText}</button> : <span className="text-xs">{assigneeText}</span>}
                   </td>
 
                   <td className="px-4 py-3 text-[#64748b] dark:text-[#94a3b8] whitespace-nowrap">
@@ -321,7 +303,7 @@ export default function ListPage() {
                     className="w-12 px-3 py-3 text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <button
+                    {canDeleteTasks && <button
                       type="button"
                       onClick={() => deleteIssue(issue.id)}
                       title="Xóa thẻ"
@@ -330,7 +312,7 @@ export default function ListPage() {
                       <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                         <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
                       </svg>
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               );
@@ -347,7 +329,7 @@ export default function ListPage() {
         </table>
       </div>
 
-      {selectedIssueIds.length > 0 && (
+      {selectedIssueIds.length > 0 && (canWriteTasks || canDeleteTasks) && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-xl border border-[#e2e8f0] bg-white shadow-2xl dark:border-[#1e293b] dark:bg-[#131b2e] animate-in fade-in slide-in-from-bottom-4 duration-200">
           <div className="flex items-center gap-2 pr-3 border-r border-[#e2e8f0] dark:border-[#1e293b]">
             <span className="w-5 h-5 rounded-full bg-[#3f76ff] text-white flex items-center justify-center text-xs font-bold shrink-0">
@@ -358,7 +340,7 @@ export default function ListPage() {
             </span>
           </div>
 
-          <PlaneDropdown
+          {canWriteTasks && <PlaneDropdown
             labelPrefix="Trạng thái:"
             options={columnDropdownOptions}
             onChange={(newColId) => {
@@ -367,9 +349,9 @@ export default function ListPage() {
             searchPlaceholder="Đổi trạng thái..."
             dropdownWidth="w-56"
             variant="ghost"
-          />
+          />}
 
-          <PlaneDropdown
+          {canWriteTasks && role === 'OWNER' && <PlaneDropdown
             labelPrefix="Ưu tiên:"
             options={priorityDropdownOptions}
             onChange={(newPrio) => {
@@ -378,9 +360,9 @@ export default function ListPage() {
             searchPlaceholder="Đổi mức ưu tiên..."
             dropdownWidth="w-56"
             variant="ghost"
-          />
+          />}
 
-          <PlaneDropdown
+          {canWriteTasks && role === 'OWNER' && <PlaneDropdown
             labelPrefix="Người làm:"
             options={assigneeDropdownOptions}
             onChange={(newAssigneeId) => {
@@ -389,9 +371,9 @@ export default function ListPage() {
             searchPlaceholder="Chuyển cho..."
             dropdownWidth="w-64"
             variant="ghost"
-          />
+          />}
 
-          <button
+          {canDeleteTasks && <button
             type="button"
             onClick={() => {
               bulkDeleteIssues(selectedIssueIds);
@@ -400,7 +382,7 @@ export default function ListPage() {
             className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#ef4444] hover:bg-[#ef4444]/10 cursor-pointer transition-colors whitespace-nowrap"
           >
             Xóa {selectedIssueIds.length} thẻ
-          </button>
+          </button>}
 
           <button
             type="button"

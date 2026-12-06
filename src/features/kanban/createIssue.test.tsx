@@ -88,10 +88,9 @@ describe('creating a task from Kanban', () => {
     }
   });
 
-  it('omits assigneeId from POST, assigns an unassigned task, then moves it with the new version', async () => {
-    vi.mocked(createProjectTaskApi).mockResolvedValue(ok(task));
-    vi.mocked(assignProjectTaskApi).mockResolvedValue(ok({ ...task, assigneeId: 'owner', version: 2 }));
-    vi.mocked(moveKanbanTaskApi).mockResolvedValue(ok({ ...task, assigneeId: 'owner', version: 3, columnId: 'backlog' }));
+  it('sends assigneeId with POST and moves the new task with the returned version', async () => {
+    vi.mocked(createProjectTaskApi).mockResolvedValue(ok({ ...task, assigneeId: 'owner' }));
+    vi.mocked(moveKanbanTaskApi).mockResolvedValue(ok({ ...task, assigneeId: 'owner', version: 2, columnId: 'backlog' }));
     const { result } = renderProject();
     await waitFor(() => {
       expect(result.current.canCreateTasks).toBe(true);
@@ -103,10 +102,9 @@ describe('creating a task from Kanban', () => {
     });
 
     const payload = vi.mocked(createProjectTaskApi).mock.calls[0]?.[1];
-    expect(payload).toMatchObject({ title: issue.title, startDate: issue.startDate, dueDate: issue.dueDate });
-    expect(payload).not.toHaveProperty('assigneeId');
-    expect(assignProjectTaskApi).toHaveBeenCalledWith('pid', 'new-task', { assigneeId: 'owner', version: 1 });
-    expect(moveKanbanTaskApi).toHaveBeenCalledWith('pid', 'new-task', { targetColumnId: 'backlog', beforeTaskId: null, version: 2 });
+    expect(payload).toMatchObject({ title: issue.title, startDate: issue.startDate, dueDate: issue.dueDate, assigneeId: 'owner' });
+    expect(assignProjectTaskApi).not.toHaveBeenCalled();
+    expect(moveKanbanTaskApi).toHaveBeenCalledWith('pid', 'new-task', { targetColumnId: 'backlog', beforeTaskId: null, version: 1 });
   });
 
   it('moves directly when the API has already assigned the task to the creator', async () => {

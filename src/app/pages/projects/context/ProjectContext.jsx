@@ -9,6 +9,8 @@ import { taskCalendarDay } from 'src/features/kanban/constants';
 import { toIssue, withIssueLabels } from 'src/features/kanban/mappers';
 import { unwrapData } from 'src/features/shared/types/api';
 import { fetchMyProjects } from 'src/features/shared/api/projects';
+import { eligibleAssignees, normalizePriority, taskPermissions, validateTaskFields } from 'src/features/work-task/taskFields';
+import { createTask } from 'src/features/work-task/taskRequests';
 import { useAuthContext } from 'app/contexts/auth/context';
 import {
   getProjectMembersApi,
@@ -18,7 +20,6 @@ import {
 import {
   assignProjectTaskApi,
   createProjectLabelApi,
-  createProjectTaskApi,
   deleteProjectLabelApi,
   deleteProjectTaskApi,
   getProjectLabelsApi,
@@ -55,11 +56,6 @@ const EMPTY_PROJECT_META = {
   network: 'private',
 };
 
-const normalizePriorityToApi = (priority) => {
-  const val = String(priority || 'medium').toUpperCase();
-  return ['NONE', 'URGENT', 'HIGH', 'MEDIUM', 'LOW'].includes(val) ? val : 'MEDIUM';
-};
-
 export function ProjectProvider({ children }) {
   const { user: authUser, isAuthenticated } = useAuthContext();
   const { pathname } = useLocation();
@@ -79,7 +75,7 @@ export function ProjectProvider({ children }) {
   const projectDataRequest = useRef(null);
   const movingTasks = useRef(new Set());
   const [projectPeople, setProjectPeople] = useState(null);
-  const members = projectPeople?.projectId === activeProjectId ? projectPeople.members : [];
+  const members = projectPeople?.projectId === activeProjectId ? projectPeople.members : EMPTY_LIST;
   const [activities, setActivities] = useState([]);
   const [cycles, setCycles] = useState([]);
   const [modules, setModules] = useState([]);
@@ -157,6 +153,10 @@ export function ProjectProvider({ children }) {
 
   const setActiveProjectId = useCallback((projectId) => {
     const nextId = projectId || '';
+    if (activeProjectRef.current !== nextId) {
+      setActiveModalIssue(null);
+      setIsCreateModalOpen(false);
+    }
     setActiveProjectIdState(nextId);
     if (nextId) {
       localStorage.setItem('activeBackendProjectId', nextId);
@@ -272,7 +272,7 @@ export function ProjectProvider({ children }) {
   }, [activeProject]);
 
   const {
-    isOwner, isReadOnly, canWriteTasks, canCreateTasks, canCommentTasks, canDeleteTasks, canManageColumns, reloadAccess,
+    role, isOwner, isReadOnly, canWriteTasks, canCreateTasks, canCommentTasks, canDeleteTasks, canManageColumns, reloadAccess,
   } = useKanbanPermissions(
     activeProjectId, currentUser.id, activeProject?.status,
   );
@@ -335,7 +335,8 @@ export function ProjectProvider({ children }) {
           id: member.userId || member.id || member._id,
           name: member.displayName || member.name || member.email || member.userId || '',
           email: member.email || '',
-          role: member.roleName || member.role || '',
+          role: member.role || '',
+          roleName: member.roleName || member.role || '',
           avatar: member.avatar || '',
         })),
       });
@@ -357,6 +358,9 @@ export function ProjectProvider({ children }) {
     () => Promise.all([refreshProjectMetadata(), refreshBoard()]),
     [refreshProjectMetadata, refreshBoard],
   );
+
+  const reloadTaskAccess = () => { reloadAccess(); void refreshProjectMetadata(); };
+  const permissionsForTask = (issue) => taskPermissions(issue, { role, currentUser, canWriteTasks, isReadOnly, isManagingColumns });
 
   useEffect(() => {
     refreshProjectMetadata();
@@ -502,7 +506,8 @@ export function ProjectProvider({ children }) {
 
     const targetCol = columns.find((c) => c.id === targetColumnId);
     const moveKey = `${activeProjectId}:${issueId}`;
-    if (!targetCol || movingTasks.current.has(moveKey) || isManagingColumns || (activeProjectId && !canWriteTasks)) return;
+    const canMove = isOwner ? canWriteTasks : permissionsForTask(targetIssue).edit;
+    if (!targetCol || movingTasks.current.has(moveKey) || isManagingColumns || (activeProjectId && !canMove)) return;
     const relocate = (prev) => [
       ...prev.filter((item) => item.id !== issueId),
       ...prev.filter((item) => item.id === issueId).map((item) => ({
@@ -552,11 +557,13 @@ export function ProjectProvider({ children }) {
     if (activeProjectId) {
       if (!canCreateTasks || isManagingColumns) return null;
       const startDate = data.startDate || taskCalendarDay();
-      if (!data.dueDate || data.dueDate < startDate) {
-        toast.error('Hãy chọn hạn chót từ ngày bắt đầu trở đi.');
+      const fields = { ...data, description: data.description ?? '', priority: normalizePriority(data.priority), startDate, assigneeId: data.assigneeId || currentUser.id };
+      const invalid = Object.values(validateTaskFields(fields, true, true))[0];
+      if (invalid) {
+        toast.error(invalid);
         return null;
       }
-      const assigneeId = data.assigneeId || currentUser.id;
+      const { assigneeId } = fields;
       if (!isOwner && assigneeId !== currentUser.id) {
         toast.error('Thành viên chỉ có thể tạo công việc cho chính mình.');
         return null;
@@ -564,27 +571,11 @@ export function ProjectProvider({ children }) {
 
       let task;
       try {
-        const response = await createProjectTaskApi(activeProjectId, {
-          title: data.title,
-          description: data.description || undefined,
-          priority: normalizePriorityToApi(data.priority),
-          startDate,
-          dueDate: data.dueDate,
-        });
-        task = unwrapData(response.data);
+        task = await createTask(activeProjectId, fields);
       } catch {
         return null;
       }
-      if (!task?.id || activeProjectRef.current !== activeProjectId) return task || null;
-
-      if (assigneeId && task.assigneeId !== assigneeId && !task.assigneeIds?.includes(assigneeId)) {
-        try {
-          const response = await assignProjectTaskApi(activeProjectId, task.id, { assigneeId, version: task.version });
-          task = { ...task, ...unwrapData(response.data) };
-        } catch (error) {
-          toast.error(`Đã tạo công việc, nhưng chưa giao được. ${kanbanErrorMessage(error)}`);
-        }
-      }
+      if (activeProjectRef.current !== activeProjectId) return task;
 
       const firstTodoColumn = columns.find((col) => col.statusGroup === 'TODO');
       const selectedColumn = columns.find((col) => col.id === data.columnId && col.statusGroup === 'TODO');
@@ -635,46 +626,26 @@ export function ProjectProvider({ children }) {
   };
 
   const updateIssue = async (issueId, updates) => {
-    if (activeProjectId && (!canWriteTasks || isManagingColumns)) return false;
     const current = issues.find((item) => item.id === issueId);
-    if (activeProjectId && (!current || (updates.dueDate !== undefined && updates.dueDate !== current.dueDate))) {
-      toast.error(current ? 'Hạn chót chỉ thay đổi khi yêu cầu gia hạn được duyệt.' : 'Không tìm thấy công việc để cập nhật.');
-      return false;
+    if (!activeProjectId || !permissionsForTask(current).editPriority || updates.priority === undefined) return;
+    try {
+      await updateProjectTaskApi(activeProjectId, issueId, { version: current.version, priority: normalizePriority(updates.priority) }, { skipToast: true });
+    } catch (error) {
+      toast.error(kanbanErrorMessage(error));
+      if (errorStatus(error) === 403) reloadTaskAccess();
     }
-    setIssues((prev) =>
-      prev.map((item) => (item.id === issueId ? { ...item, ...updates } : item)),
-    );
-    if (activeModalIssue?.id === issueId) {
-      setActiveModalIssue((prev) => (prev ? { ...prev, ...updates } : null));
-    }
-
-    if (activeProjectId && current) {
-      try {
-        await updateProjectTaskApi(activeProjectId, issueId, {
-          version: current.version || 1,
-          ...(updates.title !== undefined ? { title: updates.title } : {}),
-          ...(updates.description !== undefined ? { description: updates.description } : {}),
-          ...(updates.priority !== undefined
-            ? { priority: normalizePriorityToApi(updates.priority) }
-            : {}),
-        });
-        await refreshActiveProjectData();
-      } catch {
-        await refreshActiveProjectData();
-        return false;
-      }
-    }
-    return true;
+    await refreshBoard();
   };
 
   const assignIssue = async (issueId, assigneeId) => {
     const issue = issues.find(({ id }) => id === issueId);
-    if (!activeProjectId || !canWriteTasks || isManagingColumns || !issue || assigneeId === issue.assigneeId) return;
+    if (!activeProjectId || !permissionsForTask(issue).assign || !eligibleAssignees(members).some(({ id }) => id === assigneeId)) return;
     try {
       await assignProjectTaskApi(activeProjectId, issueId, { assigneeId, version: issue.version });
     } catch (error) {
       if (activeProjectRef.current !== activeProjectId) return;
       toast.error(kanbanErrorMessage(error));
+      if (errorStatus(error) === 403) reloadTaskAccess();
     }
     await refreshBoard();
   };
@@ -756,10 +727,13 @@ export function ProjectProvider({ children }) {
     }
   };
 
-  const bulkUpdateIssues = (issueIds, updates) => {
-    setIssues((prev) =>
-      prev.map((item) => (issueIds.includes(item.id) ? { ...item, ...updates } : item)),
-    );
+  const bulkUpdateIssues = async (issueIds, updates) => {
+    for (const issueId of issueIds) {
+      if (activeProjectRef.current !== activeProjectId) return;
+      if (updates.columnId) await moveTask(issueId, updates.columnId);
+      if (updates.assigneeId) await assignIssue(issueId, updates.assigneeId);
+      if (updates.priority) await updateIssue(issueId, updates);
+    }
   };
 
   const bulkDeleteIssues = async (issueIds) => {
@@ -871,6 +845,9 @@ export function ProjectProvider({ children }) {
         deleteColumnWithMove,
         isManagingColumns,
         isReadOnly,
+        role,
+        permissionsForTask,
+        reloadTaskAccess,
         canWriteTasks,
         canCreateTasks,
         canCommentTasks,

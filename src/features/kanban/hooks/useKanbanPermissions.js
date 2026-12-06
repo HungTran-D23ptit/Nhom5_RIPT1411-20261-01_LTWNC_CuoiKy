@@ -32,13 +32,13 @@ export function useKanbanPermissions(projectId, userId, projectStatus) {
   );
   const isOwner = membership?.role === 'OWNER';
   const canContribute = !isReadOnly && (isOwner || membership?.role === 'MEMBER');
-  const hasPermission = (permission) => membership?.permissions?.includes(permission) ?? true;
+  const hasPermission = (permission) => isOwner || !membership?.permissions?.length || membership.permissions.includes(permission);
   const canWriteTasks = canContribute && hasPermission('task.update');
   const canCreateTasks = canContribute && hasPermission('task.create');
   const canCommentTasks = canContribute && hasPermission('task.comment');
   const canDeleteTasks = !isReadOnly && isOwner && hasPermission('task.delete');
   const canManageColumns = !isReadOnly && isOwner && hasPermission('kanban.manage');
   return {
-    isOwner, isReadOnly, canWriteTasks, canCreateTasks, canCommentTasks, canDeleteTasks, canManageColumns, reloadAccess,
+    role: membership?.role, isOwner, isReadOnly, canWriteTasks, canCreateTasks, canCommentTasks, canDeleteTasks, canManageColumns, reloadAccess,
   };
 }
