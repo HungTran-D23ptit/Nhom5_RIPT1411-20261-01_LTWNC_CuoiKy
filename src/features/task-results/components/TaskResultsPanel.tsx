@@ -44,9 +44,12 @@ import {
 export interface TaskResultsPanelProps {
   projectId: string;
   taskId: string;
+  blocked?: boolean;
+  onChanged?: () => void;
 }
 
 const PAGE_SIZE = 10;
+const PREREQUISITE_MESSAGE = 'Công việc còn tiền đề chưa hoàn thành.';
 
 function StatusBadge({ status }: { status: TaskResultStatus }) {
   return (
@@ -338,11 +341,13 @@ function ReviewResultForm({
   projectId,
   taskId,
   result,
+  blocked,
   onReviewed,
 }: {
   projectId: string;
   taskId: string;
   result: TaskResult;
+  blocked: boolean;
   onReviewed: () => void;
 }) {
   const [reason, setReason] = useState('');
@@ -366,6 +371,7 @@ function ReviewResultForm({
   );
 
   const submit = (decision: ReviewTaskResultBody['decision']) => {
+    if (blocked && decision === 'APPROVED') return;
     const check = validateReviewReason(decision, reason);
     if (!check.ok) {
       setLocalError(check.message);
@@ -405,6 +411,7 @@ function ReviewResultForm({
           {localError ?? mutation.error?.message}
         </p>
       )}
+      {blocked && <p className="text-xs text-amber-800 dark:text-amber-300">{PREREQUISITE_MESSAGE}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <button
           type="button"
@@ -416,7 +423,7 @@ function ReviewResultForm({
         </button>
         <button
           type="button"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || blocked}
           onClick={() => submit('APPROVED')}
           className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
         >
@@ -433,6 +440,7 @@ function ResultHistoryItem({
   taskId,
   canReview,
   lockReason,
+  blocked,
   onReviewed,
 }: {
   result: TaskResult;
@@ -440,6 +448,7 @@ function ResultHistoryItem({
   taskId: string;
   canReview: boolean;
   lockReason: string | null;
+  blocked: boolean;
   onReviewed: () => void;
 }) {
   return (
@@ -494,7 +503,7 @@ function ResultHistoryItem({
       )}
 
       {canReview ? (
-        <ReviewResultForm projectId={projectId} taskId={taskId} result={result} onReviewed={onReviewed} />
+        <ReviewResultForm projectId={projectId} taskId={taskId} result={result} blocked={blocked} onReviewed={onReviewed} />
       ) : (
         result.status === 'PENDING' &&
         lockReason && <p className="text-[11px] text-[#94a3b8]">{lockReason}</p>
@@ -503,7 +512,7 @@ function ResultHistoryItem({
   );
 }
 
-export function TaskResultsPanel({ projectId, taskId }: TaskResultsPanelProps) {
+export function TaskResultsPanel({ projectId, taskId, blocked = false, onChanged }: TaskResultsPanelProps) {
   const { user: authUser } = useAuthContext();
   const { role, userId, isLoading: roleLoading, error: roleError, canWrite } = useProjectRole(projectId);
   const currentUserId = userId ?? (typeof authUser?.id === 'string' ? authUser.id : null);
@@ -527,6 +536,10 @@ export function TaskResultsPanel({ projectId, taskId }: TaskResultsPanelProps) {
   const latestPolicy = list.items[0]?.evidencePolicy ?? null;
   const canSubmit = canSubmitResult(permissionCtx, { hasPending });
   const submitReason = submitLockReason(permissionCtx, { hasPending });
+  const resultChanged = () => {
+    list.refetch();
+    onChanged?.();
+  };
 
   if (!projectId || !taskId) {
     return (
@@ -550,9 +563,9 @@ export function TaskResultsPanel({ projectId, taskId }: TaskResultsPanelProps) {
         <SubmitResultForm
           projectId={projectId}
           taskId={taskId}
-          disabled={!canSubmit || roleLoading}
-          lockReason={submitReason}
-          onSubmitted={list.refetch}
+          disabled={!canSubmit || roleLoading || blocked}
+          lockReason={blocked ? PREREQUISITE_MESSAGE : submitReason}
+          onSubmitted={resultChanged}
         />
       )}
 
@@ -601,7 +614,8 @@ export function TaskResultsPanel({ projectId, taskId }: TaskResultsPanelProps) {
               taskId={taskId}
               canReview={reviewable}
               lockReason={reviewLockReason(result, permissionCtx)}
-              onReviewed={list.refetch}
+              blocked={blocked}
+              onReviewed={resultChanged}
             />
           );
         })}

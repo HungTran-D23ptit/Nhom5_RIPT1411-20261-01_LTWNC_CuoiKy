@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import dayjs from 'dayjs';
 import { cancelExtension, decideExtension, listTaskExtensions, requestExtension, workErrorMessage } from 'api/work';
+import { unwrapData } from 'src/features/shared/types/api';
 import { buttonClass, formatDateTime, inputClass } from './format';
 import { Badge, EmptyText, InlineError, WidgetSection } from './ui';
 import { PlusIcon } from './icons';
@@ -13,7 +14,7 @@ const STATUS = {
 };
 
 /** Mục 45 — Xin gia hạn; Owner duyệt/từ chối (`canDecide`, backend vẫn tự kiểm tra quyền). */
-export default function ExtensionSection({ projectId, taskId, userId, canDecide = false, memberName, isOpen, onToggle, adding, setAdding, onChanged }) {
+export default function ExtensionSection({ projectId, taskId, userId, canDecide = false, canRequest = true, canCancel = true, memberName, isOpen, onToggle, adding, setAdding, onChanged }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -25,7 +26,7 @@ export default function ExtensionSection({ projectId, taskId, userId, canDecide 
     setLoading(true);
     try {
       const res = await listTaskExtensions(projectId, taskId, { limit: 20 });
-      setItems(res.data.items || []);
+      setItems(unwrapData(res.data).items || []);
       setError('');
     } catch (err) {
       setError(workErrorMessage(err, 'Không tải được lịch sử gia hạn'));
@@ -57,7 +58,7 @@ export default function ExtensionSection({ projectId, taskId, userId, canDecide 
 
   const submit = (e) => {
     e.preventDefault();
-    if (!form.requestedDueDate || !form.reason.trim()) return;
+    if (!canRequest || !form.requestedDueDate || !form.reason.trim()) return;
     run(
       () => requestExtension(projectId, taskId, { requestedDueDate: dayjs(form.requestedDueDate).toISOString(), reason: form.reason.trim() }),
       'Không gửi được yêu cầu gia hạn',
@@ -76,14 +77,14 @@ export default function ExtensionSection({ projectId, taskId, userId, canDecide 
       onToggle={onToggle}
       accessory={pending && <Badge tone="warning">Chờ duyệt</Badge>}
       actions={
-        !pending && (
+        canRequest && !pending && (
           <button type="button" className={buttonClass.icon} aria-label="Xin gia hạn" onClick={() => setAdding(!adding)}>
             <PlusIcon />
           </button>
         )
       }
     >
-      {adding && !pending && (
+      {canRequest && adding && !pending && (
         <form onSubmit={submit} className="mb-3 space-y-2 rounded-md border border-[#e2e8f0] p-2.5 dark:border-[#1e293b]">
           <div className="flex items-center gap-2">
             <label className="shrink-0 text-xs text-[#64748b]" htmlFor={`ext-date-${taskId}`}>
@@ -176,7 +177,7 @@ export default function ExtensionSection({ projectId, taskId, userId, canDecide 
                       </div>
                     ) : (
                       <>
-                        {r.requestedBy === userId && (
+                        {canCancel && r.requestedBy === userId && (
                           <button type="button" className={buttonClass.ghost} disabled={busy} onClick={() => run(() => cancelExtension(projectId, taskId, r.id), 'Không hủy được yêu cầu')}>
                             Hủy yêu cầu
                           </button>

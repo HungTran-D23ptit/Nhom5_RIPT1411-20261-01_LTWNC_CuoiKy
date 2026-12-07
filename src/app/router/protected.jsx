@@ -46,7 +46,19 @@ const protectedRoutes = {
           }),
         },
         {
+          path: "overview",
+          lazy: async () => ({
+            Component: (await import("src/features/project-overview/pages/ProjectOverviewPage")).default,
+          }),
+        },
+        {
           path: "kanban",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/KanbanPage")).default,
+          }),
+        },
+        {
+          path: ":projectId/kanban",
           lazy: async () => ({
             Component: (await import("app/pages/projects/KanbanPage")).default,
           }),
@@ -61,6 +73,18 @@ const protectedRoutes = {
           path: "my-issues",
           lazy: async () => ({
             Component: (await import("app/pages/projects/MyIssuesPage")).default,
+          }),
+        },
+        {
+          path: ":projectId/my-issues",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/MyIssuesPage")).default,
+          }),
+        },
+        {
+          path: ":projectId/progress",
+          lazy: async () => ({
+            Component: (await import("src/features/work-progress/ProjectProgressPage")).default,
           }),
         },
         {
@@ -137,6 +161,12 @@ const protectedRoutes = {
           path: "calendar",
           lazy: async () => ({
             Component: (await import("app/pages/projects/CalendarPage")).default,
+          }),
+        },
+        {
+          path: ":projectId?/timeline",
+          lazy: async () => ({
+            Component: (await import("app/pages/projects/TimelinePage")).default,
           }),
         },
         {

@@ -4,6 +4,7 @@ import { useProject } from '../context/ProjectContext';
 import { useThemeContext } from 'app/contexts/theme/context';
 import { PlaneStatusIcon } from './PlaneStatusIcon';
 import { PlanePriorityIcon } from './PlanePriorityIcon';
+import { MY_TASKS_PATH } from 'src/features/my-tasks/myTasksQuery';
 
 export function PlaneCommandPalette() {
   const {
@@ -12,6 +13,8 @@ export function PlaneCommandPalette() {
     issues,
     setActiveModalIssue,
     setIsCreateModalOpen,
+    canCreateTasks,
+    projectIsActive,
   } = useProject();
 
   const { isDark, setThemeMode } = useThemeContext();
@@ -92,7 +95,7 @@ export function PlaneCommandPalette() {
       ),
       run: () => {
         setIsCommandPaletteOpen(false);
-        navigate('/projects/my-issues');
+        navigate(MY_TASKS_PATH);
       },
     },
     {
@@ -174,6 +177,7 @@ export function PlaneCommandPalette() {
     .slice(0, 6);
 
   const matchedActions = quickActions.filter((a) => {
+    if (a.id === 'act-create' && !(canCreateTasks && projectIsActive)) return false;
     if (!query.trim()) return true;
     const q = query.toLowerCase();
     return a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q);

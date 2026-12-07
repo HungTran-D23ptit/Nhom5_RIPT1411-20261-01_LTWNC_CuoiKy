@@ -5,6 +5,7 @@ import { PlaneDropdown } from './components/PlaneDropdown';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import PlaneAvatar from './components/PlaneAvatar';
+import { EMPTY_TASK_FILTERS } from 'src/features/kanban/taskList';
 
 export default function ViewsPage() {
   const {
@@ -13,9 +14,7 @@ export default function ViewsPage() {
     deleteView,
     columns,
     members,
-    setSelectedAssignee,
-    setSelectedPriority,
-    setActiveFilters,
+    taskFilters,
   } = useProject();
 
   const navigate = useNavigate();
@@ -36,18 +35,13 @@ export default function ViewsPage() {
   );
 
   const handleApplyAndOpenView = (view) => {
-    if (view.filters?.assignee) {
-      setSelectedAssignee(view.filters.assignee);
-    }
-    if (view.filters?.priority) {
-      setSelectedPriority(view.filters.priority);
-    }
-    if (view.filters?.state && view.filters.state !== 'all') {
-      setActiveFilters((prev) => ({
-        ...prev,
-        states: [view.filters.state],
-      }));
-    }
+    const { assignee, priority, state } = view.filters ?? {};
+    const status = columns.find(({ id }) => id === state)?.statusGroup;
+    taskFilters.setFilters({ ...EMPTY_TASK_FILTERS,
+      states: status ? [status] : [],
+      assignees: assignee && assignee !== 'all' ? [assignee] : [],
+      priorities: priority && priority !== 'all' ? [priority] : [],
+    });
     const targetRoute =
       view.layout === 'list'
         ? '/projects/list'

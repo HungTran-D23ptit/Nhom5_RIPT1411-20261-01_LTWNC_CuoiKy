@@ -1,14 +1,24 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getProjectTaskCalendarApi } from 'api/board.api';
+import { taskCalendarDay } from 'src/features/kanban/constants';
+import { kanbanErrorMessage } from 'src/features/kanban/errors';
+import { toIssue } from 'src/features/kanban/mappers';
+import { unwrapData } from 'src/features/shared/types/api';
 import { useProject } from './context/ProjectContext';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 
+const calendarDay = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const currentCalendarMonth = () => {
+  const [year, month] = taskCalendarDay().split('-').map(Number);
+  return new Date(year, month - 1, 1);
+};
+
 export default function CalendarPage() {
-  const { filteredIssues, columns, setActiveModalIssue, setIsCreateModalOpen } = useProject();
-  const [currentDate, setCurrentDate] = useState(() => new Date());
-  const todayIso = useMemo(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  }, []);
+  const { activeProjectId, taskDataRevision, canCreateTasks, filteredIssues, columns, setActiveModalIssue, setIsCreateModalOpen } = useProject();
+  const [currentDate, setCurrentDate] = useState(currentCalendarMonth);
+  const todayIso = taskCalendarDay();
+  const [result, setResult] = useState(null);
+  const [retry, setRetry] = useState(0);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -40,7 +50,7 @@ export default function CalendarPage() {
     for (let i = firstDayIndex - 1; i >= 0; i--) {
       const d = daysInPrevMonth - i;
       const prevDate = new Date(year, month - 1, d);
-      const iso = prevDate.toISOString().split('T')[0];
+      const iso = calendarDay(prevDate);
       days.push({ dayNumber: d, dateStr: iso, isCurrentMonth: false });
     }
 
@@ -52,29 +62,41 @@ export default function CalendarPage() {
     const remaining = (7 - (days.length % 7)) % 7;
     for (let i = 1; i <= remaining; i++) {
       const nextDate = new Date(year, month + 1, i);
-      const iso = nextDate.toISOString().split('T')[0];
+      const iso = calendarDay(nextDate);
       days.push({ dayNumber: i, dateStr: iso, isCurrentMonth: false });
     }
 
     return days;
   }, [year, month]);
 
-  const issuesByDate = useMemo(() => {
-    const map = {};
-    filteredIssues.forEach((iss) => {
-      if (iss.dueDate) {
-        if (!map[iss.dueDate]) map[iss.dueDate] = [];
-        map[iss.dueDate].push(iss);
+  const from = calendarDays[0].dateStr;
+  const to = calendarDays.at(-1).dateStr;
+  const key = `${activeProjectId}:${from}:${to}:${taskDataRevision}:${retry}`;
+  const current = result?.key === key ? result : null;
+  useEffect(() => {
+    if (!activeProjectId) return;
+    const controller = new AbortController();
+    const load = async () => {
+      const issues = new Map();
+      let totalPages = 1;
+      for (let page = 1; page <= totalPages; page++) {
+        const response = await getProjectTaskCalendarApi(activeProjectId, { from, to, page, limit: 100 }, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const { items, meta } = unwrapData(response.data);
+        for (const item of items) issues.set(item.id, toIssue(item));
+        totalPages = meta.totalPages;
       }
-    });
-    return map;
-  }, [filteredIssues]);
+      setResult({ key, issues: [...issues.values()] });
+    };
+    load().catch((error) => { if (!controller.signal.aborted) setResult({ key, error }); });
+    return () => controller.abort();
+  }, [activeProjectId, from, to, key]);
 
   const unscheduledIssues = filteredIssues.filter((i) => !i.dueDate);
 
   const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
   const nextMonth = () => setCurrentDate(new Date(year, month + 1, 1));
-  const resetToToday = () => setCurrentDate(new Date());
+  const resetToToday = () => setCurrentDate(currentCalendarMonth());
 
   return (
     <div className="h-full flex flex-col bg-[#f8fafc] dark:bg-[#0c111d] overflow-hidden select-none">
@@ -108,10 +130,10 @@ export default function CalendarPage() {
 
         <div className="flex items-center gap-2">
           <span className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-            {filteredIssues.length} thẻ ({unscheduledIssues.length} chưa xếp ngày)
+            {current?.issues?.length ?? 0} công việc trong lịch
           </span>
 
-          <button
+          {canCreateTasks && <button
             onClick={() => setIsCreateModalOpen(true)}
             className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0"
           >
@@ -123,9 +145,13 @@ export default function CalendarPage() {
               />
             </svg>
             <span>Tạo thẻ mới</span>
-          </button>
+          </button>}
         </div>
       </div>
+
+      {activeProjectId && !current && <p role="status" className="p-2 text-sm">Đang tải lịch công việc…</p>}
+      {current?.error && <p role="alert" className="p-2 text-sm text-red-600">{kanbanErrorMessage(current.error)} <button type="button" className="underline" onClick={() => setRetry(retry + 1)}>Thử lại</button></p>}
+      {current?.issues?.length === 0 && <p className="p-2 text-sm text-slate-500">Chưa có công việc trong khoảng ngày này.</p>}
 
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-1 flex flex-col overflow-y-auto">
@@ -137,7 +163,7 @@ export default function CalendarPage() {
 
           <div className="flex-1 grid grid-cols-7 grid-rows-5 gap-px bg-[#e2e8f0] dark:bg-[#1e293b] auto-rows-fr">
             {calendarDays.map((cell, idx) => {
-              const cellIssues = issuesByDate[cell.dateStr] || [];
+              const cellIssues = current?.issues?.filter((issue) => (issue.startDate || issue.dueDate) <= cell.dateStr && issue.dueDate >= cell.dateStr) ?? [];
               const isToday = cell.dateStr === todayIso;
 
               return (
@@ -169,10 +195,11 @@ export default function CalendarPage() {
                     {cellIssues.map((iss) => {
                       const col = columns.find((c) => c.id === iss.columnId);
                       return (
-                        <div
+                        <button
+                          type="button"
                           key={iss.id}
                           onClick={() => setActiveModalIssue(iss)}
-                          className="px-1.5 py-1 rounded-md border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] hover:border-[#3f76ff] shadow-2xs cursor-pointer transition-all flex items-center gap-1.5 min-w-0"
+                          className="w-full px-1.5 py-1 rounded-md border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] hover:border-[#3f76ff] shadow-2xs cursor-pointer transition-all flex items-center gap-1.5 min-w-0 text-left"
                         >
                           <span className="shrink-0 scale-75">
                             <PlanePriorityIcon priority={iss.priority} />
@@ -186,7 +213,7 @@ export default function CalendarPage() {
                           {col && (
                             <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[#3f76ff]" />
                           )}
-                        </div>
+                        </button>
                       );
                     })}
                   </div>

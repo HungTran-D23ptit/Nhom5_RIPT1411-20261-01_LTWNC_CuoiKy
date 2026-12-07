@@ -2,7 +2,7 @@ import type { Activity, ActivityFilterState, ActivityQuery } from './types';
 
 /** Known activity actions → Vietnamese labels for filters and list chips. */
 export const ACTION_LABELS: Record<string, string> = {
-  TASK_CREATED: 'Tạo task',
+  TASK_CREATED: 'Đã tạo công việc',
   TASK_ASSIGNED: 'Gán task',
   TASK_REASSIGNED: 'Đổi người phụ trách',
   TASK_MOVED: 'Di chuyển task',

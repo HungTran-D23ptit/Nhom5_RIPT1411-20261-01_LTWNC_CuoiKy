@@ -15,15 +15,18 @@ export const stopTimer = (projectId, taskId, note) =>
 export const deleteTimeEntry = (projectId, taskId, entryId) =>
   axios.delete(`${taskPath(projectId, taskId)}/time-entries/${encodeURIComponent(entryId)}`, quiet);
 export const getMyRunningTimer = (projectId) => axios.get(`${project(projectId)}/time-entries/running`, quiet);
-export const getProjectTimeSummary = (projectId) => axios.get(`${project(projectId)}/time-entries/summary`, quiet);
+export const getProjectTimeSummary = (projectId, config = {}) =>
+  axios.get(`${project(projectId)}/time-entries/summary`, { ...quiet, ...config });
 
 // ---- 41–43. Dependencies ----
-export const getDependencies = (projectId, taskId) => axios.get(`${taskPath(projectId, taskId)}/dependencies`, quiet);
+export const getDependencies = (projectId, taskId, config = {}) =>
+  axios.get(`${taskPath(projectId, taskId)}/dependencies`, { ...config, ...quiet });
 export const setDependencies = (projectId, taskId, prerequisiteTaskIds) =>
   axios.put(`${taskPath(projectId, taskId)}/dependencies`, { prerequisiteTaskIds }, quiet);
 export const removeDependency = (projectId, taskId, prerequisiteTaskId) =>
   axios.delete(`${taskPath(projectId, taskId)}/dependencies/${encodeURIComponent(prerequisiteTaskId)}`, quiet);
-export const listBlockedTasks = (projectId) => axios.get(`${project(projectId)}/dependencies/blocked`, quiet);
+export const listBlockedTasks = (projectId, config = {}) =>
+  axios.get(`${project(projectId)}/dependencies/blocked`, { ...quiet, ...config });
 export const listDependencyIssues = (projectId) => axios.get(`${project(projectId)}/dependencies/issues`, quiet);
 
 // ---- 44. Blockers ----

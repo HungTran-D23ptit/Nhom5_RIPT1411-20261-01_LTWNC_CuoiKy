@@ -1,301 +1,378 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { AdjustmentsHorizontalIcon, ArrowPathIcon, ChevronRightIcon, PlusIcon } from '@heroicons/react/20/solid';
+import { toast } from 'sonner';
+import { AddColumnForm } from 'src/features/kanban/components/AddColumnForm';
+import { DeleteColumnDialog } from 'src/features/kanban/components/DeleteColumnDialog';
+import { KanbanColumnHeader } from 'src/features/kanban/components/KanbanColumnHeader';
+import { KanbanBoardSkeleton, KanbanStateView } from 'src/features/kanban/components/KanbanStateView';
+import { ManageColumnsModal } from 'src/features/kanban/components/ManageColumnsModal';
+import { MoveTaskDialog } from 'src/features/kanban/components/MoveTaskDialog';
+import { control, moveColumnId } from 'src/features/kanban/components/columnControls';
+import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
+import { taskCalendarDay } from 'src/features/kanban/constants';
+import { isDependencyBlocked } from 'src/features/kanban/taskPlacement';
 import { useProject } from './context/ProjectContext';
 import { PlaneIssueCard } from './components/PlaneIssueCard';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
+import { useWorkTaskBadges } from './components/work-task/useWorkTaskBadges';
+
+function columnsOf(rows) {
+  const byColumn = new Map();
+  for (const issue of rows) {
+    if (!byColumn.has(issue.columnId)) byColumn.set(issue.columnId, []);
+    byColumn.get(issue.columnId).push(issue);
+  }
+  return byColumn;
+}
 
 export default function KanbanPage() {
+  const { activeProjectId } = useProject();
+  return <KanbanBoard key={activeProjectId} />;
+}
+
+function KanbanBoard() {
   const navigate = useNavigate();
   const {
-    activeProjectId,
-    columns,
-    filteredIssues,
-    moveTask,
-    addColumn,
-    deleteColumn,
-    createIssue,
+    activeProjectId, boardStatus, boardError, boardRevision, taskDataRevision = boardRevision, columnMeta, isRefreshing, unmappedTaskCount,
+    columns, issues, filteredIssues, moveTask, refreshBoard, loadMoreColumn, createColumn, renameColumn,
+    reorderColumns, deleteColumnWithMove, isManagingColumns, isPlacingTask, canManageColumns, isReadOnly, canWriteTasks, canCreateTasks,
+    canPlaceTask, checkPlacementAccess, orderBy, setOrderBy,
+    taskFilters, boardMatches, taskRowsLoading, taskRowsError, retryTaskRows,
+    setActiveProjectId, setCreateDefaultColumnId, setIsCreateModalOpen, createIssue,
   } = useProject();
+  const { filters, filterCount, dueDateError, clearFilters } = taskFilters;
+  const hasFilters = filterCount > 0;
+  const badges = useWorkTaskBadges(taskDataRevision && ![401, 403, 404].includes(errorStatus(boardError)) ? activeProjectId : '', taskDataRevision);
+  const [collapsed, setCollapsed] = useState([]);
+  const drag = useRef(null);
+  const [dragging, setDragging] = useState(false);
+  const [dropTarget, setDropTarget] = useState(null);
+  const [moveDialog, setMoveDialog] = useState(null);
+  const [addingColumn, setAddingColumn] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+  const [quickColumnId, setQuickColumnId] = useState(null);
+  const [moreMatches, setMoreMatches] = useState(null);
+  const checkedSnapshot = useRef(null);
+  const controlsDisabled = isManagingColumns || isPlacingTask || isRefreshing || boardStatus !== 'success';
+  const visibleCards = useMemo(() => columnsOf(filteredIssues), [filteredIssues]);
+  const boardCards = useMemo(() => columnsOf(issues), [issues]);
+  const loadNext = useRef(loadMoreColumn);
+  loadNext.current = loadMoreColumn;
 
-  const [collapsedCols, setCollapsedCols] = useState([]);
-  const [dragOverCol, setDragOverCol] = useState(null);
-  const [newColTitle, setNewColTitle] = useState('');
-  const [isAddingCol, setIsAddingCol] = useState(false);
-  const [quickAddingCol, setQuickAddingCol] = useState(null);
-  const [quickTitle, setQuickTitle] = useState('');
+  useEffect(() => {
+    if (!boardMatches || controlsDisabled || Object.values(columnMeta).some(({ loadingMore }) => loadingMore)) return;
+    const column = columns.find(({ id }) => {
+      const count = boardMatches.counts.get(id) ?? 0;
+      const requested = moreMatches?.filters === filters ? moreMatches.targets[id] : undefined;
+      const shown = visibleCards.get(id)?.length ?? 0;
+      const meta = columnMeta[id];
+      return !collapsed.includes(id) && shown < Math.min(count, requested ?? 1) && meta?.nextCursor && !meta.error;
+    });
+    if (column) void loadNext.current(column.id);
+  }, [boardMatches, collapsed, columnMeta, columns, controlsDisabled, filters, moreMatches, visibleCards]);
 
-  const toggleCollapse = (colId) => {
-    setCollapsedCols((prev) =>
-      prev.includes(colId) ? prev.filter((id) => id !== colId) : [...prev, colId]
-    );
-  };
+  const hasMissingCards = boardMatches && columns.some(({ id }) => (
+    !columnMeta[id]?.nextCursor && !columnMeta[id]?.error && (boardMatches.counts.get(id) ?? 0) > (visibleCards.get(id)?.length ?? 0)
+  ));
+  useEffect(() => {
+    if (!hasMissingCards || controlsDisabled || checkedSnapshot.current === filters) return;
+    checkedSnapshot.current = filters;
+    void refreshBoard();
+  }, [controlsDisabled, filters, hasMissingCards, refreshBoard]);
 
-  const handleDragOver = (e, colId) => {
-    e.preventDefault();
-    if (dragOverCol !== colId) {
-      setDragOverCol(colId);
-    }
-  };
+  useEffect(() => {
+    drag.current = null;
+    setDragging(false);
+    setDropTarget(null);
+  }, [boardRevision, canWriteTasks, filters, orderBy]);
 
-  const handleDragLeave = (e, colId) => {
-    e.preventDefault();
-    if (dragOverCol === colId) {
-      setDragOverCol(null);
-    }
-  };
-
-  const handleDrop = (e, colId) => {
-    e.preventDefault();
-    const issueId = e.dataTransfer.getData('text/plain');
-    if (issueId) {
-      moveTask(issueId, colId);
-    }
-    setDragOverCol(null);
-  };
-
-  const handleAddColumn = (e) => {
-    e.preventDefault();
-    if (newColTitle.trim()) {
-      addColumn(newColTitle.trim());
-      setNewColTitle('');
-      setIsAddingCol(false);
-    }
-  };
-
-  const handleQuickAdd = (colId) => {
-    if (quickTitle.trim()) {
-      createIssue({
-        title: quickTitle.trim(),
-        columnId: colId,
-        priority: 'medium',
-      });
-      setQuickTitle('');
-      setQuickAddingCol(null);
-    }
-  };
-
-  if (!activeProjectId && columns.length === 0) {
-    return (
-      <div className="h-full w-full flex items-center justify-center p-6 bg-[#f8fafc] dark:bg-[#0c111d]">
-        <div className="max-w-md text-center space-y-3 rounded-2xl border border-dashed border-[#cbd5e1] dark:border-[#334155] p-8 bg-white dark:bg-[#131b2e]">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
-            Chưa có dự án nào được chọn
-          </h3>
-          <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-            Hãy tạo workspace và dự án mới hoặc chọn một dự án hiện có để bắt đầu sử dụng bảng Kanban.
-          </p>
-          <button
-            type="button"
-            onClick={() => navigate('/projects/home')}
-            className="px-4 py-2 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold cursor-pointer"
-          >
-            Đi tới Trang chủ & Dự án
-          </button>
-        </div>
-      </div>
-    );
+  const goToProjects = () => navigate('/projects/home');
+  if (!activeProjectId) {
+    return <KanbanStateView title="Chưa có dự án nào được chọn" message="Chọn hoặc tạo dự án để bắt đầu sử dụng bảng Kanban." actionLabel="Đi tới trang dự án" onAction={goToProjects} />;
+  }
+  if (boardStatus === 'idle' || boardStatus === 'loading') return <KanbanBoardSkeleton />;
+  if (boardStatus === 'error' && columns.length === 0) {
+    const forbidden = errorStatus(boardError) === 403;
+    return <KanbanStateView isError title={forbidden ? 'Bạn không có quyền xem bảng của dự án này' : 'Không tải được bảng Kanban'}
+      message={forbidden ? 'Chọn một dự án mà bạn là thành viên.' : kanbanErrorMessage(boardError)}
+      actionLabel={forbidden ? 'Về trang dự án' : 'Thử lại'} onAction={forbidden ? goToProjects : refreshBoard} />;
+  }
+  const filterErrorStatus = errorStatus(taskRowsError);
+  if ([401, 403, 404].includes(filterErrorStatus)) {
+    return <KanbanStateView isError title="Không tải được công việc của dự án"
+      message={kanbanErrorMessage(taskRowsError, 'Bạn không có quyền xem công việc của dự án này.')}
+      actionLabel={filterErrorStatus === 401 ? 'Thử lại' : 'Về trang dự án'}
+      onAction={filterErrorStatus === 401 ? retryTaskRows : goToProjects} />;
   }
 
-  return (
-    <div className="h-full w-full overflow-x-auto p-4 lg:p-6 bg-[#f8fafc] dark:bg-[#0c111d] select-none">
-      <div className="flex h-full items-start gap-3.5">
-        {columns.map((col) => {
-          const colIssues = filteredIssues.filter((i) => i.columnId === col.id);
-          const isOverWip = col.wipLimit && colIssues.length > col.wipLimit;
-          const isOver = dragOverCol === col.id;
-          const isQuickAdding = quickAddingCol === col.id;
-          const isCollapsed = collapsedCols.includes(col.id);
+  const canEditBoard = canManageColumns;
+  const canEditTasks = canWriteTasks && !controlsDisabled;
+  const manual = orderBy === 'manual';
+  const canAddTasks = canCreateTasks && !controlsDisabled;
+  const showEmpty = !hasFilters && !unmappedTaskCount && columns.every((col) => !columnMeta[col.id]?.taskCount);
+  const matchedUnmapped = hasFilters ? boardMatches?.unmapped ?? 0 : unmappedTaskCount;
+  const columnToDelete = columns.find((col) => col.id === deletingId);
 
-          if (isCollapsed) {
+  const endDrag = () => {
+    drag.current = null;
+    setDragging(false);
+    setDropTarget(null);
+  };
+
+  const startDrag = (event, task) => {
+    drag.current = { id: task.id, version: task.version, columnId: task.columnId };
+    event.dataTransfer.setData('text/plain', task.id);
+    event.dataTransfer.effectAllowed = 'move';
+    setDragging(true);
+  };
+
+  const activeDragTask = () => {
+    const source = drag.current;
+    if (!source || !canEditTasks || !manual) return null;
+    const task = issues.find(({ id }) => id === source.id);
+    return task && task.version === source.version && task.columnId === source.columnId && canPlaceTask(task) ? task : null;
+  };
+
+  const dropHandlers = (column, getAnchor) => ({
+    onDragOver: (event) => {
+      const task = activeDragTask();
+      if (!task) return;
+      const beforeTaskId = getAnchor(event, task);
+      if (beforeTaskId === undefined) { setDropTarget(null); return; }
+      const blocked = isDependencyBlocked(task, column, badges.get(task.id)?.blocked);
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = blocked ? 'none' : 'move';
+      setDropTarget((prev) => prev?.columnId === column.id && prev.beforeTaskId === beforeTaskId && prev.blocked === blocked
+        ? prev : { columnId: column.id, beforeTaskId, blocked });
+    },
+    onDrop: (event) => {
+      const task = activeDragTask();
+      if (!task) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const beforeTaskId = getAnchor(event, task);
+      endDrag();
+      const blocked = badges.get(task.id)?.blocked;
+      if (beforeTaskId !== undefined && !isDependencyBlocked(task, column, blocked)) {
+        void moveTask(task.id, column.id, { beforeTaskId, blocked });
+      }
+    },
+  });
+
+  const openMoveDialog = (task) => {
+    const dialog = { taskId: task.id };
+    setMoveDialog(dialog);
+    if (canPlaceTask(task) === undefined) {
+      void checkPlacementAccess(task).catch((error) => {
+        setMoveDialog((current) => current === dialog ? { ...dialog, error: kanbanErrorMessage(error) } : current);
+      });
+    }
+  };
+  const moveDialogTask = issues.find(({ id }) => id === moveDialog?.taskId);
+  const toggleCollapse = (id) => setCollapsed((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
+  const changeOrder = async (id, direction) => {
+    try {
+      await reorderColumns(moveColumnId(columns.map((col) => col.id), id, direction));
+    } catch (err) {
+      toast.error(kanbanErrorMessage(err));
+    }
+  };
+
+  return (
+    <section aria-label="Bảng Kanban" onKeyDown={(event) => { if (event.key === 'Escape' && drag.current) endDrag(); }}
+      className="flex h-full min-h-0 w-full flex-col bg-[#f8fafc] text-slate-900 dark:bg-[#0c111d] dark:text-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 lg:px-6">
+        {isReadOnly && <p className="rounded-md bg-amber-100 px-2.5 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">Dự án đã đóng, chỉ được xem.</p>}
+        {showEmpty && !boardError && (
+          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <span>Chưa có công việc nào.</span>
+            {canAddTasks && <button type="button" className="cursor-pointer font-medium text-blue-600 hover:underline dark:text-blue-400"
+              onClick={() => { setCreateDefaultColumnId(columns.find((col) => col.statusGroup === 'TODO')?.id || ''); setIsCreateModalOpen(true); }}>Tạo công việc</button>}
+          </div>
+        )}
+        {matchedUnmapped > 0 && (
+          <p className="rounded-md bg-blue-50 px-2.5 py-1.5 text-xs text-blue-900 dark:bg-blue-950 dark:text-blue-200">
+            Có {matchedUnmapped} công việc chưa được ánh xạ vào cột. <Link className="font-semibold underline" to="/projects/list" onClick={() => setActiveProjectId(activeProjectId)}>Xem danh sách</Link>
+          </p>
+        )}
+        {hasFilters && taskRowsLoading && <p role="status" className="text-xs text-slate-500">Đang lọc công việc…</p>}
+        {hasFilters && (dueDateError || taskRowsError) && <p role="alert" className="text-xs text-red-700 dark:text-red-300">
+          {dueDateError || kanbanErrorMessage(taskRowsError)}{' '}
+          <button type="button" className="underline" onClick={dueDateError ? clearFilters : retryTaskRows}>{dueDateError ? 'Xóa bộ lọc' : 'Thử lại'}</button>
+        </p>}
+        {hasFilters && boardMatches?.ids.size === 0 && <p role="status" className="text-xs text-slate-600 dark:text-slate-300">
+          Không có công việc phù hợp. <button type="button" className="font-semibold underline" onClick={clearFilters}>Xóa bộ lọc</button>
+        </p>}
+        {hasMissingCards && !isRefreshing && <p role="status" className="text-xs text-slate-600 dark:text-slate-300">
+          Danh sách thẻ vừa thay đổi. <button type="button" className="font-medium underline" onClick={() => { retryTaskRows(); void refreshBoard(); }}>Tải lại bảng</button>
+        </p>}
+        {boardError && (
+          <p role="alert" className="rounded-md bg-red-50 px-2.5 py-1.5 text-xs text-red-800 dark:bg-red-950 dark:text-red-200">
+            {kanbanErrorMessage(boardError)} <button type="button" className="cursor-pointer font-semibold underline" onClick={refreshBoard}>Thử lại</button>
+          </p>
+        )}
+        {isPlacingTask || isRefreshing ? <span role="status" className="text-xs text-slate-500 dark:text-slate-400">{isPlacingTask ? 'Đang cập nhật vị trí thẻ…' : 'Đang cập nhật…'}</span> : null}
+        {canEditTasks && !manual && (
+          <button type="button" onClick={() => setOrderBy('manual')} className={`${control} text-blue-700 dark:text-blue-300`}>
+            Chọn thứ tự thủ công để kéo thẻ
+          </button>
+        )}
+        {canEditBoard && (
+          <button type="button" className={`${control} ml-auto border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900`}
+            disabled={controlsDisabled} onClick={() => setManaging(true)}>
+            <AdjustmentsHorizontalIcon className="size-4" /> Quản lý cột
+          </button>
+        )}
+      </div>
+      <div className="flex min-h-0 flex-1 items-start gap-3.5 overflow-x-auto p-4 lg:px-6">
+        {columns.map((col) => {
+          const meta = columnMeta[col.id];
+          const cards = visibleCards.get(col.id) ?? [];
+          const allCards = boardCards.get(col.id) ?? [];
+          const taskCount = meta?.taskCount ?? 0;
+          const matchingCount = boardMatches?.counts.get(col.id);
+          const count = hasFilters ? (boardMatches ? matchingCount ?? 0 : '…') : taskCount;
+          const remaining = hasFilters ? (matchingCount ?? 0) - cards.length : taskCount - allCards.length;
+          const canQuickAdd = canAddTasks && col.statusGroup === 'TODO';
+          const canDropAtEnd = !meta?.nextCursor && (!hasFilters || boardMatches !== null);
+          const highlighted = dropTarget?.columnId === col.id ? dropTarget : null;
+          if (collapsed.includes(col.id)) {
             return (
-              <div
-                key={col.id}
-                onClick={() => toggleCollapse(col.id)}
-                title={`Nhấn để mở rộng cột ${col.title}`}
-                className="w-11 shrink-0 flex flex-col items-center py-4 rounded-xl border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] cursor-pointer hover:border-[#3f76ff] transition-all max-h-full"
-              >
-                <PlaneStatusIcon columnId={col.id} className="w-4 h-4 mb-3" />
-                <span className="text-xs font-semibold text-[#64748b] dark:text-[#94a3b8] [writing-mode:vertical-lr] rotate-180 truncate">
-                  {col.title}
-                </span>
-                <span className="mt-3 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#e2e8f0] dark:bg-[#1e293b] text-[#475569] dark:text-[#94a3b8]">
-                  {colIssues.length}
-                </span>
-              </div>
+              <button key={col.id} type="button" onClick={() => toggleCollapse(col.id)} aria-label={`Mở rộng cột ${col.title}`}
+                className="flex max-h-full w-11 shrink-0 cursor-pointer flex-col items-center gap-3 rounded-xl border border-slate-200 bg-white py-3 text-xs hover:border-blue-500 dark:border-slate-800 dark:bg-[#131b2e]">
+                <ChevronRightIcon className="size-4 text-slate-500" />
+                <PlaneStatusIcon stateGroup={col.statusGroup} />
+                <span className="max-h-48 truncate font-semibold [writing-mode:vertical-rl]">{col.title}</span>
+                <span className="rounded-md bg-slate-100 px-1 font-mono text-[10px] dark:bg-slate-800">{count}</span>
+              </button>
             );
           }
-
           return (
-            <div
-              key={col.id}
-              onDragOver={(e) => handleDragOver(e, col.id)}
-              onDragLeave={(e) => handleDragLeave(e, col.id)}
-              onDrop={(e) => handleDrop(e, col.id)}
-              className={`flex w-80 shrink-0 flex-col rounded-xl border bg-[#f1f5f9]/50 p-3 transition-all dark:bg-[#131b2e]/40 max-h-full ${
-                isOver
-                  ? 'border-[#3f76ff] bg-[#3f76ff]/5 ring-2 ring-[#3f76ff]/20 dark:border-[#3f76ff]'
-                  : 'border-[#e2e8f0] dark:border-[#1e293b]'
-              }`}
-            >
-              <div className="mb-3 flex items-center justify-between px-1">
-                <div className="flex items-center gap-2">
-                  <PlaneStatusIcon columnId={col.id} className="w-4 h-4" />
-                  <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                    {col.title}
-                  </h3>
-                  <span
-                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-mono font-medium ${
-                      isOverWip
-                        ? 'bg-[#fee2e2] text-[#ef4444] dark:bg-[#450a0a] dark:text-[#f87171]'
-                        : 'bg-[#e2e8f0] text-[#64748b] dark:bg-[#1e293b] dark:text-[#94a3b8]'
-                    }`}
-                  >
-                    {colIssues.length}
-                    {col.wipLimit ? `/${col.wipLimit}` : ''}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => toggleCollapse(col.id)}
-                    title="Thu gọn cột"
-                    className="h-6 w-6 rounded-md flex items-center justify-center text-[#64748b] hover:bg-[#e2e8f0] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] dark:hover:text-white cursor-pointer transition-colors"
-                  >
-                    <svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd" />
-                    </svg>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setQuickAddingCol(col.id);
-                      setQuickTitle('');
-                    }}
-                    title="Tạo nhanh thẻ mới"
-                    className="h-6 w-6 rounded-md flex items-center justify-center text-[#64748b] hover:bg-[#e2e8f0] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] dark:hover:text-white cursor-pointer transition-colors"
-                  >
-                    <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" />
-                    </svg>
-                  </button>
-
-                  {columns.length > 3 && (
-                    <button
-                      onClick={() => deleteColumn(col.id)}
-                      title="Xóa cột này"
-                      className="h-6 w-6 rounded-md flex items-center justify-center text-[#64748b] hover:bg-[#fee2e2] hover:text-[#ef4444] dark:text-[#94a3b8] dark:hover:bg-[#450a0a] dark:hover:text-[#f87171] cursor-pointer transition-colors"
-                    >
-                      <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex flex-1 flex-col gap-2 overflow-y-auto min-h-[300px] pr-0.5">
-                {isQuickAdding && (
-                  <div className="rounded-xl border border-[#3f76ff] bg-white p-3 shadow-md dark:border-[#3f76ff] dark:bg-[#131b2e] animate-fade-in">
-                    <input
-                      type="text"
-                      autoFocus
-                      placeholder="Tiêu đề thẻ mới... (Nhấn Enter để tạo)"
-                      value={quickTitle}
-                      onChange={(e) => setQuickTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleQuickAdd(col.id);
-                        if (e.key === 'Escape') setQuickAddingCol(null);
-                      }}
-                      className="w-full text-xs font-medium text-[#0f172a] placeholder-[#94a3b8] focus:outline-hidden dark:text-white"
-                    />
-                    <div className="mt-2.5 flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setQuickAddingCol(null)}
-                        className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-[#64748b] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] cursor-pointer"
-                      >
-                        Hủy
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleQuickAdd(col.id)}
-                        className="rounded-lg bg-[#3f76ff] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#2b64f3] cursor-pointer"
-                      >
-                        Tạo thẻ
-                      </button>
+            <section key={col.id} aria-label={col.title}
+              onDragLeave={(event) => {
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                  setDropTarget((prev) => prev?.columnId === col.id ? null : prev);
+                }
+              }}
+              className={`relative flex max-h-full w-80 shrink-0 flex-col rounded-xl border bg-slate-100/70 p-3 dark:bg-[#131b2e]/50 ${highlighted?.blocked ? 'border-amber-500' : highlighted ? 'border-blue-500' : 'border-slate-200 dark:border-slate-800'}`}>
+              <KanbanColumnHeader column={col} columns={columns} count={count} canManage={canEditBoard} disabled={controlsDisabled}
+                canAddTask={canQuickAdd} onAddTask={() => setQuickColumnId(col.id)} onCollapse={() => toggleCollapse(col.id)}
+                onRename={renameColumn} onMove={changeOrder} onDelete={() => setDeletingId(col.id)} />
+              {highlighted?.blocked && <p role="status" className="pointer-events-none absolute inset-x-3 top-10 z-10 rounded bg-amber-100 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">Công việc còn tiền đề chưa hoàn thành.</p>}
+              <div className="flex min-h-24 flex-col overflow-y-auto pr-0.5">
+                {canQuickAdd && quickColumnId === col.id && <QuickTaskForm onCreate={(data) => createIssue({ ...data, columnId: col.id })} onClose={() => setQuickColumnId(null)} />}
+                {cards.map((issue) => {
+                  const allowed = canEditTasks ? canPlaceTask(issue) : false;
+                  const markBefore = highlighted && !highlighted.blocked && highlighted.beforeTaskId === issue.id;
+                  const index = allCards.findIndex(({ id }) => id === issue.id);
+                  const nextCard = (draggedId) => allCards.slice(index + 1).find(({ id }) => id !== draggedId);
+                  const markAfter = highlighted?.beforeTaskId && !highlighted.blocked &&
+                    highlighted.beforeTaskId === nextCard(drag.current?.id)?.id && !cards.some(({ id }) => id === highlighted.beforeTaskId);
+                  return (
+                    <div key={issue.id} className="relative py-1" {...dropHandlers(col, (event, task) => {
+                      if (issue.id === task.id) return;
+                      const bounds = event.currentTarget.getBoundingClientRect();
+                      if (event.clientY < bounds.top + bounds.height / 2) return issue.id;
+                      const next = nextCard(task.id);
+                      return next?.id ?? (canDropAtEnd ? null : undefined);
+                    })}>
+                      {markBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded bg-blue-600" />}
+                      <PlaneIssueCard issue={issue} badge={badges.get(issue.id)} canWrite={canEditTasks}
+                        onDragStart={allowed && manual ? (event) => startDrag(event, issue) : undefined} onDragEnd={endDrag}
+                        onCheckMove={allowed === undefined ? () => { if (!drag.current) void checkPlacementAccess(issue).catch(() => {}); } : undefined}
+                        onMove={allowed !== false ? () => openMoveDialog(issue) : undefined} />
+                      {markAfter && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded bg-blue-600" />}
                     </div>
+                  );
+                })}
+                {!cards.length && (!canQuickAdd || quickColumnId !== col.id) && (
+                  <div {...(canDropAtEnd ? dropHandlers(col, () => null) : {})}
+                    className={`rounded-lg border border-dashed px-3 py-7 text-center text-xs text-slate-500 dark:text-slate-400 ${highlighted && !highlighted.blocked ? 'border-blue-500 bg-blue-50 dark:bg-blue-950' : 'border-slate-300 dark:border-slate-700'}`}>
+                    {dragging && canDropAtEnd ? 'Thả vào cột này' : hasFilters
+                      ? (boardMatches ? (matchingCount ? 'Thẻ phù hợp chưa được tải' : 'Không có thẻ khớp trong cột') : 'Chờ kết quả lọc')
+                      : 'Không có thẻ nào'}
                   </div>
                 )}
-
-                {colIssues.map((issue) => (
-                  <PlaneIssueCard key={issue.id} issue={issue} />
-                ))}
-
-                {colIssues.length === 0 && !isQuickAdding && (
-                  <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#cbd5e1] py-8 text-center dark:border-[#334155]">
-                    <p className="text-xs text-[#94a3b8]">Không có thẻ nào</p>
-                  </div>
-                )}
+                {dragging && canDropAtEnd && cards.length > 0 && <div {...dropHandlers(col, () => null)}
+                  className={`min-h-8 rounded border border-dashed px-2 py-1.5 text-center text-xs ${highlighted && highlighted.beforeTaskId === null && !highlighted.blocked ? 'border-blue-500 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200' : 'border-slate-300 text-slate-500 dark:border-slate-700 dark:text-slate-400'}`}>Cuối cột</div>}
               </div>
-
-              <button
-                onClick={() => {
-                  setQuickAddingCol(col.id);
-                  setQuickTitle('');
-                }}
-                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium text-[#64748b] hover:bg-[#e2e8f0]/60 hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] dark:hover:text-[#f8fafc] cursor-pointer transition-colors"
-              >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" />
-                </svg>
-                <span>Tạo thẻ mới</span>
-              </button>
-            </div>
+              {meta?.error && <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{kanbanErrorMessage(meta.error)}</p>}
+              {meta?.nextCursor && (!hasFilters || remaining > 0) && (
+                <button type="button" className={`${control} mt-2 w-full border border-slate-200 dark:border-slate-800`}
+                  disabled={meta.loadingMore || controlsDisabled} onClick={() => {
+                    if (hasFilters) setMoreMatches((previous) => ({ filters, targets: {
+                      ...(previous?.filters === filters ? previous.targets : {}), [col.id]: cards.length + 1,
+                    } }));
+                    // A failed cursor request needs an explicit retry before automatic loading can continue.
+                    if (!hasFilters || meta.error) void loadMoreColumn(col.id);
+                  }}>
+                  {meta.loadingMore
+                    ? <><ArrowPathIcon aria-hidden="true" className="size-4 animate-spin" /> Đang tải…</>
+                    : `${hasFilters ? 'Tải thêm kết quả' : 'Tải thêm'} (còn ${Math.max(0, remaining)})`}
+                </button>
+              )}
+              {canQuickAdd && quickColumnId !== col.id && (
+                <button type="button" className={`${control} mt-1 w-full text-slate-600 dark:text-slate-300`} onClick={() => setQuickColumnId(col.id)}>
+                  <PlusIcon className="size-4" /> Tạo thẻ mới
+                </button>
+              )}
+            </section>
           );
         })}
-
-        <div className="w-72 shrink-0">
-          {isAddingCol ? (
-            <form
-              onSubmit={handleAddColumn}
-              className="rounded-xl border border-[#e2e8f0] bg-white p-3.5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e]"
-            >
-              <input
-                type="text"
-                autoFocus
-                value={newColTitle}
-                onChange={(e) => setNewColTitle(e.target.value)}
-                placeholder="Tên cột mới..."
-                className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-1.5 text-xs text-[#0f172a] focus:border-[#3f76ff] focus:outline-hidden dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-white"
-              />
-              <div className="mt-2.5 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddingCol(false)}
-                  className="rounded-lg px-2.5 py-1 text-xs text-[#64748b] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#3f76ff] px-3 py-1 text-xs font-semibold text-white hover:bg-[#2b64f3] cursor-pointer"
-                >
-                  Thêm cột
-                </button>
-              </div>
-            </form>
-          ) : (
-            <button
-              onClick={() => setIsAddingCol(true)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#cbd5e1] bg-transparent py-3 text-xs font-medium text-[#64748b] hover:border-[#3f76ff] hover:text-[#3f76ff] dark:border-[#334155] dark:text-[#94a3b8] dark:hover:border-[#3f76ff] cursor-pointer transition-colors"
-            >
-              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" />
-              </svg>
-              <span>Thêm cột</span>
-            </button>
-          )}
-        </div>
+        {canEditBoard && (
+          <div className="w-72 shrink-0">
+            {addingColumn
+              ? <AddColumnForm columns={columns} disabled={controlsDisabled} onAdd={createColumn} onClose={() => setAddingColumn(false)} />
+              : <button type="button" onClick={() => setAddingColumn(true)} disabled={controlsDisabled}
+                  className={`${control} w-full border border-dashed border-slate-300 py-2.5 text-slate-600 dark:border-slate-700 dark:text-slate-300`}>
+                  <PlusIcon className="size-4" /> Thêm cột
+                </button>}
+          </div>
+        )}
       </div>
-    </div>
+      {moveDialogTask && <MoveTaskDialog key={moveDialogTask.id} task={moveDialogTask} columns={columns} visibleCards={visibleCards} manual={manual}
+        blocked={badges.get(moveDialogTask.id)?.blocked} allowed={canEditTasks ? canPlaceTask(moveDialogTask) : false} error={moveDialog.error}
+        onClose={() => setMoveDialog(null)} onMove={(columnId, beforeTaskId) => {
+          setMoveDialog(null);
+          void moveTask(moveDialogTask.id, columnId, { beforeTaskId, blocked: badges.get(moveDialogTask.id)?.blocked });
+        }} />}
+      {managing && canManageColumns && <ManageColumnsModal columns={columns} disabled={controlsDisabled} onClose={() => setManaging(false)}
+        onRename={renameColumn} onReorder={reorderColumns} onDelete={(column) => setDeletingId(column.id)} />}
+      {columnToDelete && <DeleteColumnDialog key={columnToDelete.id} column={columnToDelete} columns={columns}
+        taskCount={columnMeta[columnToDelete.id]?.taskCount ?? 0} disabled={controlsDisabled || !canManageColumns}
+        onClose={() => setDeletingId(null)} onDelete={deleteColumnWithMove} />}
+    </section>
+  );
+}
+
+function QuickTaskForm({ onCreate, onClose }) {
+  const [title, setTitle] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [saving, setSaving] = useState(false);
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!title.trim() || !dueDate || saving) return;
+    setSaving(true);
+    if (await onCreate({ title: title.trim(), dueDate })) onClose();
+    else setSaving(false);
+  };
+  return (
+    <form onSubmit={submit} className="rounded-lg border border-blue-400 bg-white p-2.5 dark:bg-[#131b2e]">
+      <input aria-label="Tiêu đề thẻ mới" autoFocus value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)}
+        onKeyDown={(event) => { if (event.key === 'Escape' && !saving) onClose(); }}
+        className="w-full rounded-sm text-sm outline-hidden" placeholder="Tiêu đề thẻ mới" readOnly={saving} />
+      <label className="mt-2 block text-xs text-slate-600 dark:text-slate-300">
+        Hạn chót
+        <input type="date" required min={taskCalendarDay()} value={dueDate} onChange={(event) => setDueDate(event.target.value)} disabled={saving}
+          className="mt-1 block w-full rounded-md border border-slate-200 px-2 py-1 text-xs dark:border-slate-700" />
+      </label>
+      <div className="mt-2 flex justify-end gap-1">
+        <button type="button" className={control} onClick={onClose} disabled={saving}>Hủy</button>
+        <button type="submit" className={`${control} text-blue-600 dark:text-blue-400`} disabled={saving || !title.trim() || !dueDate}>{saving ? 'Đang tạo…' : 'Tạo thẻ'}</button>
+      </div>
+    </form>
   );
 }

@@ -1,43 +1,63 @@
-import { useCallback, useEffect, useState } from 'react';
-import { getProjectTimeSummary, listBlockedTasks } from 'api/work';
+import { useEffect, useState } from 'react';
+import { getProjectAlertsApi } from 'api/board.api';
+import { getProjectTimeSummary } from 'api/work';
+import { errorStatus } from 'src/features/kanban/errors';
+import { unwrapData } from 'src/features/shared/types/api';
 
-/**
- * Nhãn trên thẻ Kanban/danh sách (đã thống nhất với phần Task):
- * - "Bị chặn": task còn tiền đề chưa xong (ưu tiên hiển thị trước)
- * - "Đang bấm giờ": task có phiên bấm giờ đang chạy (kèm ai đang bấm)
- * Gọi 2 API cấp dự án, không gọi theo từng thẻ.
- * Trả về { badges: Map<taskId, { blocked, blockingTaskIds, runningUserIds }>, reload }.
- */
-export function useWorkTaskBadges(projectId) {
-  const [badges, setBadges] = useState(() => new Map());
+const noBadges = new Map();
+let hasTimeSummaryRoute = true;
 
-  const reload = useCallback(async () => {
-    if (!projectId) {
-      setBadges(new Map());
-      return;
+async function loadBlockedTasks(projectId, signal) {
+  const blocked = [];
+  let page = 1;
+  let hasNextPage;
+  do {
+    const { data } = await getProjectAlertsApi(projectId, { type: 'BLOCKED', page, limit: 100 }, { signal });
+    const alerts = unwrapData(data);
+    blocked.push(...alerts.items);
+    hasNextPage = alerts.meta.hasNextPage ?? page < alerts.meta.totalPages;
+    page++;
+  } while (hasNextPage && !signal.aborted);
+  return blocked;
+}
+
+async function loadTimeSummary(projectId, signal) {
+  if (!hasTimeSummaryRoute) return [];
+  try {
+    const { data } = await getProjectTimeSummary(projectId, { signal });
+    return unwrapData(data)?.tasks ?? [];
+  } catch (error) {
+    // A missing route applies to every project on this Gateway. Retry other errors on refresh.
+    if (errorStatus(error) === 404 && typeof error.message === 'string' && error.message.startsWith('Cannot GET ')) {
+      hasTimeSummaryRoute = false;
     }
-    try {
-      const [blocked, summary] = await Promise.all([listBlockedTasks(projectId), getProjectTimeSummary(projectId)]);
-      const next = new Map();
-      for (const view of blocked.data || []) {
-        next.set(view.taskId, { blocked: true, blockingTaskIds: view.blockingTaskIds, runningUserIds: [] });
-      }
-      for (const task of summary.data?.tasks || []) {
-        const runningUserIds = task.byUser.filter((u) => u.running).map((u) => u.userId);
-        if (!runningUserIds.length) continue;
-        const current = next.get(task.taskId) || { blocked: false, blockingTaskIds: [] };
-        next.set(task.taskId, { ...current, runningUserIds });
-      }
-      setBadges(next);
-    } catch {
-      // Nhãn là phụ: lỗi mạng/quyền thì không hiện nhãn, không làm hỏng bảng.
-      setBadges(new Map());
-    }
-  }, [projectId]);
+    return [];
+  }
+}
+
+export function useWorkTaskBadges(projectId, boardRevision) {
+  const [result, setResult] = useState(null);
 
   useEffect(() => {
-    reload();
-  }, [reload]);
+    if (!projectId) return;
+    const controller = new AbortController();
+    Promise.allSettled([loadBlockedTasks(projectId, controller.signal), loadTimeSummary(projectId, controller.signal)])
+      .then(([blocked, summary]) => {
+        if (controller.signal.aborted) return;
+        const badges = new Map();
+        const blockedTasks = blocked.status === 'fulfilled' ? blocked.value : [];
+        for (const task of blockedTasks) {
+          badges.set(task.taskId, { blocked: true, blockingTaskIds: task.blockedByTaskIds ?? [] });
+        }
+        const timedTasks = summary.status === 'fulfilled' ? summary.value : [];
+        for (const task of timedTasks) {
+          const runningUserIds = (task.byUser ?? []).filter((user) => user.running).map((user) => user.userId);
+          if (runningUserIds.length) badges.set(task.taskId, { ...badges.get(task.taskId), runningUserIds });
+        }
+        setResult({ projectId, badges });
+      });
+    return () => controller.abort();
+  }, [projectId, boardRevision]);
 
-  return { badges, reload };
+  return result?.projectId === projectId ? result.badges : noBadges;
 }
