@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import Chart from 'react-apexcharts';
 import { useProject } from './context/ProjectContext';
 import { useThemeContext } from 'app/contexts/theme/context';
@@ -8,39 +8,19 @@ import { SegmentedProgress } from './components/SegmentedProgress';
 import PlaneAvatar from './components/PlaneAvatar';
 import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
 import { ActivityFeed } from 'src/features/activity/components/ActivityFeed';
+import { projectProgressPath } from 'src/features/work-progress/progress';
 
 export default function AnalyticsPage() {
   const {
     activeProjectId,
     columns,
     issues,
-    members: allMembers,
+    members,
+    role,
     activities,
-    setSelectedAssignee,
-    setSearchQuery,
-    setSelectedPriority,
-    setSelectedLabel,
-    setActiveFilters,
   } = useProject();
 
-  const eligibleMembers = useMemo(
-    () => allMembers,
-    [allMembers],
-  );
-  const eligibleMemberIds = useMemo(
-    () => new Set(eligibleMembers.map((m) => m.id)),
-    [eligibleMembers],
-  );
-
-  const navigate = useNavigate();
-  const openMemberTasks = (id) => {
-    setSearchQuery('');
-    setSelectedPriority('all');
-    setSelectedLabel('all');
-    setActiveFilters({ states: [], priorities: [], assignees: [], labels: [] });
-    setSelectedAssignee(id);
-    navigate('/projects/kanban');
-  };
+  const memberIds = useMemo(() => new Set(members.map(({ id }) => id)), [members]);
 
   const { isDark } = useThemeContext();
   const [activeTab, setActiveTab] = useState('overview');
@@ -73,16 +53,7 @@ export default function AnalyticsPage() {
 
   const completionRate = total > 0 ? Math.round((doneCount / total) * 100) : 0;
 
-  const validlyAssignedIssues = useMemo(
-    () => issues.filter((i) => Boolean(i.assigneeId) && eligibleMemberIds.has(i.assigneeId)),
-    [issues, eligibleMemberIds],
-  );
-  const invalidOrUnassignedIssues = useMemo(
-    () => issues.filter((i) => !i.assigneeId || !eligibleMemberIds.has(i.assigneeId)),
-    [issues, eligibleMemberIds],
-  );
-  const validlyAssignedCount = validlyAssignedIssues.length;
-  const invalidOrUnassignedCount = invalidOrUnassignedIssues.length;
+  const invalidOrUnassignedCount = issues.filter((issue) => !issue.assigneeId || !memberIds.has(issue.assigneeId)).length;
 
   const statusColorMap = {
     TODO: '#f59e0b',
@@ -183,85 +154,6 @@ export default function AnalyticsPage() {
       data: columnChartData,
     },
   ];
-
-  const memberPalette = ['#3f76ff', '#06b6d4', '#10b981', '#8b5cf6', '#ec4899'];
-  const INVALID_SLICE_COLOR = '#f59e0b';
-
-  const memberCounts = eligibleMembers.map(
-    (m) => validlyAssignedIssues.filter((i) => i.assigneeId === m.id).length,
-  );
-
-  const workloadLabels = [
-    ...eligibleMembers.map((m) => m.name),
-    ...(invalidOrUnassignedCount > 0 ? ['Chưa gán / thiếu thông tin'] : []),
-  ];
-  const workloadSeries = [
-    ...memberCounts,
-    ...(invalidOrUnassignedCount > 0 ? [invalidOrUnassignedCount] : []),
-  ];
-  const workloadColors = [
-    ...eligibleMembers.map((_, idx) => memberPalette[idx % memberPalette.length]),
-    ...(invalidOrUnassignedCount > 0 ? [INVALID_SLICE_COLOR] : []),
-  ];
-
-  const memberChartOptions = {
-    chart: {
-      type: 'donut',
-      fontFamily: 'inherit',
-      background: 'transparent',
-    },
-    labels: workloadLabels,
-    colors: workloadColors,
-    stroke: {
-      width: 2,
-      colors: [isDark ? '#131b2e' : '#ffffff'],
-    },
-    dataLabels: {
-      enabled: false,
-    },
-    plotOptions: {
-      pie: {
-        donut: {
-          size: '76%',
-          labels: {
-            show: true,
-            name: {
-              show: true,
-              fontSize: '12px',
-              fontWeight: 500,
-              color: isDark ? '#94a3b8' : '#64748b',
-              offsetY: -4,
-            },
-            value: {
-              show: true,
-              fontSize: '24px',
-              fontWeight: 700,
-              color: isDark ? '#f8fafc' : '#0f172a',
-              offsetY: 6,
-              formatter: (val) => `${val}`,
-            },
-            total: {
-              show: true,
-              label: 'Tổng thẻ',
-              fontSize: '11px',
-              fontWeight: 600,
-              color: isDark ? '#94a3b8' : '#64748b',
-              formatter: () => `${total}`,
-            },
-          },
-        },
-      },
-    },
-    legend: {
-      show: false,
-    },
-    tooltip: {
-      theme: isDark ? 'dark' : 'light',
-      y: {
-        formatter: (val) => `${val} thẻ (${total > 0 ? Math.round((val / total) * 100) : 0}%)`,
-      },
-    },
-  };
 
   const last7Days = Array.from({ length: 7 }, (_, idx) => {
     const d = new Date();
@@ -382,8 +274,6 @@ export default function AnalyticsPage() {
     { id: 'backlog', name: 'Tồn đọng', value: Math.max(0, total - doneCount - inProgressCount), color: '#64748b' },
   ];
 
-  const invalidPct = total > 0 ? Math.round((invalidOrUnassignedCount / total) * 100) : 0;
-
   return (
     <div className="h-full w-full overflow-auto p-4 lg:p-6 space-y-6 bg-[#f8fafc] dark:bg-[#0c111d] select-none">
       {invalidOrUnassignedCount > 0 && (
@@ -404,7 +294,7 @@ export default function AnalyticsPage() {
             </h1>
           </div>
           <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
-            Thông số tiến độ, phân bổ công việc và mức độ hoạt động của các thành viên
+            Thông số tiến độ và hoạt động của dự án
           </p>
         </div>
 
@@ -531,7 +421,7 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e] flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -580,142 +470,11 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e] flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                  Khối lượng công việc theo thành viên (Workload)
-                </h3>
-                <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                  Tỷ lệ phân bổ trách nhiệm thực hiện giữa các thành viên đủ quyền nhận việc
-                </p>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#f1f5f9] text-[#475569] dark:bg-[#1e293b] dark:text-[#94a3b8]">
-                {eligibleMembers.length} thành viên
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-              <div className="sm:col-span-5 h-64 flex items-center justify-center">
-                {total > 0 && workloadSeries.some((c) => c > 0) ? (
-                  <Chart
-                    options={memberChartOptions}
-                    series={workloadSeries}
-                    type="donut"
-                    height="100%"
-                    width="100%"
-                  />
-                ) : (
-                  <div className="text-center text-xs text-[#64748b] dark:text-[#94a3b8]">
-                    Chưa có công việc để thống kê
-                  </div>
-                )}
-              </div>
-
-              <div className="sm:col-span-7 space-y-2.5">
-                {eligibleMembers.length === 0 && invalidOrUnassignedCount === 0 && (
-                  <div className="text-xs text-[#94a3b8] py-8 text-center">
-                    Chưa có thành viên nào trong dự án
-                  </div>
-                )}
-                {eligibleMembers.map((m, idx) => {
-                  const mCount = memberCounts[idx];
-                  const pct = total > 0 ? Math.round((mCount / total) * 100) : 0;
-                  const color = memberPalette[idx % memberPalette.length];
-
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => openMemberTasks(m.id)}
-                      aria-label={`Xem công việc của ${m.name}`}
-                      key={m.id}
-                      className="w-full text-left cursor-pointer p-2 rounded-lg border border-[#f1f5f9] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] hover:border-[#3f76ff]/40 flex items-center justify-between gap-3 text-xs transition-colors"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <PlaneAvatar user={m} size="w-6 h-6" textSize="text-xs" />
-                        <div className="min-w-0 truncate">
-                          <p className="font-semibold text-[#0f172a] dark:text-[#f8fafc] truncate">
-                            {m.name}
-                          </p>
-                          <p className="text-[10px] text-[#64748b] dark:text-[#94a3b8] truncate">
-                            {m.role}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div className="w-16 h-1.5 rounded-full bg-[#e2e8f0] dark:bg-[#1e293b] overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all"
-                            style={{ width: `${pct}%`, backgroundColor: color }}
-                          />
-                        </div>
-                        <span className="font-mono text-[11px] font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                          {mCount} thẻ
-                        </span>
-                        <span className="text-[10px] text-[#94a3b8]">
-                          {pct}%
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-
-                {invalidOrUnassignedCount > 0 && (
-                  <div
-                    aria-label="Công việc chưa gán người hoặc thiếu thông tin thành viên"
-                    className="w-full text-left cursor-pointer p-2 rounded-lg border border-amber-300/70 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-950/20 hover:border-amber-400 flex items-center justify-between gap-3 text-xs transition-colors"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                        style={{ backgroundColor: INVALID_SLICE_COLOR }}
-                      >
-                        !
-                      </span>
-                      <div className="min-w-0 truncate">
-                        <p className="font-semibold text-amber-900 dark:text-amber-200 truncate">
-                          Chưa gán / thiếu thông tin
-                        </p>
-                        <p className="text-[10px] text-amber-700 dark:text-amber-300/80 truncate">
-                          Chưa gán người hoặc thiếu hồ sơ thành viên
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="w-16 h-1.5 rounded-full bg-amber-200/70 dark:bg-[#1e293b] overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{ width: `${invalidPct}%`, backgroundColor: INVALID_SLICE_COLOR }}
-                        />
-                      </div>
-                      <span className="font-mono text-[11px] font-bold text-amber-900 dark:text-amber-200">
-                        {invalidOrUnassignedCount} thẻ
-                      </span>
-                      <span className="text-[10px] text-amber-700 dark:text-amber-300">
-                        {invalidPct}%
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-[#f1f5f9] dark:border-[#1e293b] flex items-center justify-between text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-            <span>Đã gán người làm:</span>
-            <span className="font-semibold text-[#0f172a] dark:text-white">
-              {validlyAssignedCount}/{total} công việc
-              {invalidOrUnassignedCount > 0 ? (
-                <span className="ml-1.5 text-amber-600 dark:text-amber-400">
-                  ({invalidOrUnassignedCount} chưa gán / thiếu thông tin)
-                </span>
-              ) : null}
-            </span>
-          </div>
-        </div>
+        {role === 'OWNER' && activeProjectId && (
+          <Link to={projectProgressPath(activeProjectId)} className="rounded-md border border-indigo-200 bg-white px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-slate-800">
+            Xem tiến độ thành viên
+          </Link>
+        )}
       </div>
 
       {activeTab === 'trends' ? (

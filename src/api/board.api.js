@@ -46,6 +46,15 @@ export const deleteChecklistItemApi = (projectId, taskId, itemId, version) =>
 export const getProjectTaskCalendarApi = (projectId, params, config = {}) =>
   axios.get(`/api/work/projects/${encodeURIComponent(projectId)}/task-calendar`, { ...config, ...quiet, params });
 
+export const getProjectTaskTimelineApi = (projectId, params, config = {}) =>
+  axios.get(`${workProject(projectId)}/timeline`, { ...config, ...quiet, params });
+
+export const getProjectTeamProgressApi = (projectId, { signal } = {}) =>
+  axios.get(`${workProject(projectId)}/progress`, { ...quiet, signal });
+
+export const getProjectPersonalProgressApi = (projectId, { signal } = {}) =>
+  axios.get(`${workProject(projectId)}/progress/me`, { ...quiet, signal });
+
 export const getProjectKanbanApi = (projectId, config = {}) => {
   return axios.get(`/api/work/projects/${projectId}/kanban`, { ...quiet, ...config });
 };
@@ -81,8 +90,14 @@ export const moveKanbanTaskApi = (projectId, taskId, payload, config = {}) => {
 };
 
 export const getProjectTaskListApi = (projectId, params, config = {}) => {
-  return axios.get(`/api/work/projects/${projectId}/tasks`, { ...quiet, ...config, params });
+  return axios.get(`${workProject(projectId)}/tasks`, { ...quiet, ...config, params });
 };
+
+export const getMyTasksApi = (params, config = {}) =>
+  axios.get('/api/work/my-tasks', { ...quiet, ...config, params });
+
+export const getProjectMyTasksApi = (projectId, params, config = {}) =>
+  axios.get(`${workProject(projectId)}/my-tasks`, { ...quiet, ...config, params });
 
 export const createProjectTaskApi = (projectId, payload, config) => {
   return axios.post(`/api/work/projects/${projectId}/tasks`, payload, config);
@@ -105,6 +120,7 @@ export const deleteProjectTaskApi = (projectId, taskId, version, config = {}) =>
 export const reopenProjectTaskApi = (projectId, taskId, payload, config) =>
   axios.post(`/api/work/projects/${projectId}/tasks/${taskId}/reopen`, payload, config);
 
+/** @param {string} projectId @param {import('axios').AxiosRequestConfig} [config] */
 export const getProjectLabelsApi = (projectId, config = {}) => {
   return axios.get(`${workProject(projectId)}/labels`, { ...quiet, ...config });
 };

@@ -155,6 +155,9 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
       const response = await getKanbanColumnTasksApi(projectId, columnId, { cursor, limit: CARDS_PER_COLUMN }, { signal: controller.signal });
       if (controller.signal.aborted) return;
       const data = unwrapData(response.data);
+      if (!Array.isArray(data?.cards) || data.nextCursor === cursor) {
+        throw new Error('Gateway trả dữ liệu tải thêm thẻ không hợp lệ.');
+      }
       updateBoard((prev) => {
         const seen = new Set(prev.boardIssues.map(({ id }) => id));
         const additions = [];

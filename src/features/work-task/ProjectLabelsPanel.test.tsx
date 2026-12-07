@@ -40,7 +40,7 @@ describe('Project labels', () => {
     let resolveOld!: (response: AxiosResponse) => void;
     vi.mocked(getProjectLabelsApi).mockImplementation((projectId, config) => {
       if (projectId === 'old') return new Promise((resolve) => { resolveOld = resolve; });
-      return Promise.resolve(config.params.page === 1 ? page([row('one', 'Nhãn đầu')], 2) : page([row('two', 'Nhãn sau')], 2));
+      return Promise.resolve(config?.params?.page === 1 ? page([row('one', 'Nhãn đầu')], 2) : page([row('two', 'Nhãn sau')], 2));
     });
     function Catalog({ projectId }: { projectId: string }) {
       const catalog = useProjectLabels(projectId, 'viewer');

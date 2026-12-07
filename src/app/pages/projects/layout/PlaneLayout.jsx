@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Outlet, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { Bars3Icon, Squares2X2Icon } from '@heroicons/react/24/outline';
+import { Outlet, NavLink, matchPath, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
+import { Bars3BottomLeftIcon, Bars3Icon, ChartBarIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
 import { toast } from 'sonner';
 import { TaskDeleteDialog } from 'src/features/work-task/TaskDeleteDialog';
 import { ProjectProvider, useProject } from '../context/ProjectContext';
@@ -20,6 +20,9 @@ import { hasPermission } from 'utils/helper';
 import { PERMISSION } from 'utils/constains';
 import { APP_NAME } from 'constants/app.constant';
 import { useDocumentTitle } from 'hooks';
+import { MY_TASKS_PATH, myTasksPath, myTasksScopeParams } from 'src/features/my-tasks/myTasksQuery';
+import { isTimelinePath, timelinePath } from 'src/features/work-timeline/timeline';
+import { PROJECT_PROGRESS_ROUTE, canViewProjectProgress, projectProgressPath } from 'src/features/work-progress/progress';
 
 function PlaneSidebar({ onProjectChange }) {
   const {
@@ -29,10 +32,12 @@ function PlaneSidebar({ onProjectChange }) {
     setActiveWorkspaceId,
     activeProjectId,
     setActiveProjectId,
+    setActiveModalIssue,
     canCreateTasks,
-    issues,
+    projectIsActive,
     notifications,
     currentUser,
+    role,
     setIsCreateModalOpen,
     setIsCommandPaletteOpen,
     setIsShortcutsOpen,
@@ -43,6 +48,9 @@ function PlaneSidebar({ onProjectChange }) {
   const { user: authUser, logout } = useAuthContext();
   const location = useLocation();
   const navigate = useNavigate();
+  const myTasksProject = useMatch('/projects/:projectId/my-issues');
+  const isTimeline = isTimelinePath(location.pathname);
+  const isProgress = Boolean(matchPath(PROJECT_PROGRESS_ROUTE, location.pathname));
 
   const workspaceOptions = workspaces.map((ws) => ({
     value: ws._id,
@@ -71,21 +79,32 @@ function PlaneSidebar({ onProjectChange }) {
     setActiveProjectId(id);
     onProjectChange?.();
     if (isKanbanPath && location.pathname !== '/projects/kanban') navigate('/projects/kanban');
+    if (myTasksProject && id !== myTasksProject.params.projectId) {
+      const params = myTasksScopeParams(location.search);
+      navigate({ pathname: myTasksPath(id), search: params.toString() });
+    }
+    if (isTimeline && timelinePath(id) !== location.pathname) {
+      setActiveModalIssue(null);
+      const params = new URLSearchParams(location.search);
+      params.delete('task');
+      params.delete('title');
+      navigate({ pathname: timelinePath(id), search: params.toString() });
+    }
+    if (isProgress && id !== activeProjectId) {
+      navigate(id ? projectProgressPath(id) : '/projects/home');
+    }
   };
-  const canCreateTask = canCreateTasks;
+  const canCreateTask = canCreateTasks && projectIsActive;
   const canReadAnalytics = hasPermission(authUser, [PERMISSION.READ_ANALYTICS]);
   const canListRole = hasPermission(authUser, [PERMISSION.LIST_ROLE]);
   const canListUser = hasPermission(authUser, [PERMISSION.LIST_USER]);
 
-  const myIssuesCount = currentUser.id
-    ? issues.filter((i) => (i.assigneeIds ?? [i.assigneeId]).includes(currentUser.id)).length
-    : 0;
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
   const isWorkItemsActive =
     location.pathname === '/projects' ||
     isKanbanPath ||
     location.pathname === '/projects/list' ||
-    location.pathname === '/projects/calendar';
+    location.pathname === '/projects/calendar' || isTimeline;
   const routeProjectId =
     location.pathname.match(/^\/projects\/([^/]+)\/(?:evidence|documents|activity)/)?.[1] ?? null;
   const resolvedProjectId =
@@ -218,10 +237,10 @@ function PlaneSidebar({ onProjectChange }) {
           </NavLink>
 
           <NavLink
-            to="/projects/my-issues"
+            to={MY_TASKS_PATH}
             className={({ isActive }) =>
               `flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                isActive
+                isActive || myTasksProject
                   ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
                   : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
               }`
@@ -236,9 +255,6 @@ function PlaneSidebar({ onProjectChange }) {
                 />
               </svg>
               <span>Việc của tôi</span>
-            </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#e2e8f0] dark:bg-[#1e293b] text-[#475569] dark:text-[#94a3b8]">
-              {myIssuesCount}
             </span>
           </NavLink>
 
@@ -365,6 +381,21 @@ function PlaneSidebar({ onProjectChange }) {
                 </svg>
                 <span>Công việc (Work items)</span>
               </NavLink>
+
+              {activeProjectId && canViewProjectProgress(role) && (
+                <NavLink
+                  to={projectProgressPath(activeProjectId)}
+                  onClick={onProjectChange}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${isActive
+                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                      : 'text-[#475569] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#131b2e]'}`
+                  }
+                >
+                  <ChartBarIcon className="size-4 shrink-0" aria-hidden="true" />
+                  Tiến độ
+                </NavLink>
+              )}
 
               <NavLink
                 to={evidencePath}
@@ -676,10 +707,12 @@ function PlaneSidebar({ onProjectChange }) {
 function PlaneTopBar({ mobileMenu }) {
   const {
     activeWorkspace,
+    activeProjectId,
+    setActiveProjectId,
     canCreateTasks,
-    filteredIssues,
-    searchQuery,
-    setSearchQuery,
+    projectIsActive,
+    workItemTotal,
+    taskFilters,
     setIsCreateModalOpen,
     setIsShortcutsOpen,
     projectMeta,
@@ -690,16 +723,24 @@ function PlaneTopBar({ mobileMenu }) {
   const navigate = useNavigate();
 
   const p = location.pathname;
-  const isWorkItems =
-    p === '/projects' ||
-    p.endsWith('/kanban') ||
-    p === '/projects/list' ||
-    p === '/projects/calendar';
+  const isGlobalMyTasks = p === MY_TASKS_PATH;
+  const isMyTasks = p.endsWith('/my-issues');
+  const isList = p === '/projects/list';
+  const isKanban = p === '/projects' || p.endsWith('/kanban');
+  const isTimeline = isTimelinePath(p);
+  const isWorkItems = isKanban || isList || p === '/projects/calendar' || isTimeline;
+  const openWorkView = (path) => {
+    if (activeProjectId) setActiveProjectId(activeProjectId);
+    navigate(path);
+  };
 
   const getSubpathTitle = () => {
+    if (isMyTasks) return 'Việc của tôi';
+    if (matchPath(PROJECT_PROGRESS_ROUTE, p)) return 'Tiến độ';
     if (p === '/projects/overview') return 'Tổng quan';
     if (p.includes('/home')) return 'Trang chủ & Dự án';
     if (p.includes('/list')) return 'Công việc (List)';
+    if (isTimeline) return 'Timeline';
     if (p.includes('/calendar')) return 'Công việc (Calendar)';
     if (p.includes('/kanban') || p === '/projects') return 'Công việc (Kanban)';
     if (p.includes('/requirements')) return 'Yêu cầu dự án';
@@ -713,7 +754,6 @@ function PlaneTopBar({ mobileMenu }) {
     if (p.includes('/users')) return 'Người dùng & Gán quyền';
     if (p.includes('/settings')) return 'Cài đặt dự án';
     if (p.includes('/profile')) return 'Hồ sơ cá nhân';
-    if (p.includes('/my-issues')) return 'Việc của tôi';
     if (p.includes('/evidence')) return 'Minh chứng';
     if (p.includes('/activity')) return 'Nhật ký';
     if (p.includes('/notifications')) return 'Thông báo';
@@ -725,9 +765,9 @@ function PlaneTopBar({ mobileMenu }) {
   useDocumentTitle(`${currentTitle} - ${APP_NAME}`);
 
   const getPrimaryButtonConfig = () => {
-    if ((isWorkItems || p.includes('/my-issues')) && canCreateTasks) {
+    if ((isWorkItems || isMyTasks) && canCreateTasks && projectIsActive) {
       return {
-        label: 'Thêm thẻ mới',
+        label: isGlobalMyTasks ? 'Thêm việc trong dự án đang xem' : 'Thêm thẻ mới',
         action: () => setIsCreateModalOpen(true),
       };
     }
@@ -746,23 +786,20 @@ function PlaneTopBar({ mobileMenu }) {
           </button>
         )}
         <div className={`flex items-center gap-1.5 text-xs text-[#64748b] dark:text-[#94a3b8] truncate ${mobileMenu ? 'min-w-0' : 'shrink-0'}`}>
-          <span
-            onClick={() => navigate('/projects/home')}
-            className="hover:text-[#0f172a] dark:hover:text-white cursor-pointer"
-          >
-            {activeWorkspace?.name || 'Workspace'}
-          </span>
-          <span>/</span>
-          <span className="truncate font-medium text-[#0f172a] dark:text-[#f8fafc] cursor-pointer">
-            {projectMeta.name}
-          </span>
-          <span>/</span>
+          {!isGlobalMyTasks && <>
+            <span onClick={() => navigate('/projects/home')} className="hover:text-[#0f172a] dark:hover:text-white cursor-pointer">
+              {activeWorkspace?.name || 'Workspace'}
+            </span>
+            <span>/</span>
+            <span className="truncate font-medium text-[#0f172a] dark:text-[#f8fafc] cursor-pointer">{projectMeta.name}</span>
+            <span>/</span>
+          </>}
           <span className="font-semibold text-[#0f172a] dark:text-white">
             {getSubpathTitle()}
           </span>
-          {(isWorkItems || p.includes('/my-issues')) && (
+          {workItemTotal !== undefined && isWorkItems && !isTimeline && (
             <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#f1f5f9] text-[#475569] dark:bg-[#1e293b] dark:text-[#94a3b8]">
-              {filteredIssues.length}
+              {workItemTotal}
             </span>
           )}
         </div>
@@ -773,7 +810,7 @@ function PlaneTopBar({ mobileMenu }) {
           <div className="flex items-center p-0.5 rounded-md bg-[#f1f5f9] dark:bg-[#1e293b] border border-[#e2e8f0] dark:border-[#334155] shrink-0">
             <button
               type="button"
-              onClick={() => navigate('/projects/list')}
+              onClick={() => openWorkView('/projects/list')}
               title="Dạng bảng (List)"
               className={`p-1.5 rounded text-xs transition-colors cursor-pointer ${
                 p.includes('/list')
@@ -791,7 +828,7 @@ function PlaneTopBar({ mobileMenu }) {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/projects/kanban')}
+              onClick={() => openWorkView('/projects/kanban')}
               title="Bảng Kanban"
               className={`p-1.5 rounded text-xs transition-colors cursor-pointer ${
                 p.includes('/kanban') || p === '/projects'
@@ -805,7 +842,7 @@ function PlaneTopBar({ mobileMenu }) {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/projects/calendar')}
+              onClick={() => openWorkView('/projects/calendar')}
               title="Lịch biểu (Calendar)"
               className={`p-1.5 rounded text-xs transition-colors cursor-pointer ${
                 p.includes('/calendar')
@@ -821,17 +858,34 @@ function PlaneTopBar({ mobileMenu }) {
                 />
               </svg>
             </button>
+            <button
+              type="button"
+              onClick={() => { if (!isTimeline) openWorkView(timelinePath(activeProjectId)); }}
+              title="Timeline công việc"
+              aria-label="Timeline công việc"
+              aria-current={isTimeline ? 'page' : undefined}
+              className={`cursor-pointer rounded p-1.5 transition-colors ${isTimeline
+                ? 'bg-white text-slate-900 shadow-xs dark:bg-[#0c111d] dark:text-slate-50'
+                : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-50'}`}
+            >
+              <Bars3BottomLeftIcon className="size-3.5" aria-hidden="true" />
+            </button>
           </div>
         )}
 
-        {isWorkItems && (
+        {isWorkItems && !isTimeline && (
           <>
             <div className="relative shrink-0 hidden md:block">
               <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Lọc thẻ..."
+                type="search"
+                aria-label="Tìm nhanh theo mã hoặc tên"
+                maxLength={200}
+                value={taskFilters.filters.q}
+                onChange={(event) => {
+                  const q = event.target.value;
+                  taskFilters.setFilters((current) => ({ ...current, q }));
+                }}
+                placeholder="Mã hoặc tên…"
                 className="w-28 lg:w-36 h-8 rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] pl-7 pr-2 text-xs text-[#0f172a] dark:text-[#f8fafc] placeholder-[#94a3b8] focus:border-[#3f76ff] focus:outline-hidden transition-colors"
               />
               <svg
@@ -848,7 +902,7 @@ function PlaneTopBar({ mobileMenu }) {
             </div>
 
             <PlaneFiltersPopover />
-            <PlaneDisplayPopover />
+            <PlaneDisplayPopover isList={isList} isKanban={isKanban} />
           </>
         )}
 
@@ -902,18 +956,20 @@ function PlaneTopBar({ mobileMenu }) {
 
 function PlaneLayoutInner() {
   const {
-    isCreateModalOpen, taskDeletion, closeTaskDeletion, canDeleteTasks, isManagingColumns, isPlacingTask,
+    isCreateModalOpen, canCreateTasks, projectIsActive, taskDeletion, closeTaskDeletion, canDeleteTasks, isManagingColumns, isPlacingTask,
     issues, reloadTaskAccess, refreshTaskLifecycle, refreshBoard,
   } = useProject();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { pathname } = useLocation();
-  const isOverview = pathname === '/projects/overview';
+  const { pathname, state } = useLocation();
+  const navigate = useNavigate();
+  const hasMobileMenu = pathname === '/projects/overview' || pathname.endsWith('/my-issues') ||
+    isTimelinePath(pathname) || Boolean(matchPath(PROJECT_PROGRESS_ROUTE, pathname));
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const taskId = searchParams.get('task');
 
   useEffect(() => {
-    if (!isOverview) setMobileSidebarOpen(false);
-  }, [isOverview]);
+    setMobileSidebarOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!mobileSidebarOpen) return;
@@ -926,6 +982,10 @@ function PlaneLayoutInner() {
 
   const dismissTaskLink = () => {
     if (!taskId) return;
+    if (pathname.endsWith('/my-issues') && state?.fromMyTasks) {
+      navigate(-1);
+      return;
+    }
     const next = new URLSearchParams(searchParams);
     next.delete('task');
     next.delete('title');
@@ -944,22 +1004,22 @@ function PlaneLayoutInner() {
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-[#f8fafc] dark:bg-[#0c111d] text-[#0f172a] dark:text-[#f8fafc] font-sans antialiased">
-      {isOverview && mobileSidebarOpen && (
+      {hasMobileMenu && mobileSidebarOpen && (
         <button type="button" aria-label="Đóng menu dự án" className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMobileSidebarOpen(false)} />
       )}
-      <div id="plane-project-sidebar" className={isOverview
+      <div id="plane-project-sidebar" className={hasMobileMenu
         ? `${mobileSidebarOpen ? 'fixed inset-y-0 left-0 z-40 flex' : 'hidden'} md:static md:flex`
         : 'flex'}>
         <PlaneSidebar onProjectChange={() => setMobileSidebarOpen(false)} />
       </div>
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <PlaneTopBar mobileMenu={isOverview ? { open: mobileSidebarOpen, toggle: () => setMobileSidebarOpen((open) => !open) } : undefined} />
+        <PlaneTopBar mobileMenu={hasMobileMenu ? { open: mobileSidebarOpen, toggle: () => setMobileSidebarOpen((open) => !open) } : undefined} />
         <main className="flex-1 overflow-auto">
           <Outlet />
         </main>
       </div>
 
-      {isCreateModalOpen ? <PlaneIssueModal onCreated={dismissTaskLink} /> : (
+      {isCreateModalOpen && canCreateTasks && projectIsActive ? <PlaneIssueModal onCreated={dismissTaskLink} /> : (
         <PlanePeekOverview linkedTaskId={taskId} onCloseLink={dismissTaskLink} />
       )}
       {taskDeletion && <TaskDeleteDialog key={taskDeletion.projectId} request={taskDeletion} issues={issues}

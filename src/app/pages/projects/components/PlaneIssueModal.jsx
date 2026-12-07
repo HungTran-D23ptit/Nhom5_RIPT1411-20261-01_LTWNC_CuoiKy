@@ -3,7 +3,7 @@ import { useProject } from '../context/ProjectContext';
 
 export function PlaneIssueModal({ onCreated } = {}) {
   const project = useProject();
-  if (!project.activeProjectId || !project.isCreateModalOpen) return null;
+  if (!project.activeProjectId || !project.isCreateModalOpen || !project.canCreateTasks || project.isReadOnly) return null;
 
   const close = () => {
     project.setIsCreateModalOpen(false);

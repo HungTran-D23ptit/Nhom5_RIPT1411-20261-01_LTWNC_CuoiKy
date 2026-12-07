@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useKanbanBoard } from 'src/features/kanban/hooks/useKanbanBoard';
 import { useKanbanPermissions } from 'src/features/kanban/hooks/useKanbanPermissions';
 import { useProjectTaskRows } from 'src/features/kanban/hooks/useProjectTaskRows';
+import { useWorkTaskFilters } from 'src/features/kanban/hooks/useWorkTaskFilters';
 import { useTaskPlacementAccess } from 'src/features/kanban/hooks/useTaskPlacementAccess';
 import { kanbanErrorMessage, errorStatus, errorCode, taskPlacementErrorMessage } from 'src/features/kanban/errors';
 import { taskCalendarDay } from 'src/features/kanban/constants';
@@ -14,6 +15,7 @@ import { fetchMyProjects } from 'src/features/shared/api/projects';
 import { eligibleAssignees, normalizePriority, taskPermissions, validateTaskFields } from 'src/features/work-task/taskFields';
 import { createTask } from 'src/features/work-task/taskRequests';
 import { useProjectLabels } from 'src/features/work-task/useProjectLabels';
+import { PROJECT_PROGRESS_ROUTE } from 'src/features/work-progress/progress';
 import { useAuthContext } from 'app/contexts/auth/context';
 import {
   getProjectMembersApi,
@@ -28,6 +30,7 @@ import {
 
 const ProjectContext = createContext(null);
 const EMPTY_LIST = [];
+const MEMBERS_PENDING = { items: EMPTY_LIST, status: 'loading' };
 
 const LEGACY_MOCK_STORAGE_KEYS = [
   'plane_columns',
@@ -58,10 +61,14 @@ const EMPTY_PROJECT_META = {
 export function ProjectProvider({ children }) {
   const { user: authUser, isAuthenticated } = useAuthContext();
   const { pathname } = useLocation();
-  const routeProjectId = useMatch('/projects/:projectId/kanban')?.params.projectId;
+  const kanbanRoute = useMatch('/projects/:projectId/kanban');
+  const myTasksRoute = useMatch('/projects/:projectId/my-issues');
+  const timelineRoute = useMatch('/projects/:projectId/timeline');
+  const progressRoute = useMatch(PROJECT_PROGRESS_ROUTE);
+  const routeProjectId = (kanbanRoute || myTasksRoute || timelineRoute || progressRoute)?.params.projectId;
 
-  const [workspaces, setWorkspaces] = useState([]);
-  const [projects, setProjects] = useState([]);
+  const [workspaceCatalog, setWorkspaceCatalog] = useState(null);
+  const [myTasksRevision, setMyTasksRevision] = useState(0);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState('');
   const [selectedProjectId, setActiveProjectIdState] = useState(
     () => localStorage.getItem('activeBackendProjectId') || '',
@@ -71,9 +78,9 @@ export function ProjectProvider({ children }) {
   const activeProjectId = isAuthenticated ? requestedProjectId : '';
   const activeProjectRef = useRef(activeProjectId);
   activeProjectRef.current = activeProjectId;
+  const workspaceRequest = useRef(null);
   const projectDataRequest = useRef(null);
   const [projectPeople, setProjectPeople] = useState(null);
-  const members = projectPeople?.projectId === activeProjectId ? projectPeople.members : EMPTY_LIST;
   const [activities, setActivities] = useState([]);
   const [cycles, setCycles] = useState([]);
   const [modules, setModules] = useState([]);
@@ -82,11 +89,6 @@ export function ProjectProvider({ children }) {
   const [views, setViews] = useState([]);
   const [projectMeta, setProjectMeta] = useState(EMPTY_PROJECT_META);
   const [features, setFeatures] = useState(DEFAULT_FEATURES);
-
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedAssignee, setSelectedAssignee] = useState('all');
-  const [selectedPriority, setSelectedPriority] = useState('all');
-  const [selectedLabel, setSelectedLabel] = useState('all');
 
   const [activeModalIssue, setActiveModalIssue] = useState(null);
   const [taskDeletion, setTaskDeletion] = useState(null);
@@ -98,7 +100,6 @@ export function ProjectProvider({ children }) {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
   const [peekMode, setPeekMode] = useState('side-peek');
-  const [groupBy, setGroupBy] = useState('state');
   const [orderBy, setOrderBy] = useState('manual');
   const [displayProperties, setDisplayProperties] = useState({
     key: true,
@@ -108,13 +109,6 @@ export function ProjectProvider({ children }) {
     subtasks: true,
     labels: true,
     state: true,
-  });
-
-  const [activeFilters, setActiveFilters] = useState({
-    states: [],
-    priorities: [],
-    assignees: [],
-    labels: [],
   });
 
   useEffect(() => {
@@ -144,6 +138,17 @@ export function ProjectProvider({ children }) {
       role: authUser.role || '',
     };
   }, [authUser]);
+  const activeUserRef = useRef(currentUser.id);
+  activeUserRef.current = currentUser.id;
+  const available = isAuthenticated && workspaceCatalog?.userId === currentUser.id ? workspaceCatalog : null;
+  const workspaces = available?.workspaces ?? EMPTY_LIST;
+  const projects = available?.projects ?? EMPTY_LIST;
+
+  const people = projectPeople?.projectId === activeProjectId && projectPeople.userId === currentUser.id
+    ? projectPeople : MEMBERS_PENDING;
+  const members = people.items;
+  const taskFilters = useWorkTaskFilters(activeProjectId, currentUser.id);
+  const { filters, setFilters, filterCount, dueDateError, searchPending, query, listQuery, listPage, setListPage } = taskFilters;
 
   const setActiveProjectId = useCallback((projectId) => {
     const nextId = projectId || '';
@@ -151,8 +156,6 @@ export function ProjectProvider({ children }) {
       setActiveModalIssue(null);
       setTaskDeletion(null);
       setIsCreateModalOpen(false);
-      setSelectedLabel('all');
-      setActiveFilters((current) => ({ ...current, labels: [] }));
     }
     setActiveProjectIdState(nextId);
     if (nextId) {
@@ -163,50 +166,46 @@ export function ProjectProvider({ children }) {
   }, []);
 
   const refreshWorkspaceData = useCallback(async () => {
-    if (!isAuthenticated) {
-      setWorkspaces([]);
-      setProjects([]);
+    workspaceRequest.current?.abort();
+    if (!isAuthenticated || !currentUser.id) {
+      setWorkspaceCatalog(null);
       setActiveWorkspaceId('');
       setActiveProjectId('');
       return;
     }
 
+    const controller = new AbortController();
+    workspaceRequest.current = controller;
+    const options = { skipToast: true, signal: controller.signal };
+    const isCurrent = () => !controller.signal.aborted && activeUserRef.current === currentUser.id;
     try {
       const [wsRes, projRes] = await Promise.allSettled([
-        getWorkspacesApi('', { skipToast: true }),
-        getProjectsApi({}, { skipToast: true }),
+        getWorkspacesApi('', options),
+        getProjectsApi({}, options),
       ]);
+      if (!isCurrent()) return;
       const wsPayload = wsRes.status === 'fulfilled' ? unwrapData(wsRes.value.data) : [];
       let projectsPayload = [];
+      let membershipOnly = false;
       if (projRes.status === 'fulfilled') {
         projectsPayload = unwrapData(projRes.value.data);
-      } else if (errorStatus(projRes.reason) === 404) {
-        const { projectIds } = await fetchMyProjects();
-        projectsPayload = projectIds.map((id) => ({ _id: id, name: id }));
       } else {
-        return;
+        const status = errorStatus(projRes.reason);
+        if (status !== 404 && !(status >= 500)) return;
+        const { projectIds } = await fetchMyProjects(controller.signal);
+        projectsPayload = projectIds.map((id) => ({ _id: id, name: id }));
+        membershipOnly = true;
       }
+      if (!isCurrent()) return;
       const wsList = Array.isArray(wsPayload) ? wsPayload : [];
       const projList = Array.isArray(projectsPayload) ? projectsPayload : [];
 
-      setWorkspaces(wsList);
-      setProjects(projList);
+      setWorkspaceCatalog({ userId: currentUser.id, workspaces: wsList, projects: projList });
 
-      let resolvedProjectId = '';
-      setActiveProjectIdState((prev) => {
-        const stored = prev || localStorage.getItem('activeBackendProjectId') || '';
-        const match = projList.find((p) => p._id === stored);
-        resolvedProjectId = match ? match._id : projList[0]?._id || '';
-        if (resolvedProjectId) {
-          localStorage.setItem('activeBackendProjectId', resolvedProjectId);
-        } else {
-          localStorage.removeItem('activeBackendProjectId');
-        }
-        return resolvedProjectId;
-      });
-
-      const activeProj = projList.find((p) => p._id === resolvedProjectId) || projList[0];
+      const activeProj = projList.find((p) => p._id === activeProjectRef.current) || projList[0];
+      setActiveProjectId(activeProj?._id || '');
       setActiveWorkspaceId((prev) => {
+        if (membershipOnly) return '';
         if (activeProj?.workspaceId && wsList.some((w) => w._id === activeProj.workspaceId)) {
           return activeProj.workspaceId;
         }
@@ -216,13 +215,14 @@ export function ProjectProvider({ children }) {
         return wsList[0]?._id || '';
       });
     } catch {
-      setWorkspaces([]);
-      setProjects([]);
+      if (!isCurrent()) return;
+      setWorkspaceCatalog(null);
     }
-  }, [isAuthenticated, setActiveProjectId]);
+  }, [isAuthenticated, currentUser.id, setActiveProjectId]);
 
   useEffect(() => {
     refreshWorkspaceData();
+    return () => workspaceRequest.current?.abort();
   }, [refreshWorkspaceData]);
 
   const activeProject = useMemo(
@@ -268,8 +268,6 @@ export function ProjectProvider({ children }) {
     }
   }, [activeProject]);
 
-  const activeUserRef = useRef(currentUser.id);
-  activeUserRef.current = currentUser.id;
   useEffect(() => { setTaskDeletion(null); }, [activeProjectId, currentUser.id]);
   const {
     labels, labelsStatus, labelsError, refreshLabels, saveLabel, removeLabel, lastRemovedLabel,
@@ -280,44 +278,83 @@ export function ProjectProvider({ children }) {
   const [checklistCache, setChecklistCache] = useState(null);
   const checklistProgressByTask = checklistCache?.scope === checklistScope ? checklistCache.entries : null;
 
-  const rememberChecklist = (taskId, { progress, version }) => {
+  const rememberChecklist = useCallback((taskId, { progress, version }) => {
     if (latestChecklistScope.current !== checklistScope) return;
     setChecklistCache((previous) => {
       const scoped = previous?.scope === checklistScope ? previous.entries : new Map();
       if ((scoped.get(taskId)?.version ?? 0) >= version) return previous;
       return { scope: checklistScope, entries: new Map(scoped).set(taskId, { ...progress, version }) };
     });
-  };
+  }, [checklistScope]);
 
   const {
-    role, isOwner, isReadOnly, projectIsActive, canWriteTasks, canCreateTasks, canCommentTasks,
+    role, accessStatus, accessError, isOwner, isReadOnly, projectIsActive, canWriteTasks, canCreateTasks, canCommentTasks,
     canDeleteTasks, canReopenTasks, canManageColumns, canEditChecklist, canManageLabels, reloadAccess,
   } = useKanbanPermissions(
-    activeProjectId, currentUser.id, activeProject?.status,
+    activeProjectId, currentUser.id, activeProject?.status, Boolean(progressRoute),
   );
   const {
     boardIssues, setBoardIssues, columns, boardStatus, boardError, isRefreshing, boardRevision,
-    columnMeta, unmappedTaskCount, refreshBoard, loadMoreColumn, createColumn, renameColumn,
+    columnMeta, unmappedTaskCount, refreshBoard: reloadBoard, loadMoreColumn, createColumn, renameColumn,
     reorderColumns, deleteColumnWithMove, isManagingColumns, isPlacingTask, optimisticTask, placeTask,
   } = useKanbanBoard(activeProjectId, canManageColumns, reloadAccess, currentUser.id);
+  const refreshBoard = useCallback(() => {
+    if (activeProjectRef.current !== activeProjectId || activeUserRef.current !== currentUser.id) return;
+    setMyTasksRevision((revision) => revision + 1);
+    return reloadBoard();
+  }, [activeProjectId, currentUser.id, reloadBoard]);
+  const openCreateModal = (open) => {
+    if (!open || (canCreateTasks && projectIsActive)) setIsCreateModalOpen(open);
+  };
   const { canPlaceTask, checkPlacementAccess } = useTaskPlacementAccess(activeProjectId, currentUser.id, role, canWriteTasks);
 
   const taskLifecycleRevision = taskLifecycle?.projectId === activeProjectId ? taskLifecycle.revision : 0;
   const taskDataRevision = boardRevision + taskLifecycleRevision;
-  const showTaskRows = pathname === '/projects/list' || pathname === '/projects/my-issues';
-  const { taskRows, taskRowsLoading, taskRowsError, retryTaskRows, updateTaskRows } = useProjectTaskRows(
-    activeProjectId, showTaskRows, taskDataRevision,
-  );
+  const isList = pathname === '/projects/list';
+  const isKanban = pathname === '/projects' || pathname.endsWith('/kanban');
+  const filteredBoard = isKanban && filterCount > 0;
+  const waitingForFilters = Boolean(dueDateError || searchPending);
+  const { taskRows, list, taskRowsLoading, taskRowsError, retryTaskRows, updateTaskRows } = useProjectTaskRows({
+    projectId: activeProjectId, userId: currentUser.id, revision: taskDataRevision,
+    enabled: (isList || filteredBoard) && !waitingForFilters,
+    mode: isList ? 'list' : isKanban ? 'matches' : 'legacy',
+    query: isList ? listQuery : isKanban ? query : '', page: listPage,
+    priorities: isList || isKanban ? filters.priorities : EMPTY_LIST,
+  });
+
+  const lastListPage = list && Math.max(1, list.meta.totalPages);
+  const listPageOutOfRange = lastListPage && listPage > lastListPage;
+  useEffect(() => {
+    if (listPageOutOfRange) setListPage(lastListPage);
+  }, [lastListPage, listPageOutOfRange, setListPage]);
+
+  const labelsById = useMemo(() => new Map(labels.map((label) => [label.id, label])), [labels]);
+  const listIssues = useMemo(() => isList && taskRows ? taskRows.map((issue) => withIssueLabels(issue, labelsById)) : EMPTY_LIST,
+    [isList, labelsById, taskRows]);
+  const boardMatches = useMemo(() => {
+    if (!filteredBoard || !taskRows) return null;
+    const counts = new Map();
+    const ids = new Set();
+    const columnIds = new Set(columns.map(({ id }) => id));
+    let unmapped = 0;
+    for (const { id, columnId } of taskRows) {
+      ids.add(id);
+      if (columnIds.has(columnId)) counts.set(columnId, (counts.get(columnId) ?? 0) + 1);
+      else unmapped++;
+    }
+    return { ids, counts, unmapped };
+  }, [columns, filteredBoard, taskRows]);
 
   const issues = useMemo(() => {
-    const labelsById = new Map(labels.map((label) => [label.id, label]));
-    if (!taskRows) return boardIssues.map((issue) => withIssueLabels(issue, labelsById));
+    if (isKanban || !taskRows) return boardIssues.map((issue) => withIssueLabels(issue, labelsById));
     const cards = new Map(boardIssues.map((issue) => [issue.id, issue]));
-    return taskRows.map((row) => {
+    const rows = taskRows.map((row) => {
       const card = optimisticTask?.id === row.id ? optimisticTask : cards.get(row.id);
+      cards.delete(row.id);
       return withIssueLabels(card && card.version >= row.version ? card : row, labelsById);
     });
-  }, [boardIssues, labels, optimisticTask, taskRows]);
+    return isList ? [...rows, ...Array.from(cards.values(), (card) => withIssueLabels(card, labelsById))] : rows;
+  }, [boardIssues, isKanban, isList, labelsById, optimisticTask, taskRows]);
 
   const setIssues = (update) => {
     setBoardIssues(update);
@@ -330,23 +367,29 @@ export function ProjectProvider({ children }) {
     const controller = new AbortController();
     projectDataRequest.current = controller;
     const options = { skipToast: true, signal: controller.signal };
+    const scope = { projectId: activeProjectId, userId: currentUser.id };
+    setProjectPeople((previous) => ({ ...scope, status: 'loading',
+      items: previous?.projectId === activeProjectId && previous.userId === currentUser.id ? previous.items : EMPTY_LIST }));
     try {
       const response = await getProjectMembersApi(activeProjectId, options);
       if (controller.signal.aborted || activeProjectRef.current !== activeProjectId || activeUserRef.current !== currentUser.id) return;
       const data = unwrapData(response.data);
       const raw = Array.isArray(data) ? data : data?.members ?? [];
       setProjectPeople({
-        projectId: activeProjectId,
-        members: raw.map((member) => ({
+        ...scope, status: 'ready',
+        items: raw.map((member) => ({
           id: member.userId || member.id || member._id,
           name: member.displayName || member.name || member.email || member.userId || '',
           email: member.email || '',
           role: member.role || '',
           roleName: member.roleName || member.role || '',
           avatar: member.avatar || '',
-        })),
+        })).filter(({ id }) => Boolean(id)),
       });
-    } catch { /* The member picker handles its own request errors. */ }
+    } catch (error) {
+      if (controller.signal.aborted || activeProjectRef.current !== activeProjectId || activeUserRef.current !== currentUser.id) return;
+      setProjectPeople((previous) => ({ ...previous, status: 'error', items: [401, 403, 404].includes(errorStatus(error)) ? EMPTY_LIST : previous.items }));
+    }
   }, [activeProjectId, currentUser.id]);
 
   const refreshActiveProjectData = useCallback(
@@ -416,8 +459,7 @@ export function ProjectProvider({ children }) {
 
   const deleteLabel = async (labelId) => {
     if (!canManageLabels || !await removeLabel(labelId)) return false;
-    setSelectedLabel((value) => value === labelId ? 'all' : value);
-    setActiveFilters((current) => ({ ...current, labels: current.labels.filter((id) => id !== labelId) }));
+    setFilters((current) => ({ ...current, labels: current.labels.filter((id) => id !== labelId) }));
     setIssues((current) => current.map((issue) => issue.labelIds?.includes(labelId)
       ? { ...issue, labelIds: issue.labelIds.filter((id) => id !== labelId) } : issue));
     refreshTaskLifecycle(activeProjectId);
@@ -432,19 +474,6 @@ export function ProjectProvider({ children }) {
     setFeatures((prev) => ({ ...prev, [featureKey]: !prev[featureKey] }));
   };
 
-  const clearAllFilters = () => {
-    setActiveFilters({
-      states: [],
-      priorities: [],
-      assignees: [],
-      labels: [],
-    });
-    setSelectedAssignee('all');
-    setSelectedPriority('all');
-    setSelectedLabel('all');
-    setSearchQuery('');
-  };
-
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -452,7 +481,7 @@ export function ProjectProvider({ children }) {
         setIsCommandPaletteOpen((prev) => !prev);
       } else if (
         (e.key === 'c' || e.key === 'C') &&
-        (!activeProjectId || canCreateTasks) &&
+        canCreateTasks && projectIsActive &&
         !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) &&
         !document.activeElement?.isContentEditable
       ) {
@@ -469,7 +498,7 @@ export function ProjectProvider({ children }) {
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [activeProjectId, canCreateTasks]);
+  }, [canCreateTasks, projectIsActive]);
 
   const moveTask = (issueId, targetColumnId, placement) => {
     const task = issues.find(({ id }) => id === issueId);
@@ -492,6 +521,7 @@ export function ProjectProvider({ children }) {
         } : undefined);
       },
       onSaved: (saved, refreshed) => {
+        setMyTasksRevision((revision) => revision + 1);
         updateTaskRows((rows) => rows.map((row) => row.id === saved.id && row.version <= saved.version ? { ...row, ...saved } : row));
         if (!refreshed) toast.warning('Đã lưu vị trí. Chưa tải lại được bảng.');
         else if (placement) toast.success(task.columnId === saved.columnId ? 'Đã đổi vị trí thẻ.' : `Đã chuyển thẻ đến ${target.title}.`);
@@ -635,47 +665,21 @@ export function ProjectProvider({ children }) {
     }
   };
 
-  const filteredIssues = issues
-    .filter((issue) => {
-      const matchesSearch =
-        issue.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        issue.key.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (issue.description && issue.description.toLowerCase().includes(searchQuery.toLowerCase()));
+  const filteredIssues = useMemo(() => {
+    if (isList) return listIssues;
+    if (filteredBoard) return boardMatches ? issues.filter(({ id }) => boardMatches.ids.has(id)) : EMPTY_LIST;
 
-      const matchesAssignee =
-        selectedAssignee === 'all' || (issue.assigneeIds ?? [issue.assigneeId]).includes(selectedAssignee);
-
-      const matchesPriority =
-        selectedPriority === 'all' || issue.priority === selectedPriority;
-
-      const matchesLabel =
-        selectedLabel === 'all' || issue.labelIds?.includes(selectedLabel);
-
-      const matchesMultiStates =
-        !activeFilters.states.length || activeFilters.states.includes(issue.columnId);
-
-      const matchesMultiPriorities =
-        !activeFilters.priorities.length || activeFilters.priorities.includes(issue.priority);
-
-      const matchesMultiAssignees =
-        !activeFilters.assignees.length || (issue.assigneeIds ?? [issue.assigneeId]).some((id) => activeFilters.assignees.includes(id));
-
-      const matchesMultiLabels =
-        !activeFilters.labels.length ||
-        issue.labelIds?.some((id) => activeFilters.labels.includes(id));
-
-      return (
-        matchesSearch &&
-        matchesAssignee &&
-        matchesPriority &&
-        matchesLabel &&
-        matchesMultiStates &&
-        matchesMultiPriorities &&
-        matchesMultiAssignees &&
-        matchesMultiLabels
-      );
-    })
-    .sort((a, b) => {
+    const columnStatuses = new Map(columns.map((column) => [column.id, column.statusGroup]));
+    const term = filters.q.trim().toLowerCase();
+    return issues.filter((issue) => (
+      [issue.title, issue.key, issue.description].some((value) => value?.toLowerCase().includes(term)) &&
+      (!filters.states.length || filters.states.includes(columnStatuses.get(issue.columnId) || issue.status)) &&
+      (!filters.priorities.length || filters.priorities.includes(issue.priority)) &&
+      (!filters.assignees.length || (issue.assigneeIds ?? [issue.assigneeId]).some((id) => filters.assignees.includes(id))) &&
+      (!filters.labels.length || issue.labelIds?.some((id) => filters.labels.includes(id))) &&
+      (!filters.dueFrom || issue.dueDate >= filters.dueFrom) &&
+      (!filters.dueTo || (issue.dueDate && issue.dueDate <= filters.dueTo))
+    )).sort((a, b) => {
       if (orderBy === 'priority') {
         const pWeights = { urgent: 4, high: 3, medium: 2, low: 1 };
         return (pWeights[b.priority] || 0) - (pWeights[a.priority] || 0);
@@ -691,6 +695,12 @@ export function ProjectProvider({ children }) {
       }
       return 0;
     });
+  }, [boardMatches, columns, filteredBoard, filters, isList, issues, listIssues, orderBy]);
+
+  const workItemTotal = isList ? list?.meta.total : filteredBoard ? boardMatches?.ids.size
+    : isKanban && boardStatus === 'success'
+      ? Object.values(columnMeta).reduce((sum, column) => sum + column.taskCount, unmappedTaskCount)
+      : filteredIssues.length;
 
   return (
     <ProjectContext.Provider
@@ -709,16 +719,15 @@ export function ProjectProvider({ children }) {
         issues,
         filteredIssues,
         members,
+        membersStatus: people.status,
+        refreshProjectMetadata,
         activities,
         currentUser,
-        searchQuery,
-        setSearchQuery,
-        selectedAssignee,
-        setSelectedAssignee,
-        selectedPriority,
-        setSelectedPriority,
-        selectedLabel,
-        setSelectedLabel,
+        taskFilters,
+        myTasksRevision,
+        workItemTotal,
+        boardMatches,
+        list,
         moveTask,
         createIssue,
         updateIssue,
@@ -746,6 +755,8 @@ export function ProjectProvider({ children }) {
         isReadOnly,
         projectIsActive,
         role,
+        accessStatus,
+        accessError,
         permissionsForTask,
         canPlaceTask,
         checkPlacementAccess,
@@ -758,7 +769,7 @@ export function ProjectProvider({ children }) {
         canManageColumns,
         canEditChecklist,
         canManageLabels,
-        taskRowsLoading,
+        taskRowsLoading: taskRowsLoading || Boolean((isList || filteredBoard) && searchPending) || Boolean(listPageOutOfRange),
         taskRowsError,
         retryTaskRows,
         checklistProgressByTask,
@@ -766,7 +777,7 @@ export function ProjectProvider({ children }) {
         activeModalIssue,
         setActiveModalIssue,
         isCreateModalOpen,
-        setIsCreateModalOpen,
+        setIsCreateModalOpen: openCreateModal,
         isCommandPaletteOpen,
         setIsCommandPaletteOpen,
         sidebarCollapsed,
@@ -782,15 +793,10 @@ export function ProjectProvider({ children }) {
         setNotifications,
         peekMode,
         setPeekMode,
-        groupBy,
-        setGroupBy,
-        orderBy,
+        orderBy: filteredBoard ? 'manual' : orderBy,
         setOrderBy,
         displayProperties,
         setDisplayProperties,
-        activeFilters,
-        setActiveFilters,
-        clearAllFilters,
         pages,
         setPages,
         createPage,

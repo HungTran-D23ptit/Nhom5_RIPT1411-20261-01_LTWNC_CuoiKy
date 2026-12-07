@@ -1,7 +1,11 @@
 import { useState } from 'react';
-import { daysUntilDue } from 'src/features/kanban/constants';
+import { Link } from 'react-router';
+import { daysUntilDue, STATUS_GROUPS } from 'src/features/kanban/constants';
 import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
-import { assigneeIds, eligibleAssignees } from 'src/features/work-task/taskFields';
+import { getListSections } from 'src/features/kanban/taskList';
+import { useListChecklistProgress } from 'src/features/kanban/hooks/useListChecklistProgress';
+import { Pager } from 'src/features/shared/components/Pager';
+import { assigneeIds, eligibleAssignees, priorities } from 'src/features/work-task/taskFields';
 import { useProject } from './context/ProjectContext';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
@@ -11,18 +15,35 @@ import WorkTaskBadges from './components/work-task/WorkTaskBadges';
 import { useWorkTaskBadges } from './components/work-task/useWorkTaskBadges';
 
 export default function ListPage() {
-  const { activeProjectId } = useProject();
-  return <ProjectTaskList key={activeProjectId} />;
+  const { activeProjectId, currentUser, taskFilters } = useProject();
+  const { listQuery, listPage, filters } = taskFilters;
+  const scope = JSON.stringify([activeProjectId, currentUser.id, listQuery, listPage, filters.priorities]);
+  return <ProjectTaskList key={scope} />;
+}
+
+function listDate(date, fallback) {
+  return date ? <time dateTime={date}>{date.split('-').reverse().join('/')}</time> : fallback;
+}
+
+function groupTitle(group, groupBy, names) {
+  const { key, hasDueDate } = group;
+  if (groupBy === 'dueDate') return listDate(key, 'Chưa có hạn');
+  const label = {
+    priority: priorities[key] || key || 'Không ưu tiên',
+    status: STATUS_GROUPS[key]?.label || key || 'Chưa xác định',
+    assignee: key ? names.get(key) || key : 'Chưa giao',
+  }[groupBy];
+  return hasDueDate ? label : `${label} · Chưa có hạn`;
 }
 
 function ProjectTaskList() {
   const {
     activeProjectId,
     taskDataRevision,
-    boardError,
-    issues,
     columns,
     filteredIssues,
+    taskFilters,
+    list,
     taskRowsLoading,
     taskRowsError,
     retryTaskRows,
@@ -33,19 +54,29 @@ function ProjectTaskList() {
     permissionsForTask,
     role,
     canWriteTasks,
+    canCreateTasks,
+    setIsCreateModalOpen,
     canDeleteTasks,
     requestTaskDeletion,
     bulkUpdateIssues,
     isManagingColumns,
     isPlacingTask,
     checklistProgressByTask,
+    rememberChecklist,
   } = useProject();
 
-  const [selectedIssueIds, setSelectedIssueIds] = useState([]);
+  const [selected, setSelectedIssueIds] = useState([]);
+  const selectedIssueIds = selected.filter((id) => filteredIssues.some((issue) => issue.id === id));
+  const { listOrder, listPage, setListPage, filterCount, clearFilters, dueDateError } = taskFilters;
+  const queryStatus = errorStatus(taskRowsError);
   const badges = useWorkTaskBadges(
-    taskDataRevision && ![401, 403, 404].includes(errorStatus(boardError)) ? activeProjectId : '',
+    list?.items.length ? activeProjectId : '',
     taskDataRevision,
   );
+  const { errors: checklistErrors, retryChecklist } = useListChecklistProgress({
+    projectId: activeProjectId, rows: filteredIssues, cache: checklistProgressByTask,
+    rememberChecklist, refreshRows: retryTaskRows,
+  });
   const removeSelection = (ids) => setSelectedIssueIds((current) => current.filter((id) => !ids.includes(id)));
 
   const toggleSelectAll = () => {
@@ -110,16 +141,23 @@ function ProjectTaskList() {
     icon: <PlaneAvatar user={m} size="w-5 h-5" />,
   }));
 
+  const names = new Map(members.map(({ id, name }) => [id, name]));
+  const sections = getListSections(filteredIssues, list?.groups ?? []);
+
+  if (!activeProjectId) return <section className="p-6 text-sm">
+    Chưa chọn dự án. <Link className="font-medium underline" to="/projects/home">Đi tới trang dự án</Link>
+  </section>;
+
   return (
     <div className="h-full w-full overflow-auto p-4 lg:p-6 bg-[#f8fafc] dark:bg-[#0c111d] pb-40 select-none">
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-            Tất cả công việc
+            {filterCount ? 'Công việc phù hợp' : 'Tất cả công việc'}
           </span>
-          <span className="rounded-full bg-[#e2e8f0] px-2 py-0.5 font-mono text-[11px] font-medium text-[#64748b] dark:bg-[#1e293b] dark:text-[#94a3b8]">
-            {filteredIssues.length}
-          </span>
+          {list && <span className="rounded-full bg-[#e2e8f0] px-2 py-0.5 font-mono text-[11px] font-medium text-[#64748b] dark:bg-[#1e293b] dark:text-[#94a3b8]">
+            {list.meta.total}
+          </span>}
           {selectedIssueIds.length > 0 && (
             <span className="text-xs font-medium text-[#3f76ff]">
               Đã chọn {selectedIssueIds.length} thẻ
@@ -129,8 +167,11 @@ function ProjectTaskList() {
       </div>
 
       {taskRowsLoading && <p role="status" className="mb-3 text-xs text-slate-500">Đang tải danh sách công việc…</p>}
+      {dueDateError && <p role="alert" className="mb-3 text-xs text-red-700 dark:text-red-300">{dueDateError} <button type="button" className="underline" onClick={clearFilters}>Xóa bộ lọc</button></p>}
       {taskRowsError && <p role="alert" className="mb-3 text-xs text-red-600 dark:text-red-400">
-        {kanbanErrorMessage(taskRowsError)} <button type="button" className="cursor-pointer font-medium underline" onClick={retryTaskRows}>Thử lại</button>
+        {kanbanErrorMessage(taskRowsError, 'Bạn không có quyền xem công việc của dự án này.')}{' '}
+        {[403, 404].includes(queryStatus) ? <Link className="underline" to="/projects/home">Về trang dự án</Link>
+          : <button type="button" className="cursor-pointer font-medium underline" onClick={retryTaskRows}>Thử lại</button>}
       </p>}
       <div className="rounded-2xl border border-[#e2e8f0] bg-white shadow-2xs dark:border-[#1e293b] dark:bg-[#131b2e] min-h-[460px]">
         <table className="w-full text-left border-collapse text-xs">
@@ -139,6 +180,8 @@ function ProjectTaskList() {
               <th className="w-10 px-4 py-3.5">
                 <input
                   type="checkbox"
+                  aria-label="Chọn tất cả công việc trên trang"
+                  disabled={!filteredIssues.length}
                   checked={filteredIssues.length > 0 && selectedIssueIds.length === filteredIssues.length}
                   onChange={toggleSelectAll}
                   className="h-3.5 w-3.5 rounded border-[#cbd5e1] text-[#3f76ff] focus:ring-[#3f76ff] cursor-pointer"
@@ -149,17 +192,24 @@ function ProjectTaskList() {
               <th className="px-4 py-3.5">Trạng thái</th>
               <th className="px-4 py-3.5">Ưu tiên</th>
               <th className="px-4 py-3.5">Người thực hiện</th>
+              <th className="px-4 py-3.5">Ngày bắt đầu</th>
               <th className="px-4 py-3.5">Hạn chót</th>
               <th className="px-4 py-3.5">Checklist</th>
               <th className="w-12 px-3 py-3.5 text-right"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b] font-medium">
-            {filteredIssues.map((issue) => {
+          {sections.map((section) => <tbody key={section.offset ?? 'all'} className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b] font-medium">
+            {section.count > 0 && <tr>
+              <th scope="rowgroup" colSpan={10} className="bg-slate-100 px-4 py-2 text-xs font-semibold dark:bg-slate-800">
+                {groupTitle(section, listOrder.groupBy, names)} <span className="ml-2 font-normal text-slate-500 dark:text-slate-400">{section.count}</span>
+              </th>
+            </tr>}
+            {section.items.map((issue) => {
               const permissions = permissionsForTask(issue);
-              const assigneeText = assigneeIds(issue).map((id) => members.find((member) => member.id === id)?.name || id).join(', ') || 'Chưa giao';
+              const assigneeText = assigneeIds(issue).map((id) => names.get(id) || id).join(', ') || 'Chưa giao';
               const cachedChecklist = checklistProgressByTask?.get(issue.id);
               const checklist = cachedChecklist?.version === issue.version ? cachedChecklist : null;
+              const checklistError = checklistErrors.get(issue.id);
               const isSelected = selectedIssueIds.includes(issue.id);
 
               return (
@@ -178,6 +228,7 @@ function ProjectTaskList() {
                   >
                     <input
                       type="checkbox"
+                      aria-label={`Chọn ${issue.key}`}
                       checked={isSelected}
                       onChange={() => toggleSelectOne(issue.id)}
                       className="h-3.5 w-3.5 rounded border-[#cbd5e1] text-[#3f76ff] focus:ring-[#3f76ff] cursor-pointer"
@@ -185,12 +236,12 @@ function ProjectTaskList() {
                   </td>
 
                   <td className="px-3 py-3 font-mono text-[11px] font-semibold text-[#64748b] dark:text-[#94a3b8] whitespace-nowrap">
-                    {issue.key}
+                    <button type="button" onClick={(event) => { event.stopPropagation(); setActiveModalIssue(issue); }} className="hover:underline">{issue.key}</button>
                   </td>
 
                   <td className="px-4 py-3">
                     <div className="font-medium text-[#0f172a] hover:text-[#3f76ff] dark:text-[#f8fafc] dark:hover:text-[#3f76ff] transition-colors">
-                      <span className="mr-2">{issue.title}</span>
+                      <button type="button" onClick={(event) => { event.stopPropagation(); setActiveModalIssue(issue); }} className="mr-2 text-left hover:underline">{issue.title || 'Công việc chưa có tên'}</button>
                       <WorkTaskBadges badge={badges.get(issue.id)} />
                     </div>
                     {issue.labelItems?.length > 0 && (
@@ -221,8 +272,8 @@ function ProjectTaskList() {
                       dropdownWidth="w-60"
                       customTrigger={(selectedItem, isOpen) => (
                         <div className="inline-flex items-center gap-1.5 rounded-md border border-[#e2e8f0] bg-white px-2 py-1 text-xs font-medium text-[#0f172a] hover:border-[#cbd5e1] hover:bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-white cursor-pointer transition-colors shadow-2xs">
-                          {selectedItem?.icon}
-                          <span>{selectedItem?.label || 'Chưa xếp cột'}</span>
+                          {selectedItem?.icon || <PlaneStatusIcon stateGroup={issue.status} />}
+                          <span title={selectedItem?.label}>{STATUS_GROUPS[issue.status]?.label || selectedItem?.label || issue.status || 'Chưa xếp cột'}</span>
                           <svg
                             className={`w-3.5 h-3.5 text-[#64748b] transition-transform ${
                               isOpen ? 'rotate-180' : ''
@@ -282,16 +333,19 @@ function ProjectTaskList() {
                       aria-label={`Phân công ${issue.key}`} onClick={() => setActiveModalIssue({ ...issue, taskAction: 'assign' })}>{assigneeText}</button> : <span className="text-xs">{assigneeText}</span>}
                   </td>
 
+                  <td className="whitespace-nowrap px-4 py-3 text-[#64748b] dark:text-[#94a3b8]">
+                    {listDate(issue.startDate, 'Chưa có ngày')}
+                  </td>
                   <td className="px-4 py-3 text-[#64748b] dark:text-[#94a3b8] whitespace-nowrap">
                     {issue.dueDate ? (
                       <span className={`flex items-center gap-1 font-mono text-[11px] ${issue.status !== 'DONE' && daysUntilDue(issue.dueDate) < 0 ? 'text-red-600 dark:text-red-400' : ''}`}>
                         <svg className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
                           <path fillRule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clipRule="evenodd" />
                         </svg>
-                        {issue.dueDate}
+                        {listDate(issue.dueDate)}
                       </span>
                     ) : (
-                      <span className="text-[#cbd5e1]">-</span>
+                      <span>Chưa có hạn</span>
                     )}
                   </td>
 
@@ -303,12 +357,12 @@ function ProjectTaskList() {
                           {checklist.completed}/{checklist.total} · {checklist.percent}%
                         </span>
                       </div>
-                    ) : checklist ? <span className="text-xs">Chưa có checklist</span> : (
+                    ) : checklist ? <span className="text-xs">Chưa có checklist</span> : checklistError ? (
                       <button type="button" className="text-xs text-blue-700 underline dark:text-blue-300"
-                        onClick={(event) => { event.stopPropagation(); setActiveModalIssue(issue); }}>
-                        Xem checklist
+                        title={kanbanErrorMessage(checklistError)} onClick={(event) => { event.stopPropagation(); retryChecklist(issue.id); }}>
+                        Thử lại checklist
                       </button>
-                    )}
+                    ) : <span className="whitespace-nowrap">Đang tải…</span>}
                   </td>
 
                   <td
@@ -330,17 +384,21 @@ function ProjectTaskList() {
                 </tr>
               );
             })}
-
-            {filteredIssues.length === 0 && !taskRowsLoading && !taskRowsError && (
+          </tbody>)}
+          {list?.meta.total === 0 && !taskRowsLoading && <tbody>
               <tr>
-                <td colSpan={9} className="py-16 text-center text-xs text-[#94a3b8]">
-                  Không tìm thấy thẻ công việc nào
+                <td colSpan={10} className="space-y-2 py-16 text-center text-xs text-slate-600 dark:text-slate-400">
+                  <p>{filterCount ? 'Không có công việc phù hợp' : 'Chưa có công việc nào'}</p>
+                  {filterCount ? <button type="button" className="font-medium underline" onClick={clearFilters}>Xóa bộ lọc</button>
+                    : canCreateTasks && <button type="button" className="font-medium underline" onClick={() => setIsCreateModalOpen(true)}>Tạo công việc</button>}
                 </td>
               </tr>
-            )}
-          </tbody>
+          </tbody>}
         </table>
       </div>
+      {list && list.meta.total > 0 && !taskRowsLoading && <div className="mt-3">
+        <Pager meta={list.meta} page={listPage} onChange={setListPage} />
+      </div>}
 
       {selectedIssueIds.length > 0 && (canWriteTasks || canDeleteTasks) && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-xl border border-[#e2e8f0] bg-white shadow-2xl dark:border-[#1e293b] dark:bg-[#131b2e] animate-in fade-in slide-in-from-bottom-4 duration-200">
@@ -389,7 +447,7 @@ function ProjectTaskList() {
           {canDeleteTasks && <button
             type="button"
             disabled={isManagingColumns || isPlacingTask}
-            onClick={() => requestTaskDeletion(issues.filter(({ id }) => selectedIssueIds.includes(id)), { onDeleted: removeSelection })}
+            onClick={() => requestTaskDeletion(filteredIssues.filter(({ id }) => selectedIssueIds.includes(id)), { onDeleted: removeSelection })}
             className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#ef4444] hover:bg-[#ef4444]/10 cursor-pointer transition-colors whitespace-nowrap"
           >
             Xóa {selectedIssueIds.length} thẻ

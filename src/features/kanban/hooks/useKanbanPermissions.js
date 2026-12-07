@@ -1,31 +1,37 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getMyProjectMembershipApi } from 'api/workspace.api';
 import { unwrapData } from 'src/features/shared/types/api';
+import { isProjectRole } from 'src/features/shared/types/project';
 
-export function useKanbanPermissions(projectId, userId, projectStatus) {
+export function useKanbanPermissions(projectId, userId, projectStatus, routeScope) {
   const [revision, setRevision] = useState(0);
   const [access, setAccess] = useState(null);
   const reloadAccess = useCallback(() => setRevision((value) => value + 1), []);
+  const scope = useMemo(() => ({ projectId, userId, projectStatus, routeScope, revision }),
+    [projectId, userId, projectStatus, routeScope, revision]);
 
   useEffect(() => {
+    const { projectId, userId } = scope;
     if (!projectId || !userId) return;
     const controller = new AbortController();
-    const request = { projectId, userId, revision, projectStatus };
     getMyProjectMembershipApi(projectId, {
       params: { includeProjectStatus: true, requireExistingProject: true },
       signal: controller.signal,
       skipToast: true,
     }).then(({ data }) => {
-      if (!controller.signal.aborted) setAccess({ ...request, membership: unwrapData(data) });
-    }).catch(() => {
-      if (!controller.signal.aborted) setAccess({ ...request, membership: null });
+      if (controller.signal.aborted) return;
+      const membership = unwrapData(data);
+      if (!isProjectRole(membership?.role)) throw new Error('Phản hồi quyền dự án không hợp lệ');
+      setAccess({ scope, membership });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setAccess({ scope, error });
     });
     return () => controller.abort();
-  }, [projectId, userId, revision, projectStatus]);
+  }, [scope]);
 
-  const membership = access?.projectId === projectId && access.userId === userId &&
-    access.revision === revision && access.projectStatus === projectStatus
-    ? access.membership : null;
+  const currentAccess = access?.scope === scope ? access : null;
+  const membership = currentAccess?.membership;
+  const accessStatus = membership ? 'ready' : currentAccess ? 'error' : 'loading';
   const isReadOnly = Boolean(
     (projectStatus && projectStatus !== 'ACTIVE') ||
     (membership?.projectStatus && membership.projectStatus !== 'ACTIVE'),
@@ -45,7 +51,8 @@ export function useKanbanPermissions(projectId, userId, projectStatus) {
   const canEditChecklist = projectIsActive && canContribute;
   const canManageLabels = projectIsActive && (isOwner || Boolean(membership.permissions?.includes('label.manage')));
   return {
-    role: membership?.role, isOwner, isReadOnly, projectIsActive, canWriteTasks, canCreateTasks, canCommentTasks,
+    role: membership?.role, accessStatus, accessError: currentAccess?.error,
+    isOwner, isReadOnly, projectIsActive, canWriteTasks, canCreateTasks, canCommentTasks,
     canDeleteTasks, canReopenTasks, canManageColumns, canEditChecklist, canManageLabels, reloadAccess,
   };
 }

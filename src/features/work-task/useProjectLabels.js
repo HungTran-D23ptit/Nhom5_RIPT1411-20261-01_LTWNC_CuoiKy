@@ -8,6 +8,26 @@ export function normalizeLabelName(name) {
   return name.trim().replace(/\s+/g, ' ').normalize('NFC').toLowerCase().normalize('NFC');
 }
 
+export async function readProjectLabels(projectId, signal) {
+  const items = new Map();
+  let totalPages = 1;
+  for (let page = 1; page <= totalPages; page += 1) {
+    const response = await getProjectLabelsApi(projectId, {
+      params: { page, limit: 100 }, signal, skipToast: true,
+    });
+    if (signal.aborted) return [];
+    const data = unwrapData(response.data);
+    const rows = Array.isArray(data) ? data : data?.items;
+    if (!Array.isArray(rows)) throw new Error('Không đọc được danh mục nhãn.');
+    for (const row of rows) {
+      const id = row.id || row._id;
+      if (id && typeof row.name === 'string') items.set(id, { id, name: row.name, color: row.color || '#3B82F6' });
+    }
+    totalPages = Array.isArray(data) ? 1 : data.meta?.totalPages ?? 1;
+  }
+  return [...items.values()];
+}
+
 export function useProjectLabels(projectId, userId) {
   const scope = useMemo(() => ({ projectId, userId }), [projectId, userId]);
   const current = useRef(scope);
@@ -26,23 +46,8 @@ export function useProjectLabels(projectId, userId) {
     }));
     update({ status: 'loading', error: null });
     try {
-      const items = new Map();
-      let totalPages = 1;
-      for (let page = 1; page <= totalPages; page += 1) {
-        const response = await getProjectLabelsApi(projectId, {
-          params: { page, limit: 100 }, signal: controller.signal, skipToast: true,
-        });
-        if (controller.signal.aborted || current.current !== scope) return;
-        const data = unwrapData(response.data);
-        const rows = Array.isArray(data) ? data : data?.items;
-        if (!Array.isArray(rows)) throw new Error('Không đọc được danh mục nhãn.');
-        for (const row of rows) {
-          const id = row.id || row._id;
-          if (id && typeof row.name === 'string') items.set(id, { id, name: row.name, color: row.color || '#3B82F6' });
-        }
-        totalPages = Array.isArray(data) ? 1 : data.meta?.totalPages ?? 1;
-      }
-      update({ items: [...items.values()], status: 'ready' });
+      const items = await readProjectLabels(projectId, controller.signal);
+      if (!controller.signal.aborted && current.current === scope) update({ items, status: 'ready' });
     } catch (error) {
       if (!controller.signal.aborted && current.current === scope) update({ status: 'error', error });
     }

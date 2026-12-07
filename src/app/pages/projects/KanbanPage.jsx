@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AdjustmentsHorizontalIcon, ArrowPathIcon, ChevronRightIcon, PlusIcon } from '@heroicons/react/20/solid';
 import { toast } from 'sonner';
@@ -17,6 +17,15 @@ import { PlaneIssueCard } from './components/PlaneIssueCard';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
 import { useWorkTaskBadges } from './components/work-task/useWorkTaskBadges';
 
+function columnsOf(rows) {
+  const byColumn = new Map();
+  for (const issue of rows) {
+    if (!byColumn.has(issue.columnId)) byColumn.set(issue.columnId, []);
+    byColumn.get(issue.columnId).push(issue);
+  }
+  return byColumn;
+}
+
 export default function KanbanPage() {
   const { activeProjectId } = useProject();
   return <KanbanBoard key={activeProjectId} />;
@@ -29,9 +38,11 @@ function KanbanBoard() {
     columns, issues, filteredIssues, moveTask, refreshBoard, loadMoreColumn, createColumn, renameColumn,
     reorderColumns, deleteColumnWithMove, isManagingColumns, isPlacingTask, canManageColumns, isReadOnly, canWriteTasks, canCreateTasks,
     canPlaceTask, checkPlacementAccess, orderBy, setOrderBy,
-    activeFilters, searchQuery, selectedAssignee, selectedPriority, selectedLabel, clearAllFilters,
-    setCreateDefaultColumnId, setIsCreateModalOpen, createIssue,
+    taskFilters, boardMatches, taskRowsLoading, taskRowsError, retryTaskRows,
+    setActiveProjectId, setCreateDefaultColumnId, setIsCreateModalOpen, createIssue,
   } = useProject();
+  const { filters, filterCount, dueDateError, clearFilters } = taskFilters;
+  const hasFilters = filterCount > 0;
   const badges = useWorkTaskBadges(taskDataRevision && ![401, 403, 404].includes(errorStatus(boardError)) ? activeProjectId : '', taskDataRevision);
   const [collapsed, setCollapsed] = useState([]);
   const drag = useRef(null);
@@ -42,12 +53,40 @@ function KanbanBoard() {
   const [managing, setManaging] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [quickColumnId, setQuickColumnId] = useState(null);
+  const [moreMatches, setMoreMatches] = useState(null);
+  const checkedSnapshot = useRef(null);
+  const controlsDisabled = isManagingColumns || isPlacingTask || isRefreshing || boardStatus !== 'success';
+  const visibleCards = useMemo(() => columnsOf(filteredIssues), [filteredIssues]);
+  const boardCards = useMemo(() => columnsOf(issues), [issues]);
+  const loadNext = useRef(loadMoreColumn);
+  loadNext.current = loadMoreColumn;
+
+  useEffect(() => {
+    if (!boardMatches || controlsDisabled || Object.values(columnMeta).some(({ loadingMore }) => loadingMore)) return;
+    const column = columns.find(({ id }) => {
+      const count = boardMatches.counts.get(id) ?? 0;
+      const requested = moreMatches?.filters === filters ? moreMatches.targets[id] : undefined;
+      const shown = visibleCards.get(id)?.length ?? 0;
+      const meta = columnMeta[id];
+      return !collapsed.includes(id) && shown < Math.min(count, requested ?? 1) && meta?.nextCursor && !meta.error;
+    });
+    if (column) void loadNext.current(column.id);
+  }, [boardMatches, collapsed, columnMeta, columns, controlsDisabled, filters, moreMatches, visibleCards]);
+
+  const hasMissingCards = boardMatches && columns.some(({ id }) => (
+    !columnMeta[id]?.nextCursor && !columnMeta[id]?.error && (boardMatches.counts.get(id) ?? 0) > (visibleCards.get(id)?.length ?? 0)
+  ));
+  useEffect(() => {
+    if (!hasMissingCards || controlsDisabled || checkedSnapshot.current === filters) return;
+    checkedSnapshot.current = filters;
+    void refreshBoard();
+  }, [controlsDisabled, filters, hasMissingCards, refreshBoard]);
 
   useEffect(() => {
     drag.current = null;
     setDragging(false);
     setDropTarget(null);
-  }, [boardRevision, canWriteTasks, orderBy]);
+  }, [boardRevision, canWriteTasks, filters, orderBy]);
 
   const goToProjects = () => navigate('/projects/home');
   if (!activeProjectId) {
@@ -60,23 +99,21 @@ function KanbanBoard() {
       message={forbidden ? 'Chọn một dự án mà bạn là thành viên.' : kanbanErrorMessage(boardError)}
       actionLabel={forbidden ? 'Về trang dự án' : 'Thử lại'} onAction={forbidden ? goToProjects : refreshBoard} />;
   }
+  const filterErrorStatus = errorStatus(taskRowsError);
+  if ([401, 403, 404].includes(filterErrorStatus)) {
+    return <KanbanStateView isError title="Không tải được công việc của dự án"
+      message={kanbanErrorMessage(taskRowsError, 'Bạn không có quyền xem công việc của dự án này.')}
+      actionLabel={filterErrorStatus === 401 ? 'Thử lại' : 'Về trang dự án'}
+      onAction={filterErrorStatus === 401 ? retryTaskRows : goToProjects} />;
+  }
 
-  const hasFilters = Boolean(searchQuery || selectedAssignee !== 'all' || selectedPriority !== 'all' ||
-    selectedLabel !== 'all' || Object.values(activeFilters).some((values) => values.length));
   const canEditBoard = canManageColumns;
-  const controlsDisabled = isManagingColumns || isPlacingTask || isRefreshing || boardStatus !== 'success';
   const canEditTasks = canWriteTasks && !controlsDisabled;
   const manual = orderBy === 'manual';
   const canAddTasks = canCreateTasks && !controlsDisabled;
-  const showEmpty = !unmappedTaskCount && columns.every((col) => !columnMeta[col.id]?.taskCount);
+  const showEmpty = !hasFilters && !unmappedTaskCount && columns.every((col) => !columnMeta[col.id]?.taskCount);
+  const matchedUnmapped = hasFilters ? boardMatches?.unmapped ?? 0 : unmappedTaskCount;
   const columnToDelete = columns.find((col) => col.id === deletingId);
-  const loadedCounts = new Map();
-  const visibleCards = new Map();
-  for (const issue of issues) loadedCounts.set(issue.columnId, (loadedCounts.get(issue.columnId) ?? 0) + 1);
-  for (const issue of filteredIssues) {
-    if (!visibleCards.has(issue.columnId)) visibleCards.set(issue.columnId, []);
-    visibleCards.get(issue.columnId).push(issue);
-  }
 
   const endDrag = () => {
     drag.current = null;
@@ -156,11 +193,22 @@ function KanbanBoard() {
               onClick={() => { setCreateDefaultColumnId(columns.find((col) => col.statusGroup === 'TODO')?.id || ''); setIsCreateModalOpen(true); }}>Tạo công việc</button>}
           </div>
         )}
-        {unmappedTaskCount > 0 && (
+        {matchedUnmapped > 0 && (
           <p className="rounded-md bg-blue-50 px-2.5 py-1.5 text-xs text-blue-900 dark:bg-blue-950 dark:text-blue-200">
-            Có {unmappedTaskCount} công việc chưa được ánh xạ vào cột. <Link className="font-semibold underline" to="/projects/list">Xem danh sách</Link>
+            Có {matchedUnmapped} công việc chưa được ánh xạ vào cột. <Link className="font-semibold underline" to="/projects/list" onClick={() => setActiveProjectId(activeProjectId)}>Xem danh sách</Link>
           </p>
         )}
+        {hasFilters && taskRowsLoading && <p role="status" className="text-xs text-slate-500">Đang lọc công việc…</p>}
+        {hasFilters && (dueDateError || taskRowsError) && <p role="alert" className="text-xs text-red-700 dark:text-red-300">
+          {dueDateError || kanbanErrorMessage(taskRowsError)}{' '}
+          <button type="button" className="underline" onClick={dueDateError ? clearFilters : retryTaskRows}>{dueDateError ? 'Xóa bộ lọc' : 'Thử lại'}</button>
+        </p>}
+        {hasFilters && boardMatches?.ids.size === 0 && <p role="status" className="text-xs text-slate-600 dark:text-slate-300">
+          Không có công việc phù hợp. <button type="button" className="font-semibold underline" onClick={clearFilters}>Xóa bộ lọc</button>
+        </p>}
+        {hasMissingCards && !isRefreshing && <p role="status" className="text-xs text-slate-600 dark:text-slate-300">
+          Danh sách thẻ vừa thay đổi. <button type="button" className="font-medium underline" onClick={() => { retryTaskRows(); void refreshBoard(); }}>Tải lại bảng</button>
+        </p>}
         {boardError && (
           <p role="alert" className="rounded-md bg-red-50 px-2.5 py-1.5 text-xs text-red-800 dark:bg-red-950 dark:text-red-200">
             {kanbanErrorMessage(boardError)} <button type="button" className="cursor-pointer font-semibold underline" onClick={refreshBoard}>Thử lại</button>
@@ -183,10 +231,13 @@ function KanbanBoard() {
         {columns.map((col) => {
           const meta = columnMeta[col.id];
           const cards = visibleCards.get(col.id) ?? [];
+          const allCards = boardCards.get(col.id) ?? [];
           const taskCount = meta?.taskCount ?? 0;
-          const count = hasFilters ? `${cards.length}/${taskCount}` : taskCount;
+          const matchingCount = boardMatches?.counts.get(col.id);
+          const count = hasFilters ? (boardMatches ? matchingCount ?? 0 : '…') : taskCount;
+          const remaining = hasFilters ? (matchingCount ?? 0) - cards.length : taskCount - allCards.length;
           const canQuickAdd = canAddTasks && col.statusGroup === 'TODO';
-          const canDropAtEnd = taskCount === 0 || (!hasFilters && !meta?.nextCursor);
+          const canDropAtEnd = !meta?.nextCursor && (!hasFilters || boardMatches !== null);
           const highlighted = dropTarget?.columnId === col.id ? dropTarget : null;
           if (collapsed.includes(col.id)) {
             return (
@@ -213,15 +264,19 @@ function KanbanBoard() {
               {highlighted?.blocked && <p role="status" className="pointer-events-none absolute inset-x-3 top-10 z-10 rounded bg-amber-100 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">Công việc còn tiền đề chưa hoàn thành.</p>}
               <div className="flex min-h-24 flex-col overflow-y-auto pr-0.5">
                 {canQuickAdd && quickColumnId === col.id && <QuickTaskForm onCreate={(data) => createIssue({ ...data, columnId: col.id })} onClose={() => setQuickColumnId(null)} />}
-                {cards.map((issue, index) => {
+                {cards.map((issue) => {
                   const allowed = canEditTasks ? canPlaceTask(issue) : false;
                   const markBefore = highlighted && !highlighted.blocked && highlighted.beforeTaskId === issue.id;
+                  const index = allCards.findIndex(({ id }) => id === issue.id);
+                  const nextCard = (draggedId) => allCards.slice(index + 1).find(({ id }) => id !== draggedId);
+                  const markAfter = highlighted?.beforeTaskId && !highlighted.blocked &&
+                    highlighted.beforeTaskId === nextCard(drag.current?.id)?.id && !cards.some(({ id }) => id === highlighted.beforeTaskId);
                   return (
                     <div key={issue.id} className="relative py-1" {...dropHandlers(col, (event, task) => {
                       if (issue.id === task.id) return;
                       const bounds = event.currentTarget.getBoundingClientRect();
                       if (event.clientY < bounds.top + bounds.height / 2) return issue.id;
-                      const next = cards.slice(index + 1).find(({ id }) => id !== task.id);
+                      const next = nextCard(task.id);
                       return next?.id ?? (canDropAtEnd ? null : undefined);
                     })}>
                       {markBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded bg-blue-600" />}
@@ -229,30 +284,34 @@ function KanbanBoard() {
                         onDragStart={allowed && manual ? (event) => startDrag(event, issue) : undefined} onDragEnd={endDrag}
                         onCheckMove={allowed === undefined ? () => { if (!drag.current) void checkPlacementAccess(issue).catch(() => {}); } : undefined}
                         onMove={allowed !== false ? () => openMoveDialog(issue) : undefined} />
+                      {markAfter && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded bg-blue-600" />}
                     </div>
                   );
                 })}
                 {!cards.length && (!canQuickAdd || quickColumnId !== col.id) && (
                   <div {...(canDropAtEnd ? dropHandlers(col, () => null) : {})}
                     className={`rounded-lg border border-dashed px-3 py-7 text-center text-xs text-slate-500 dark:text-slate-400 ${highlighted && !highlighted.blocked ? 'border-blue-500 bg-blue-50 dark:bg-blue-950' : 'border-slate-300 dark:border-slate-700'}`}>
-                    {hasFilters && taskCount ? (
-                      <>
-                        <p>Không có thẻ đã tải khớp bộ lọc.</p>
-                        <button type="button" onClick={clearAllFilters} className="mt-1 cursor-pointer font-medium text-blue-600 hover:underline dark:text-blue-400">Xóa bộ lọc</button>
-                      </>
-                    ) : (dragging && canDropAtEnd ? 'Thả vào cột này' : 'Không có thẻ nào')}
+                    {dragging && canDropAtEnd ? 'Thả vào cột này' : hasFilters
+                      ? (boardMatches ? (matchingCount ? 'Thẻ phù hợp chưa được tải' : 'Không có thẻ khớp trong cột') : 'Chờ kết quả lọc')
+                      : 'Không có thẻ nào'}
                   </div>
                 )}
                 {dragging && canDropAtEnd && cards.length > 0 && <div {...dropHandlers(col, () => null)}
                   className={`min-h-8 rounded border border-dashed px-2 py-1.5 text-center text-xs ${highlighted && highlighted.beforeTaskId === null && !highlighted.blocked ? 'border-blue-500 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200' : 'border-slate-300 text-slate-500 dark:border-slate-700 dark:text-slate-400'}`}>Cuối cột</div>}
               </div>
               {meta?.error && <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{kanbanErrorMessage(meta.error)}</p>}
-              {meta?.nextCursor && (
+              {meta?.nextCursor && (!hasFilters || remaining > 0) && (
                 <button type="button" className={`${control} mt-2 w-full border border-slate-200 dark:border-slate-800`}
-                  disabled={meta.loadingMore || controlsDisabled} onClick={() => loadMoreColumn(col.id)}>
+                  disabled={meta.loadingMore || controlsDisabled} onClick={() => {
+                    if (hasFilters) setMoreMatches((previous) => ({ filters, targets: {
+                      ...(previous?.filters === filters ? previous.targets : {}), [col.id]: cards.length + 1,
+                    } }));
+                    // A failed cursor request needs an explicit retry before automatic loading can continue.
+                    if (!hasFilters || meta.error) void loadMoreColumn(col.id);
+                  }}>
                   {meta.loadingMore
                     ? <><ArrowPathIcon aria-hidden="true" className="size-4 animate-spin" /> Đang tải…</>
-                    : `Tải thêm (còn ${Math.max(0, taskCount - (loadedCounts.get(col.id) ?? 0))})`}
+                    : `${hasFilters ? 'Tải thêm kết quả' : 'Tải thêm'} (còn ${Math.max(0, remaining)})`}
                 </button>
               )}
               {canQuickAdd && quickColumnId !== col.id && (

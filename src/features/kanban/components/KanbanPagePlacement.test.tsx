@@ -1,11 +1,13 @@
-import { createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import KanbanPage from 'app/pages/projects/KanbanPage';
 
-const { moveTask, context, badges } = vi.hoisted(() => ({
+const { moveTask, loadMoreColumn, filterState, context, badges } = vi.hoisted(() => ({
   moveTask: vi.fn(),
-  context: { readOnly: false, allowed: true },
+  loadMoreColumn: vi.fn(),
+  filterState: {},
+  context: { readOnly: false, allowed: true, matches: null as string[] | null, loaded: ['a', 'b', 'c'], cursor: null as string | null },
   badges: new Map<string, { blocked: boolean; blockingTaskIds: string[] }>(),
 }));
 
@@ -13,14 +15,15 @@ vi.mock('app/pages/projects/components/work-task/useWorkTaskBadges', () => ({ us
 
 vi.mock('app/pages/projects/context/ProjectContext', () => ({
   useProject: () => {
-    const issues = ['a', 'b', 'c'].map((id) => ({ id, key: id.toUpperCase(), title: `Task ${id}`, columnId: 'todo', status: 'TODO', version: 1 }));
+    const issues = context.loaded.map((id) => ({ id, key: id.toUpperCase(), title: `Task ${id}`, columnId: 'todo', status: 'TODO', version: 1 }));
+    const boardMatches = context.matches && { ids: new Set(context.matches), counts: new Map([['todo', context.matches.length]]), unmapped: 0 };
     return {
       activeProjectId: 'test', boardStatus: 'success', boardRevision: 1, unmappedTaskCount: 0, orderBy: 'manual',
-      columnMeta: { todo: { taskCount: 3 }, progress: { taskCount: 0 } },
+      columnMeta: { todo: { taskCount: 3, nextCursor: context.cursor }, progress: { taskCount: 0 } },
       columns: [{ id: 'todo', title: 'Cần làm', statusGroup: 'TODO' }, { id: 'progress', title: 'Đang làm', statusGroup: 'IN_PROGRESS' }],
-      issues, filteredIssues: issues, moveTask, members: [], activeFilters: {}, role: 'OWNER',
+      issues, filteredIssues: boardMatches ? issues.filter(({ id }) => boardMatches.ids.has(id)) : issues, moveTask, members: [], role: 'OWNER',
+      taskFilters: { filters: filterState, filterCount: Number(Boolean(boardMatches)) }, boardMatches, loadMoreColumn,
       canWriteTasks: !context.readOnly, isReadOnly: context.readOnly, canPlaceTask: () => context.allowed,
-      searchQuery: '', selectedAssignee: 'all', selectedPriority: 'all', selectedLabel: 'all',
     };
   },
 }));
@@ -32,8 +35,12 @@ const transfer = () => ({ setData: vi.fn(), effectAllowed: '', dropEffect: '' })
 describe('Kanban drop targets', () => {
   beforeEach(() => {
     moveTask.mockClear();
+    loadMoreColumn.mockClear();
     context.readOnly = false;
     context.allowed = true;
+    context.matches = null;
+    context.loaded = ['a', 'b', 'c'];
+    context.cursor = null;
     badges.clear();
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
@@ -59,6 +66,32 @@ describe('Kanban drop targets', () => {
     fireEvent.dragStart(card('Task b'), { dataTransfer });
     fireEvent.drop(card('Task b'), { dataTransfer });
     expect(moveTask).not.toHaveBeenCalled();
+  });
+
+  it('uses a hidden card as the placement anchor when a filter is active', () => {
+    context.matches = ['a', 'c'];
+    showBoard();
+    expect(screen.queryByRole('button', { name: 'Task b' })).toBeNull();
+    const dataTransfer = transfer();
+    fireEvent.dragStart(card('Task c'), { dataTransfer });
+    const drop = createEvent.drop(card('Task a'), { dataTransfer });
+    Object.defineProperty(drop, 'clientY', { value: 1 });
+    fireEvent(card('Task a'), drop);
+    expect(moveTask).toHaveBeenCalledExactlyOnceWith('c', 'todo', { beforeTaskId: 'b', blocked: undefined });
+  });
+
+  it('loads later column pages when the task query found a match beyond loaded cards', async () => {
+    context.loaded = ['a'];
+    context.matches = ['c'];
+    context.cursor = 'page-2';
+    const { rerender } = showBoard();
+    await waitFor(() => expect(loadMoreColumn).toHaveBeenCalledExactlyOnceWith('todo'));
+    expect(screen.queryByText('Không có công việc phù hợp.')).toBeNull();
+    context.loaded = ['a', 'b', 'c'];
+    context.cursor = null;
+    rerender(<MemoryRouter><KanbanPage /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: 'Task c' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Task a' })).toBeNull();
   });
 
   it('appends to an empty column and prevents drops from outside the board', () => {

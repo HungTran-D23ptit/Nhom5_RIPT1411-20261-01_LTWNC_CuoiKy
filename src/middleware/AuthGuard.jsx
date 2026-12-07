@@ -14,9 +14,10 @@ export default function AuthGuard() {
   const location = useLocation();
 
   if (!isAuthenticated) {
+    const redirect = new URLSearchParams({ [REDIRECT_URL_KEY]: `${location.pathname}${location.search}${location.hash}` });
     return (
       <Navigate
-        to={`${GHOST_ENTRY_PATH}?${REDIRECT_URL_KEY}=${location.pathname}`}
+        to={`${GHOST_ENTRY_PATH}?${redirect.toString()}`}
         replace
       />
     );
