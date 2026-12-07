@@ -36,7 +36,7 @@ export interface SourceDataQuality {
   sourceExcludedCount: number;
   sourceExcludedTasks: SourceExcludedTask[];
   dueHistoryUnavailable: boolean;
-  /** `true` khi không đọc được bấm giờ / minh chứng (mục 63) — snapshot vẫn tạo, chỉ thiếu dấu vết. */
+  /** `true` khi không đọc được minh chứng (mục 63) — snapshot vẫn tạo, chỉ thiếu dấu vết. */
   traceUnavailable?: boolean;
 }
 
@@ -66,12 +66,6 @@ export interface WorkTaskResultRecord {
   review?: { reviewedAt?: unknown } | null;
 }
 
-/** `time_entries` (mục 40): chỉ phiên đã dừng mới có `durationSeconds`. */
-export interface WorkTimeEntryRecord {
-  taskId?: unknown;
-  durationSeconds?: unknown;
-}
-
 /** `evidences` (phần minh chứng của Phương Anh). */
 export interface WorkEvidenceRecord {
   taskId?: unknown;
@@ -81,28 +75,17 @@ export interface WorkEvidenceRecord {
 /** Minh chứng đã rút lại hoặc bị thay thế không còn hiệu lực nên không tính. */
 const ACTIVE_EVIDENCE_STATUSES = new Set(['SUBMITTED', 'NEEDS_SUPPLEMENT', 'APPROVED']);
 
-/** Mục 63: gom tổng giờ đã bấm và số minh chứng theo từng task. */
-export function buildTaskTraces(
-  timeEntries: readonly WorkTimeEntryRecord[],
-  evidences: readonly WorkEvidenceRecord[],
-): Map<string, TaskTrace> {
+/** Mục 63: gom số minh chứng còn hiệu lực / đã duyệt theo từng task. */
+export function buildTaskTraces(evidences: readonly WorkEvidenceRecord[]): Map<string, TaskTrace> {
   const traces = new Map<string, TaskTrace>();
   const get = (taskId: string): TaskTrace => {
     let trace = traces.get(taskId);
     if (!trace) {
-      trace = { trackedSeconds: 0, timeEntryCount: 0, evidenceCount: 0, approvedEvidenceCount: 0 };
+      trace = { evidenceCount: 0, approvedEvidenceCount: 0 };
       traces.set(taskId, trace);
     }
     return trace;
   };
-  for (const entry of timeEntries) {
-    const taskId = idToString(entry?.taskId);
-    const seconds = entry?.durationSeconds;
-    if (!taskId || typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) continue;
-    const trace = get(taskId);
-    trace.trackedSeconds += Math.round(seconds);
-    trace.timeEntryCount += 1;
-  }
   for (const evidence of evidences) {
     const taskId = idToString(evidence?.taskId);
     const status = typeof evidence?.status === 'string' ? evidence.status : '';
@@ -294,7 +277,7 @@ export function mapWorkTasks(
       const trace = traces.get(id);
       task.trace = trace
         ? { ...trace }
-        : { trackedSeconds: 0, timeEntryCount: 0, evidenceCount: 0, approvedEvidenceCount: 0 };
+        : { evidenceCount: 0, approvedEvidenceCount: 0 };
     }
 
     if (status === 'IN_REVIEW') {

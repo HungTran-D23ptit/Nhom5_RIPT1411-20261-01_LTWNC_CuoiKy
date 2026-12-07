@@ -279,6 +279,7 @@ export class ReportsService {
     if (permissions.includes('report.read.own')) {
       alternatives.push({ type: 'PERSONAL', subjectUserId: user.id });
     }
+    if (permissions.includes('report.read.member')) alternatives.push({ type: 'PERSONAL' });
     if (permissions.includes('report.read.shared')) {
       alternatives.push({ type: 'PERSONAL', viewerGrants: user.id });
     }

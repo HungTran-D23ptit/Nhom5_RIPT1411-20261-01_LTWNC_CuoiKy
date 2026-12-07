@@ -56,26 +56,23 @@ before(async () => {
 });
 after(async () => { if (app) await app.close(); });
 
-function checkTimestamp(body) {
-  assert.equal(new Date(body.timestamp).toISOString(), body.timestamp);
-}
-
-test('200 preserves data and uses the Auth success envelope', async () => {
+// Hợp đồng phản hồi chung do Hưng chuẩn hóa (12/2026): { status, success, message, data } và lỗi { status, success: false, message[, detail] }.
+test('200 preserves data and uses the shared success envelope', async () => {
   const response = await fetch(`${baseUrl}/ok`);
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.deepEqual(Object.keys(body).sort(), ['data', 'message', 'statusCode', 'timestamp']);
-  assert.equal(body.statusCode, 200);
-  assert.equal(body.message, 'OK');
+  assert.deepEqual(Object.keys(body).sort(), ['data', 'message', 'status', 'success']);
+  assert.equal(body.status, 200);
+  assert.equal(body.success, true);
+  assert.equal(body.message, 'Thành công');
   assert.deepEqual(body.data, { value: 42 });
-  checkTimestamp(body);
 });
 test('201 remains Created rather than being forced to 200', async () => {
   const response = await fetch(`${baseUrl}/created`, { method: 'POST' });
   const body = await response.json();
   assert.equal(response.status, 201);
-  assert.equal(body.statusCode, 201);
-  assert.equal(body.message, 'Created');
+  assert.equal(body.status, 201);
+  assert.equal(body.message, 'Tạo thành công');
 });
 test('undefined data becomes null', async () => {
   const body = await (await fetch(`${baseUrl}/empty`)).json();
@@ -91,21 +88,20 @@ for (const [route, status, message] of [
   ['unauthorized', 401, 'Login required'],
   ['forbidden', 403, 'Owner required'],
   ['conflict', 409, 'Already finalized'],
-  ['unavailable', 503, 'Service Unavailable Exception'],
-  ['unexpected', 500, 'Internal server error'],
-  ['explicitInternal', 500, 'Internal server error'],
-  ['missing', 404, 'Cannot GET /missing'],
+  ['unavailable', 503, null],
+  ['unexpected', 500, 'Lỗi máy chủ nội bộ'],
+  ['explicitInternal', 500, 'Lỗi máy chủ nội bộ'],
+  ['missing', 404, 'Không tìm thấy đường dẫn yêu cầu'],
 ]) {
   test(`${route}: preserves HTTP ${status} and normalizes the error`, async () => {
     const response = await fetch(`${baseUrl}/${route}`);
     const body = await response.json();
     assert.equal(response.status, status);
-    assert.equal(body.statusCode, status);
-    assert.equal(body.message, message);
-    assert.equal(body.path, `/${route}`);
-    assert.equal(body.method, 'GET');
-    assert.deepEqual(Object.keys(body).sort(), ['message', 'method', 'path', 'statusCode', 'timestamp']);
-    checkTimestamp(body);
+    assert.equal(body.status, status);
+    assert.equal(body.success, false);
+    if (message !== null) assert.equal(body.message, message);
+    else assert.equal(typeof body.message, 'string');
+    assert.ok(!JSON.stringify(body).includes('private database detail'), 'no internal error details leak');
   });
 }
 test('DTO validation errors use the same 400 contract', async () => {
@@ -114,8 +110,8 @@ test('DTO validation errors use the same 400 contract', async () => {
   });
   const body = await response.json();
   assert.equal(response.status, 400);
-  assert.equal(body.message, 'name must be a string');
-  assert.equal(body.method, 'POST');
+  assert.equal(body.success, false);
+  assert.equal(body.message, 'Dữ liệu nhập vào phải là chuỗi ký tự');
 });
 test('file exports are not wrapped in JSON', async () => {
   const response = await fetch(`${baseUrl}/file`);

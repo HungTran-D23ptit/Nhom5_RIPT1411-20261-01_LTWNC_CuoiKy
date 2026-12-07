@@ -56,26 +56,15 @@ const PRIORITY_LABELS_VI: Record<string, string> = {
   NONE: 'Chưa đặt',
 };
 
-/** Mục 63: giây -> giờ (1 chữ số thập phân) để hiển thị cột "Giờ ghi nhận". */
-function secondsToHours(seconds: number): number {
-  return Math.round((seconds / 3600) * 10) / 10;
-}
-
 function sumTraces(tasks: readonly AnalysisTask[]): TaskTrace & { tracedTaskCount: number } {
-  const total = { trackedSeconds: 0, timeEntryCount: 0, evidenceCount: 0, approvedEvidenceCount: 0, tracedTaskCount: 0 };
+  const total = { evidenceCount: 0, approvedEvidenceCount: 0, tracedTaskCount: 0 };
   for (const t of tasks) {
     if (!t.trace) continue;
     total.tracedTaskCount += 1;
-    total.trackedSeconds += t.trace.trackedSeconds;
-    total.timeEntryCount += t.trace.timeEntryCount;
     total.evidenceCount += t.trace.evidenceCount;
     total.approvedEvidenceCount += t.trace.approvedEvidenceCount;
   }
   return total;
-}
-
-function hoursCell(trace?: TaskTrace | null): CellValue {
-  return trace ? secondsToHours(trace.trackedSeconds) : '—';
 }
 
 function evidenceCell(trace?: TaskTrace | null): string {
@@ -347,12 +336,11 @@ export class ReportsExportService {
     ];
   }
 
-  /** Mục 63: chỉ số dấu vết thời gian & minh chứng (chỉ hiện khi snapshot có dữ liệu bấm giờ/minh chứng). */
+  /** Mục 63: chỉ số dấu vết minh chứng (chỉ hiện khi snapshot có dữ liệu minh chứng). */
   private traceMetrics(tasks: readonly AnalysisTask[]): [string, CellValue, string][] {
     const total = sumTraces(tasks);
     if (!total.tracedTaskCount) return [];
     return [
-      ['Tổng giờ đã bấm giờ (giờ)', secondsToHours(total.trackedSeconds), `${total.timeEntryCount} phiên bấm giờ đã dừng (mục 40), chỉ để truy vết — không quy đổi thành điểm`],
       ['Minh chứng còn hiệu lực', total.evidenceCount, 'Đã nộp + cần bổ sung + đã duyệt (không tính bản rút lại/thay thế)'],
       ['Minh chứng đã được duyệt', total.approvedEvidenceCount, 'Owner đã duyệt minh chứng'],
     ];
@@ -412,7 +400,7 @@ export class ReportsExportService {
     if (q.excludedByMissingBasisCount > 0) parts.push(`${q.excludedByMissingBasisCount} công việc không có mốc thời gian tương ứng nên không đưa vào khoảng ngày báo cáo`);
     if ((q.sourceExcludedCount ?? 0) > 0) parts.push(`${q.sourceExcludedCount} công việc bị loại khi đọc dữ liệu nguồn (nhiều người phụ trách, chưa có người phụ trách hoặc thiếu hạn chót)`);
     if (q.dueHistoryUnavailable) parts.push('hạn áp dụng tính theo hạn hiện tại do nguồn chưa có lịch sử gia hạn');
-    if (q.traceUnavailable) parts.push('không đọc được dữ liệu bấm giờ / minh chứng nên cột giờ ghi nhận và minh chứng để trống');
+    if (q.traceUnavailable) parts.push('không đọc được dữ liệu minh chứng nên cột minh chứng để trống');
     if (!parts.length) return null;
     const ids = canReadAllDetails && q.sourceExcludedTasks?.length ? ` Mã công việc bị loại: ${q.sourceExcludedTasks.map((t) => t.taskId).join(', ')}.` : '';
     return `Lưu ý dữ liệu: ${parts.join('; ')}.${ids}`;
@@ -497,14 +485,14 @@ export class ReportsExportService {
     const memberRows: WorksheetSpec['rows'] = [
       ...this.headerRows('PHÂN BỔ KHỐI LƯỢNG & TIẾN ĐỘ THEO THÀNH VIÊN', report),
       {
-        cells: ['STT', 'Thành viên', 'Tổng việc giao', 'Đã duyệt', 'Tỷ lệ hoàn thành (%)', 'Đúng hạn', 'Hoàn thành trễ', 'Chờ duyệt', 'Đang làm', 'Chưa bắt đầu', 'Quá hạn chưa nộp', 'Giờ ghi nhận', 'Minh chứng (duyệt/tổng)'],
+        cells: ['STT', 'Thành viên', 'Tổng việc giao', 'Đã duyệt', 'Tỷ lệ hoàn thành (%)', 'Đúng hạn', 'Hoàn thành trễ', 'Chờ duyệt', 'Đang làm', 'Chưa bắt đầu', 'Quá hạn chưa nộp', 'Minh chứng (duyệt/tổng)'],
         kind: 'header',
       },
       ...members.map((m, i) => {
         const trace = this.memberTrace(report, m.assigneeId);
         return {
           kind: 'data' as const,
-          cells: [i + 1, memberLabel(m.assigneeId), m.totalAssigned, m.doneCount, m.completionRate, m.approvedOnTimeCount, m.approvedLateCount, m.awaitingReviewCount, m.inProgressCount, m.notStartedCount, m.overdueUnsubmittedCount, hoursCell(trace), evidenceCell(trace)],
+          cells: [i + 1, memberLabel(m.assigneeId), m.totalAssigned, m.doneCount, m.completionRate, m.approvedOnTimeCount, m.approvedLateCount, m.awaitingReviewCount, m.inProgressCount, m.notStartedCount, m.overdueUnsubmittedCount, evidenceCell(trace)],
         };
       }),
       {
@@ -521,7 +509,6 @@ export class ReportsExportService {
           sum((m) => m.inProgressCount),
           sum((m) => m.notStartedCount),
           sum((m) => m.overdueUnsubmittedCount),
-          hoursCell(projectTrace),
           evidenceCell(projectTrace),
         ],
       },
@@ -530,7 +517,7 @@ export class ReportsExportService {
     const taskRows: WorksheetSpec['rows'] = [
       ...this.headerRows('TRUY VẾT CHI TIẾT CÔNG VIỆC TRONG SNAPSHOT DỰ ÁN', report),
       {
-        cells: ['STT', 'Mã công việc', 'Tên công việc', 'Mức ưu tiên', 'Người phụ trách', 'Trạng thái', 'Ngày tạo (VN)', 'Hạn áp dụng (VN)', 'Lúc nộp (VN)', 'Lúc duyệt (VN)', 'Độ trễ (giờ)', 'Điểm việc (/10)', 'Phân loại hạn', 'Giờ ghi nhận', 'Minh chứng (duyệt/tổng)', 'Yêu cầu bổ sung', 'Ghi chú công việc'],
+        cells: ['STT', 'Mã công việc', 'Tên công việc', 'Mức ưu tiên', 'Người phụ trách', 'Trạng thái', 'Ngày tạo (VN)', 'Hạn áp dụng (VN)', 'Lúc nộp (VN)', 'Lúc duyệt (VN)', 'Độ trễ (giờ)', 'Điểm việc (/10)', 'Phân loại hạn', 'Minh chứng (duyệt/tổng)', 'Yêu cầu bổ sung', 'Ghi chú công việc'],
         kind: 'header',
       },
       ...report.snapshot.tasks
@@ -553,7 +540,6 @@ export class ReportsExportService {
               ev.lateHours ?? '—',
               ev.taskScore ?? 'Chưa chấm',
               TIMELINESS_LABELS_VI[ev.timelinessLabel] ?? ev.timelinessLabel,
-              hoursCell(t.trace),
               evidenceCell(t.trace),
               ev.requirements.length ? ev.requirements.join('; ') : '—',
               ev.note ?? '—',
@@ -609,7 +595,7 @@ export class ReportsExportService {
     const taskRows: WorksheetSpec['rows'] = [
       ...this.headerRows(`TRUY VẾT TỪNG ĐẦU VIỆC — ${memberLabel(report.subjectUserId).toUpperCase()}`, report),
       {
-        cells: ['STT', 'Mã công việc', 'Tên công việc', 'Mức ưu tiên', 'Trạng thái', 'Ngày tạo (VN)', 'Hạn áp dụng (VN)', 'Lúc nộp (VN)', 'Lúc duyệt (VN)', 'Độ trễ (giờ)', 'Điểm việc (/10)', 'Mức độ đúng hạn', 'Giờ ghi nhận', 'Minh chứng (duyệt/tổng)', 'Yêu cầu bổ sung', 'Ghi chú công việc'],
+        cells: ['STT', 'Mã công việc', 'Tên công việc', 'Mức ưu tiên', 'Trạng thái', 'Ngày tạo (VN)', 'Hạn áp dụng (VN)', 'Lúc nộp (VN)', 'Lúc duyệt (VN)', 'Độ trễ (giờ)', 'Điểm việc (/10)', 'Mức độ đúng hạn', 'Minh chứng (duyệt/tổng)', 'Yêu cầu bổ sung', 'Ghi chú công việc'],
         kind: 'header',
       },
       ...insights.taskAssessments.map((ev, i) => ({
@@ -627,7 +613,6 @@ export class ReportsExportService {
           ev.lateHours ?? '—',
           ev.taskScore ?? 'Chưa chấm',
           TIMELINESS_LABELS_VI[ev.timelinessLabel] ?? ev.timelinessLabel,
-          hoursCell(personalTraces.get(ev.taskId)),
           evidenceCell(personalTraces.get(ev.taskId)),
           ev.requirements.length ? ev.requirements.join('; ') : '—',
           ev.note ?? '—',
@@ -648,7 +633,7 @@ export class ReportsExportService {
   private traceDetail(ev: { requirements: string[]; note: string | null }, trace?: TaskTrace | null): string | undefined {
     const parts: string[] = [];
     if (trace) {
-      parts.push(`Bấm giờ: ${secondsToHours(trace.trackedSeconds)} giờ (${trace.timeEntryCount} phiên) · Minh chứng: ${trace.approvedEvidenceCount}/${trace.evidenceCount} đã duyệt`);
+      parts.push(`Minh chứng: ${trace.approvedEvidenceCount}/${trace.evidenceCount} đã duyệt`);
     }
     if (ev.requirements.length) parts.push(`Yêu cầu: ${ev.requirements.join('; ')}`);
     if (ev.note) parts.push(`Ghi chú: ${ev.note}`);
@@ -764,13 +749,12 @@ export class ReportsExportService {
           { header: 'Chờ duyệt', weight: 7, align: 'right' },
           { header: 'Đang làm', weight: 7, align: 'right' },
           { header: 'Quá hạn', weight: 7, align: 'right' },
-          { header: 'Giờ ghi nhận', weight: 8, align: 'right' },
           { header: 'Minh chứng', weight: 8, align: 'right' },
         ],
         insights.memberBreakdown.map((m, i) => {
           const trace = this.memberTrace(report, m.assigneeId);
           return {
-            cells: [i + 1, memberShort(m.assigneeId), m.totalAssigned, m.doneCount, m.completionRate, m.approvedOnTimeCount, m.approvedLateCount, m.awaitingReviewCount, m.inProgressCount, m.overdueUnsubmittedCount, hoursCell(trace), evidenceCell(trace)],
+            cells: [i + 1, memberShort(m.assigneeId), m.totalAssigned, m.doneCount, m.completionRate, m.approvedOnTimeCount, m.approvedLateCount, m.awaitingReviewCount, m.inProgressCount, m.overdueUnsubmittedCount, evidenceCell(trace)],
           };
         }),
       );
@@ -792,7 +776,7 @@ export class ReportsExportService {
 
       pdf.section('Truy vết công việc');
       pdf.table(
-        'Chi tiết từng công việc trong snapshot (dòng phụ: bấm giờ, minh chứng, yêu cầu bổ sung và ghi chú)',
+        'Chi tiết từng công việc trong snapshot (dòng phụ: minh chứng, yêu cầu bổ sung và ghi chú)',
         [
           { header: 'STT', weight: 4, align: 'center' },
           { header: 'Công việc', weight: 22 },
@@ -902,7 +886,7 @@ export class ReportsExportService {
 
     pdf.section('Truy vết từng công việc');
     pdf.table(
-      'Chi tiết và điểm từng công việc (dòng phụ: bấm giờ, minh chứng, yêu cầu bổ sung và ghi chú)',
+      'Chi tiết và điểm từng công việc (dòng phụ: minh chứng, yêu cầu bổ sung và ghi chú)',
       [
         { header: 'STT', weight: 4, align: 'center' },
         { header: 'Công việc', weight: 24 },

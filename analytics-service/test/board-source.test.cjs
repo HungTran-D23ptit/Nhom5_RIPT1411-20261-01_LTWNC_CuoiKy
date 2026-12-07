@@ -107,61 +107,27 @@ test('submission due date is the one in effect at submission time (dueDateHistor
   assert.equal(overview.scoredTaskCount, 3);
 });
 
-function fakeConnection(state) {
-  return {
-    db: {
-      collection(name) {
-        return {
-          find(filter, options) {
-            state.queries.push({ name, filter, options });
-            if (state.fail) throw new Error('boom');
-            return { toArray: async () => (name === 'tasks' ? state.tasks : state.results) };
-          },
-        };
-      },
-    },
-  };
-}
+const fakeWork = (payload) => ({ calls: [], async getReportSource(projectId) { this.calls.push(projectId); if (payload instanceof Error) throw payload; return payload; } });
 
-const integratedConfig = { get: (key) => ({ ANALYTICS_DEV_MODE: false, NODE_ENV: 'production' })[key] };
-
-test('AnalysisSource reads tasks and task_results of the project from the work connection', async () => {
+test('AnalysisSource loads the snapshot source from the Board internal API (no direct DB access)', async () => {
   const { tasks, results } = fixtures();
-  const projectId = new Types.ObjectId().toHexString();
-  const state = { queries: [], tasks, results };
-  const source = new AnalysisSource(integratedConfig, fakeConnection(state));
-  const loaded = await source.load(projectId);
-
+  const work = fakeWork({ tasks, results, evidences: [{ taskId: tasks[0]._id.toHexString(), status: 'APPROVED' }] });
+  const loaded = await new AnalysisSource(work).load('project-1');
+  assert.deepEqual(work.calls, ['project-1']);
   assert.equal(loaded.tasks.length, 4);
   assert.equal(loaded.sourceQuality.sourceExcludedCount, 4);
-  const [taskQuery, resultQuery] = state.queries;
-  assert.equal(taskQuery.name, 'tasks');
-  assert.equal(taskQuery.filter.deletedAt, null);
-  assert.equal(taskQuery.filter.projectId.$in.length, 2, 'matches string and ObjectId projectId');
-  assert.equal(taskQuery.options.maxTimeMS, 1500);
-  assert.equal(resultQuery.name, 'task_results');
-  assert.deepEqual(resultQuery.filter.status, { $in: ['PENDING', 'APPROVED'] });
-  assert.equal(resultQuery.filter.taskId.$in.length, tasks.length);
+  const done = loaded.tasks.find((t) => t.id === tasks[0]._id.toHexString());
+  assert.deepEqual(done.trace, { evidenceCount: 1, approvedEvidenceCount: 1 });
+  assert.equal(loaded.sourceQuality.traceUnavailable, undefined);
 });
 
-test('AnalysisSource skips task_results query for empty projects and fails closed on DB errors', async () => {
-  const empty = { queries: [], tasks: [], results: [] };
-  const loaded = await new AnalysisSource(integratedConfig, fakeConnection(empty)).load('p-empty');
-  assert.deepEqual(loaded.tasks, []);
-  assert.equal(empty.queries.length, 1);
+test('AnalysisSource flags missing evidence data and fails closed without a Board client', async () => {
+  const { tasks, results } = fixtures();
+  const loaded = await new AnalysisSource(fakeWork({ tasks, results, evidences: null })).load('p');
+  assert.equal(loaded.sourceQuality.traceUnavailable, true);
+  assert.equal(loaded.tasks[0].trace, undefined);
 
-  await assert.rejects(
-    new AnalysisSource(integratedConfig, fakeConnection({ queries: [], fail: true })).load('p'),
-    (err) => err.getStatus() === 503,
-  );
-  await assert.rejects(new AnalysisSource(integratedConfig, undefined).load('p'), (err) => err.getStatus() === 503);
-});
-
-test('development fixture stays limited to demo-analytics and never touches the work DB', async () => {
-  const devConfig = { get: (key) => ({ ANALYTICS_DEV_MODE: true, NODE_ENV: 'development' })[key] };
-  const state = { queries: [], tasks: [], results: [] };
-  const loaded = await new AnalysisSource(devConfig, fakeConnection(state)).load('demo-analytics');
-  assert.equal(loaded.tasks.length, 4);
-  assert.equal(loaded.sourceQuality, undefined);
-  assert.equal(state.queries.length, 0);
+  const unavailable = Object.assign(new Error('Board service is unavailable'), { getStatus: () => 503 });
+  await assert.rejects(new AnalysisSource(fakeWork(unavailable)).load('p'), (err) => err.getStatus() === 503);
+  await assert.rejects(new AnalysisSource(undefined).load('p'), (err) => err.getStatus() === 503);
 });

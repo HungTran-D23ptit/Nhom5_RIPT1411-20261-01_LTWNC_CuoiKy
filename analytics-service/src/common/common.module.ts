@@ -1,5 +1,8 @@
 import { AnalyticsPermissionsService } from './access/analytics-permissions.service';
+import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
+import { WorkClient } from './clients/work.client';
+import { WorkspaceClient } from './clients/workspace.client';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthClient } from './auth/auth.client';
@@ -12,6 +15,7 @@ import { ResponseExceptionFilter } from './filters/exception.filter';
 
 @Module({
   imports: [
+    HttpModule.register({ timeout: 1500, maxRedirects: 0 }),
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
@@ -26,12 +30,14 @@ import { ResponseExceptionFilter } from './filters/exception.filter';
   providers: [
     AuthClient,
     AnalyticsPermissionsService,
+    WorkspaceClient,
+    WorkClient,
 
 
     { provide: APP_GUARD, useClass: AuthenticationGuard },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_FILTER, useClass: ResponseExceptionFilter },
   ],
-  exports: [ConfigModule, AnalyticsPermissionsService],
+  exports: [ConfigModule, AnalyticsPermissionsService, WorkspaceClient, WorkClient],
 })
 export class CommonModule { }

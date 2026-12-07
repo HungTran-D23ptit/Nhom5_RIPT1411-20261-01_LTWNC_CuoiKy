@@ -26,15 +26,13 @@ export interface ApprovedTaskSubmission {
   approvedAt?: string;
 }
 
-/** Mục 63: tổng thời gian đã bấm giờ và số minh chứng gắn với công việc (đọc từ Work DB). */
+/** Mục 63: số minh chứng còn hiệu lực và đã duyệt gắn với công việc (bấm giờ — mục 40 — nhóm đã bỏ). */
 export interface TaskTrace {
-  trackedSeconds: number;
-  timeEntryCount: number;
   evidenceCount: number;
   approvedEvidenceCount: number;
 }
 
-const TASK_TRACE_KEYS = ['trackedSeconds', 'timeEntryCount', 'evidenceCount', 'approvedEvidenceCount'] as const;
+const TASK_TRACE_KEYS = ['evidenceCount', 'approvedEvidenceCount'] as const;
 
 export interface AnalysisTask {
   id: string;
@@ -409,8 +407,6 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
         throw new Error(`Task ${id} trace values must be non-negative integers`);
       }
       trace = {
-        trackedSeconds: rawTrace.trackedSeconds as number,
-        timeEntryCount: rawTrace.timeEntryCount as number,
         evidenceCount: rawTrace.evidenceCount as number,
         approvedEvidenceCount: rawTrace.approvedEvidenceCount as number,
       };

@@ -71,15 +71,9 @@ export const ApprovedSubmissionSnapshotSchema = SchemaFactory.createForClass(
   ApprovedSubmissionSnapshot,
 );
 
-/** Mục 63: dấu vết thời gian & minh chứng của công việc, chụp tại thời điểm tạo/làm mới báo cáo. */
+/** Mục 63: dấu vết minh chứng của công việc, chụp tại thời điểm tạo/làm mới báo cáo. */
 @Schema({ _id: false })
 export class SnapshotTaskTrace {
-  @Prop({ required: true, min: 0 })
-  trackedSeconds!: number;
-
-  @Prop({ required: true, min: 0 })
-  timeEntryCount!: number;
-
   @Prop({ required: true, min: 0 })
   evidenceCount!: number;
 

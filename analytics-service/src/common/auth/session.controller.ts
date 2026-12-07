@@ -12,6 +12,6 @@ export class SessionController {
   @ResponseMessage('Lấy thông tin phiên phân tích thành công')
   @ApiOperation({ summary: 'Verify the current session through Auth (not project permissions)' })
   getSession(@AuthUser() user: AuthenticatedUser): AuthenticatedUser {
-    return user;
+    return { id: user.id, accountRole: user.accountRole };
   }
 }

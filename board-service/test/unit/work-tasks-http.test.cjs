@@ -79,7 +79,7 @@ async function startApp(state) {
         provide: WorkspaceClient,
         useValue: {
           // Guard sau khi ghép develop gọi getProjectMembership (trả userId + role + projectStatus).
-          getProjectMembership: async () => ({ userId: state.access.userId, role: state.access.role, projectStatus: 'ACTIVE' }),
+          getProjectMembership: async () => ({ userId: state.access.userId, role: state.access.role, roleName: state.access.role, permissions: [], projectStatus: 'ACTIVE' }),
           getProjectRole: async () => state.access.role,
         },
       },

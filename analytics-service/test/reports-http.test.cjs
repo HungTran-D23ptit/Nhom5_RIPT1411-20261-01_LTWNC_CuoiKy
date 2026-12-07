@@ -20,22 +20,51 @@ const origUrl = process.env.AUTH_SERVICE_URL;
 const origDev = process.env.ANALYTICS_DEV_MODE;
 const origEnv = process.env.NODE_ENV;
 
+// Dữ liệu Board giả (dạng thô như API nội bộ /internal/projects/:id/report-source trả về).
+const BOARD_SOURCE = {
+  tasks: [
+    { _id: 'demo-task-1', title: 'Thiết kế schema báo cáo snapshot bất biến', status: 'DONE', priority: 'HIGH', assigneeId: 'demo-member-1', createdAt: '2026-11-20T02:00:00Z', dueDate: '2026-11-25T10:00:00Z' },
+    { _id: 'demo-task-2', title: 'Xây dựng bộ lọc khoảng ngày giờ Việt Nam', status: 'DONE', priority: 'MEDIUM', assigneeId: 'demo-member-2', createdAt: '2026-11-21T03:30:00Z', dueDate: '2026-11-25T10:00:00Z' },
+    { _id: 'demo-task-3', title: 'Đồng bộ giao diện danh sách & lịch sử phiên bản', status: 'REVIEW', priority: 'HIGH', assigneeId: 'demo-member-1', createdAt: '2026-11-22T08:00:00Z', dueDate: '2026-11-25T10:00:00Z' },
+    { _id: 'demo-task-4', title: 'Tích hợp đối soát khóa chuỗi phiên bản báo cáo', status: 'IN_PROGRESS', priority: 'URGENT', assigneeId: 'demo-member-2', createdAt: '2026-11-24T17:30:00Z', dueDate: '2026-11-26T10:00:00Z' },
+  ],
+  results: [
+    { taskId: 'demo-task-1', attempt: 1, status: 'APPROVED', createdAt: '2026-11-25T09:00:00Z', review: { reviewedAt: '2026-11-25T14:30:00Z' } },
+    { taskId: 'demo-task-2', attempt: 1, status: 'APPROVED', createdAt: '2026-11-26T16:00:00Z', review: { reviewedAt: '2026-11-27T01:15:00Z' } },
+    { taskId: 'demo-task-3', attempt: 1, status: 'PENDING', createdAt: '2026-11-25T09:30:00Z' },
+  ],
+  evidences: [{ taskId: 'demo-task-1', status: 'APPROVED' }],
+};
+const origWorkspaceUrl = process.env.WORKSPACE_SERVICE_URL;
+const origBoardUrl = process.env.BOARD_SERVICE_URL;
+
 before(async () => {
+  // Một server giả đóng vai Auth (verify token), Workspace (members/me) và Board (report-source).
   authServer = createServer((req, res) => {
+    const send = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const membership = /^\/projects\/([^/]+)\/members\/me/.exec(req.url || '');
+    if (membership) {
+      return decodeURIComponent(membership[1]) === 'demo-analytics'
+        ? send(200, { status: 200, success: true, data: { userId: 'owner-1', role: 'OWNER', permissions: ['project.read', 'report.manage', 'report.read'] } })
+        : send(403, { status: 403, success: false, message: 'Not a member' });
+    }
+    if (/^\/internal\/projects\/[^/]+\/report-source/.test(req.url || '')) {
+      return send(200, { status: 200, success: true, data: BOARD_SOURCE });
+    }
     const token = (req.headers.authorization || '').replace(/^Bearer /, '');
-    res.writeHead(token === 'valid-token' ? 200 : 401, { 'Content-Type': 'application/json' });
-    res.end(
-      token === 'valid-token'
-        ? JSON.stringify({
-            statusCode: 200,
-            data: { valid: true, user: { id: 'owner-1', role: 'USER', tokenType: 'AccessToken' } },
-          })
-        : JSON.stringify({ statusCode: 401, message: 'Unauthorized' }),
-    );
+    return token === 'valid-token'
+      ? send(200, { statusCode: 200, data: { valid: true, user: { id: 'owner-1', role: 'USER', tokenType: 'AccessToken' } } })
+      : send(401, { statusCode: 401, message: 'Unauthorized' });
   });
   await new Promise((r) => authServer.listen(0, '127.0.0.1', r));
-  process.env.AUTH_SERVICE_URL = `http://127.0.0.1:${authServer.address().port}`;
-  process.env.ANALYTICS_DEV_MODE = 'true';
+  const fakeUrl = `http://127.0.0.1:${authServer.address().port}`;
+  process.env.AUTH_SERVICE_URL = fakeUrl;
+  process.env.WORKSPACE_SERVICE_URL = fakeUrl;
+  process.env.BOARD_SERVICE_URL = fakeUrl;
+  process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:1/reports-http-test';
   process.env.NODE_ENV = 'development';
 
   // ConfigModule validates at CommonModule import; require dist modules after fixture env is set.
@@ -238,6 +267,10 @@ after(async () => {
   else process.env.AUTH_SERVICE_URL = origUrl;
   if (origDev === undefined) delete process.env.ANALYTICS_DEV_MODE;
   else process.env.ANALYTICS_DEV_MODE = origDev;
+  if (origWorkspaceUrl === undefined) delete process.env.WORKSPACE_SERVICE_URL;
+  else process.env.WORKSPACE_SERVICE_URL = origWorkspaceUrl;
+  if (origBoardUrl === undefined) delete process.env.BOARD_SERVICE_URL;
+  else process.env.BOARD_SERVICE_URL = origBoardUrl;
   if (origEnv === undefined) delete process.env.NODE_ENV;
   else process.env.NODE_ENV = origEnv;
 });

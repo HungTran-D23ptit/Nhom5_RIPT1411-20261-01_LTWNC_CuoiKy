@@ -5,7 +5,7 @@
   "scripts": {
     "build": "nest build",
     "test:responses": "npm run build && node --test test/response.test.cjs",
-    "test": "npm run build && node --test test/*.test.cjs test/unit/*.test.cjs",
+    "test": "npm run build && node --require ./test/env.cjs --test test/*.test.cjs test/unit/*.test.cjs",
     "test:smoke": "node test/smoke-live.cjs",
     "start": "nest start",
     "start:dev": "nest start --watch",
