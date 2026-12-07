@@ -57,6 +57,30 @@ test('report source adds description, checklist and linked project requirements 
   assert.equal(payload.tasks[2].linkedRequirements, undefined);
 });
 
+test('report source maps requirements through evidence links, ignoring withdrawn/replaced evidence', async () => {
+  const { calls, connection } = fakeConnection({
+    tasks: [{ _id: 't1', status: 'TODO' }, { _id: 't2', status: 'TODO' }],
+    evidences: [
+      { _id: 'e1', taskId: 't1', status: 'APPROVED' },
+      { _id: 'e2', taskId: 't2', status: 'WITHDRAWN' },
+    ],
+    requirement_evidence_links: [
+      { requirementId: 'r2', taskId: 't1', evidenceId: 'e1' },
+      { requirementId: 'r2', taskId: 't1', evidenceId: 'e1' },
+      { requirementId: 'r1', taskId: 't2', evidenceId: 'e2' },
+    ],
+    requirements: [
+      { _id: 'r1', code: 'REQ-001', title: 'Đăng nhập' },
+      { _id: 'r2', code: 'REQ-002', title: 'Đăng nhập bằng Gmail' },
+    ],
+  });
+  const payload = await new ReportSourceService(connection).load('p1');
+  assert.deepEqual(payload.tasks[0].linkedRequirements, [{ code: 'REQ-002', title: 'Đăng nhập bằng Gmail' }]);
+  assert.equal(payload.tasks[1].linkedRequirements, undefined, 'withdrawn evidence does not link a requirement');
+  assert.deepEqual(payload.evidences, [{ taskId: 't1', status: 'APPROVED' }, { taskId: 't2', status: 'WITHDRAWN' }]);
+  assert.ok(calls.some((c) => c.name === 'requirement_evidence_links'));
+});
+
 test('report source skips follow-up queries for a project without tasks', async () => {
   const { calls, connection } = fakeConnection({ tasks: [] });
   assert.deepEqual(await new ReportSourceService(connection).load('empty'), { tasks: [], results: [], evidences: [] });
