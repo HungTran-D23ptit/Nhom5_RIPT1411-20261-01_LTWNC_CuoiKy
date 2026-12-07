@@ -55,3 +55,24 @@ export function shouldRefreshBoard(error: unknown) {
     status === 403 || (status && status >= 500) || (error as ApiError | undefined)?.code === 'ERR_NETWORK',
   );
 }
+
+export function isUnconfirmedPlacement(error: unknown) {
+  const status = errorStatus(error);
+  return !status || status >= 500 || status === 408;
+}
+
+export function taskPlacementErrorMessage(error: unknown) {
+  if (isUnconfirmedPlacement(error)) return 'Chưa xác nhận được vị trí đã lưu. Đang tải lại bảng.';
+  const code = errorCode(error);
+  const message = (error as ApiError | undefined)?.message;
+  if (code === 'TASK_STATE_CONFLICT') {
+    if (message === 'Review the pending result before moving the task to To Do') {
+      return 'Hãy duyệt kết quả đang chờ trước khi chuyển công việc về Cần làm.';
+    }
+    if (message === 'Task must be TODO or IN_PROGRESS') {
+      return 'Thành viên chỉ có thể di chuyển công việc thuộc nhóm Cần làm hoặc Đang làm.';
+    }
+  }
+  if (errorStatus(error) === 404 && !code) return 'Không tìm thấy công việc hoặc dự án. Đang tải lại bảng.';
+  return kanbanErrorMessage(error, 'Bạn không có quyền di chuyển công việc này.');
+}

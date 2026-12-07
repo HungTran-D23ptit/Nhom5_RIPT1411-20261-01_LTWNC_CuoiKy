@@ -5,8 +5,9 @@ import {
 } from 'api/board.api';
 import { CARDS_PER_COLUMN, STATUS_GROUPS } from '../constants';
 import { deleteColumnWithMove } from '../deleteColumnFlow';
-import { errorCode, errorStatus, shouldRefreshBoard } from '../errors';
+import { errorCode, errorStatus, isUnconfirmedPlacement, shouldRefreshBoard } from '../errors';
 import { toColumn, toIssue } from '../mappers';
+import { applyTaskPlacement, isSamePlacement } from '../taskPlacement';
 import { unwrapData } from 'src/features/shared/types/api';
 
 /**
@@ -34,16 +35,19 @@ const deletionApi = {
 
 const toMeta = (column) => ({ taskCount: column.taskCount ?? 0, nextCursor: column.nextCursor ?? null, loadingMore: false, error: null });
 
-export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
-  const scope = useMemo(() => ({ projectId }), [projectId]);
+export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId) {
+  const scope = useMemo(() => ({ projectId, userId }), [projectId, userId]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
   const [snapshot, setSnapshot] = useState(null);
-  const [mutationScope, setMutationScope] = useState(null);
+  const [columnMutationScope, setColumnMutationScope] = useState(null);
+  const [taskMutation, setTaskMutation] = useState(null);
   const read = useRef(null);
   const mutation = useRef(null);
+  const deferredRefresh = useRef(null);
   const pages = useRef(new Map());
   const board = snapshot?.scope === scope ? snapshot : emptyBoard;
+  const currentTaskMutation = taskMutation?.scope === scope ? taskMutation : null;
 
   const updateBoard = useCallback((update) => {
     if (activeScope.current !== scope) return;
@@ -53,8 +57,9 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
     });
   }, [scope]);
 
-  const refreshBoard = useCallback(async () => {
+  const readBoard = useCallback(async (loadedCounts = {}) => {
     if (!projectId || activeScope.current !== scope) return;
+    if (deferredRefresh.current === scope) deferredRefresh.current = null;
     read.current?.abort();
     for (const request of pages.current.values()) request.abort();
     pages.current.clear();
@@ -72,16 +77,35 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
       const data = unwrapData(response.data);
       if (!Array.isArray(data?.columns)) throw new Error('Gateway trả dữ liệu bảng Kanban không hợp lệ.');
       const columns = data.columns.map(toColumn);
+      const loaded = await Promise.all(data.columns.map(async (column, index) => {
+        const cards = column.cards.map((card) => toIssue(card, columns[index]));
+        let nextCursor = column.nextCursor;
+        while (!controller.signal.aborted && nextCursor && cards.length < (loadedCounts[column.id] ?? 0)) {
+          const page = unwrapData((await getKanbanColumnTasksApi(projectId, column.id, {
+            cursor: nextCursor, limit: CARDS_PER_COLUMN,
+          }, { signal: controller.signal })).data);
+          cards.push(...page.cards.map((card) => toIssue(card, columns[index])));
+          if (page.nextCursor === nextCursor) throw new Error('Không tải được thứ tự thẻ mới nhất.');
+          nextCursor = page.nextCursor;
+        }
+        return { cards, meta: toMeta({ ...column, nextCursor }) };
+      }));
+      if (controller.signal.aborted) return;
+      const cardsById = new Map();
+      for (const { cards } of loaded) {
+        for (const card of cards) if (!cardsById.has(card.id)) cardsById.set(card.id, card);
+      }
       updateBoard((prev) => ({
         columns,
-        boardIssues: data.columns.flatMap((col, index) => col.cards.map((card) => toIssue(card, columns[index]))),
-        columnMeta: Object.fromEntries(data.columns.map((col) => [col.id, toMeta(col)])),
+        boardIssues: [...cardsById.values()],
+        columnMeta: Object.fromEntries(columns.map(({ id }, index) => [id, loaded[index].meta])),
         boardVersion: data.boardVersion,
         unmappedTaskCount: data.unmappedTaskCount,
         boardStatus: 'success',
         isRefreshing: false,
         boardRevision: prev.boardRevision + 1,
       }));
+      return true;
     } catch (error) {
       if (controller.signal.aborted) return;
       const accessLost = [401, 403, 404].includes(errorStatus(error));
@@ -96,6 +120,12 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
     }
   }, [projectId, scope, updateBoard]);
 
+  const refreshBoard = useCallback(() => {
+    if (activeScope.current !== scope) return;
+    if (mutation.current) { deferredRefresh.current = scope; return; }
+    return readBoard();
+  }, [readBoard, scope]);
+
   useEffect(() => {
     refreshBoard();
     const pendingPages = pages.current;
@@ -103,6 +133,7 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
       read.current?.abort();
       mutation.current?.abort();
       mutation.current = null;
+      deferredRefresh.current = null;
       for (const request of pendingPages.values()) request.abort();
       pendingPages.clear();
     };
@@ -111,7 +142,7 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
   const loadMoreColumn = async (columnId) => {
     const column = board.columns.find(({ id }) => id === columnId);
     const cursor = board.columnMeta[columnId]?.nextCursor;
-    if (!column || !cursor || read.current || mutation.current || pages.current.has(columnId)) return;
+    if (!column || !cursor || board.boardStatus !== 'success' || read.current || mutation.current || pages.current.has(columnId)) return;
     const controller = new AbortController();
     pages.current.set(columnId, controller);
     const setMeta = (next) => updateBoard((prev) => ({
@@ -153,7 +184,7 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
     }
     const controller = new AbortController();
     mutation.current = controller;
-    setMutationScope(scope);
+    setColumnMutationScope(scope);
     if (optimisticColumns) updateBoard(() => ({ columns: optimisticColumns }));
     try {
       return await action(controller.signal);
@@ -161,14 +192,15 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
       if (!controller.signal.aborted) {
         if (optimisticColumns) updateBoard(() => ({ columns: board.columns }));
         if (errorStatus(error) === 403 || errorCode(error) === 'PROJECT_NOT_ACTIVE') reloadAccess();
-        if (!refreshAfter && shouldRefreshBoard(error)) await refreshBoard();
+        if (!refreshAfter && shouldRefreshBoard(error)) await readBoard();
       }
       throw error;
     } finally {
-      if (refreshAfter && !controller.signal.aborted) await refreshBoard();
+      if (refreshAfter && !controller.signal.aborted) await readBoard();
       if (mutation.current === controller) {
         mutation.current = null;
-        setMutationScope(null);
+        setColumnMutationScope(null);
+        if (deferredRefresh.current === scope) void refreshBoard();
       }
     }
   };
@@ -212,7 +244,7 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
       updateBoard(() => ({ columns, boardVersion: data.boardVersion }));
       if (Object.keys(STATUS_GROUPS).some((group) =>
         board.columns.find((c) => c.statusGroup === group)?.id !== columns.find((c) => c.statusGroup === group)?.id
-      )) await refreshBoard();
+      )) await readBoard();
     }, ordered);
   };
 
@@ -222,8 +254,79 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess) {
     true,
   );
 
+  const placeTask = async (task, targetColumnId, beforeTaskId, { onError, onSaved } = {}) => {
+    if (!projectId || activeScope.current !== scope || read.current || mutation.current || board.boardStatus !== 'success') return;
+    const target = board.columns.find(({ id }) => id === targetColumnId);
+    if (!target || (beforeTaskId !== null && !board.boardIssues.some((card) =>
+      card.id === beforeTaskId && card.id !== task.id && card.columnId === targetColumnId
+    ))) {
+      onError?.({ status: 409, detail: { code: 'KANBAN_ANCHOR_CONFLICT' } });
+      await refreshBoard();
+      return;
+    }
+    if (isSamePlacement(board, task, targetColumnId, beforeTaskId)) return;
+    if (!Number.isInteger(task.version) || task.version < 1) {
+      onError?.({ status: 409, detail: { code: 'TASK_VERSION_CONFLICT' } });
+      await refreshBoard();
+      return;
+    }
+
+    const controller = new AbortController();
+    const isCurrent = () => activeScope.current === scope && !controller.signal.aborted;
+    mutation.current = controller;
+    for (const request of pages.current.values()) request.abort();
+    pages.current.clear();
+    updateBoard((prev) => ({ columnMeta: Object.fromEntries(Object.entries(prev.columnMeta).map(
+      ([id, meta]) => [id, { ...meta, loadingMore: false }],
+    )) }));
+    const loadedCounts = {};
+    for (const card of board.boardIssues) loadedCounts[card.columnId] = (loadedCounts[card.columnId] ?? 0) + 1;
+    const optimisticTask = { ...task, columnId: target.id, status: target.statusGroup };
+    setTaskMutation({ scope, task, optimisticTask, beforeTaskId });
+
+    try {
+      const response = await moveKanbanTaskApi(projectId, task.id, {
+        version: task.version, targetColumnId, beforeTaskId,
+      }, { signal: controller.signal });
+      if (!isCurrent()) return;
+      const { id, columnId, status, position, version } = unwrapData(response.data) ?? {};
+      if (id !== task.id || !columnId || !status || !Number.isInteger(version)) {
+        throw new Error('Gateway trả dữ liệu vị trí công việc không hợp lệ.');
+      }
+      const saved = { ...task, columnId, status, position, version };
+      updateBoard((prev) => applyTaskPlacement(prev, task, saved, beforeTaskId));
+      setTaskMutation({ scope, optimisticTask: saved, committed: true });
+      const refreshed = await readBoard(loadedCounts);
+      if (isCurrent()) onSaved?.(saved, refreshed);
+    } catch (error) {
+      if (!isCurrent()) return;
+      setTaskMutation({ scope });
+      onError?.(error);
+      const status = errorStatus(error);
+      const code = errorCode(error);
+      if (status === 403 || code === 'PROJECT_NOT_ACTIVE') reloadAccess();
+      if (shouldRefreshBoard(error) || isUnconfirmedPlacement(error) || [401, 404].includes(status) ||
+          ['TASK_DEPENDENCIES_UNMET', 'TASK_STATE_CONFLICT'].includes(code)) {
+        await readBoard(loadedCounts);
+      }
+    } finally {
+      if (mutation.current === controller) {
+        mutation.current = null;
+        setTaskMutation(null);
+        if (deferredRefresh.current === scope) void readBoard(loadedCounts);
+      }
+    }
+  };
+
+  const optimisticTask = currentTaskMutation?.optimisticTask;
+  /** @type {BoardSnapshot} */
+  const display = optimisticTask && !currentTaskMutation.committed
+    ? { ...board, ...applyTaskPlacement(board, currentTaskMutation.task, optimisticTask, currentTaskMutation.beforeTaskId) }
+    : board;
+
   return {
-    ...board, isManagingColumns: mutationScope === scope,
+    ...display, isManagingColumns: columnMutationScope === scope,
+    isPlacingTask: Boolean(currentTaskMutation), optimisticTask, placeTask,
     refreshBoard, loadMoreColumn, createColumn, renameColumn, reorderColumns, deleteColumnWithMove: removeColumn,
     setBoardIssues: (update) => updateBoard((prev) => ({ boardIssues: update(prev.boardIssues) })),
   };

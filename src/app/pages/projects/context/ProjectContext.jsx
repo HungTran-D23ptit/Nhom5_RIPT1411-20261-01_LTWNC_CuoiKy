@@ -4,9 +4,11 @@ import { toast } from 'sonner';
 import { useKanbanBoard } from 'src/features/kanban/hooks/useKanbanBoard';
 import { useKanbanPermissions } from 'src/features/kanban/hooks/useKanbanPermissions';
 import { useProjectTaskRows } from 'src/features/kanban/hooks/useProjectTaskRows';
-import { kanbanErrorMessage, errorStatus, errorCode } from 'src/features/kanban/errors';
+import { useTaskPlacementAccess } from 'src/features/kanban/hooks/useTaskPlacementAccess';
+import { kanbanErrorMessage, errorStatus, errorCode, taskPlacementErrorMessage } from 'src/features/kanban/errors';
 import { taskCalendarDay } from 'src/features/kanban/constants';
-import { toIssue, withIssueLabels } from 'src/features/kanban/mappers';
+import { isDependencyBlocked } from 'src/features/kanban/taskPlacement';
+import { withIssueLabels } from 'src/features/kanban/mappers';
 import { unwrapData } from 'src/features/shared/types/api';
 import { fetchMyProjects } from 'src/features/shared/api/projects';
 import { eligibleAssignees, normalizePriority, taskPermissions, validateTaskFields } from 'src/features/work-task/taskFields';
@@ -73,7 +75,6 @@ export function ProjectProvider({ children }) {
   const activeProjectRef = useRef(activeProjectId);
   activeProjectRef.current = activeProjectId;
   const projectDataRequest = useRef(null);
-  const movingTasks = useRef(new Set());
   const [projectPeople, setProjectPeople] = useState(null);
   const members = projectPeople?.projectId === activeProjectId ? projectPeople.members : EMPTY_LIST;
   const [activities, setActivities] = useState([]);
@@ -279,8 +280,9 @@ export function ProjectProvider({ children }) {
   const {
     boardIssues, setBoardIssues, columns, boardStatus, boardError, isRefreshing, boardRevision,
     columnMeta, unmappedTaskCount, refreshBoard, loadMoreColumn, createColumn, renameColumn,
-    reorderColumns, deleteColumnWithMove, isManagingColumns,
-  } = useKanbanBoard(activeProjectId, canManageColumns, reloadAccess);
+    reorderColumns, deleteColumnWithMove, isManagingColumns, isPlacingTask, optimisticTask, placeTask,
+  } = useKanbanBoard(activeProjectId, canManageColumns, reloadAccess, currentUser.id);
+  const { canPlaceTask, checkPlacementAccess } = useTaskPlacementAccess(activeProjectId, currentUser.id, role, canWriteTasks);
 
   const showTaskRows = pathname === '/projects/list' || pathname === '/projects/my-issues';
   const { taskRows, taskRowsLoading, taskRowsError, retryTaskRows, updateTaskRows } = useProjectTaskRows(
@@ -292,10 +294,10 @@ export function ProjectProvider({ children }) {
     if (!taskRows) return boardIssues.map((issue) => withIssueLabels(issue, labelsById));
     const cards = new Map(boardIssues.map((issue) => [issue.id, issue]));
     return taskRows.map((row) => {
-      const card = cards.get(row.id);
+      const card = optimisticTask?.id === row.id ? optimisticTask : cards.get(row.id);
       return withIssueLabels(card && card.version >= row.version ? card : row, labelsById);
     });
-  }, [boardIssues, labels, taskRows]);
+  }, [boardIssues, labels, optimisticTask, taskRows]);
 
   const setIssues = (update) => {
     setBoardIssues(update);
@@ -500,57 +502,40 @@ export function ProjectProvider({ children }) {
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [activeProjectId, canCreateTasks]);
 
-  const moveTask = async (issueId, targetColumnId) => {
-    const targetIssue = issues.find((item) => item.id === issueId);
-    if (!targetIssue || targetIssue.columnId === targetColumnId) return;
-
-    const targetCol = columns.find((c) => c.id === targetColumnId);
-    const moveKey = `${activeProjectId}:${issueId}`;
-    const canMove = isOwner ? canWriteTasks : permissionsForTask(targetIssue).edit;
-    if (!targetCol || movingTasks.current.has(moveKey) || isManagingColumns || (activeProjectId && !canMove)) return;
-    const relocate = (prev) => [
-      ...prev.filter((item) => item.id !== issueId),
-      ...prev.filter((item) => item.id === issueId).map((item) => ({
-        ...item, columnId: targetColumnId, status: targetCol.statusGroup,
-      })),
-    ];
-    setIssues(relocate);
-
-    if (activeProjectId) {
-      movingTasks.current.add(moveKey);
-      try {
-        const response = await moveKanbanTaskApi(activeProjectId, issueId, {
-          version: targetIssue.version || 1,
-          targetColumnId,
-          beforeTaskId: null,
-        });
-        if (activeProjectRef.current !== activeProjectId) return;
-        const updated = toIssue(unwrapData(response.data), targetCol);
-        setIssues((prev) => prev.map((item) => item.id === issueId ? { ...item, ...updated } : item));
-        await refreshBoard();
-      } catch (error) {
-        if (activeProjectRef.current !== activeProjectId) return;
-        setIssues((prev) => prev.map((item) => item.id === issueId ? targetIssue : item));
-        toast.error(kanbanErrorMessage(error));
-        if (errorStatus(error) === 403 || errorCode(error) === 'PROJECT_NOT_ACTIVE') reloadAccess();
-        await refreshBoard();
-        return;
-      } finally {
-        movingTasks.current.delete(moveKey);
-      }
+  const moveTask = (issueId, targetColumnId, placement) => {
+    const task = issues.find(({ id }) => id === issueId);
+    const target = columns.find(({ id }) => id === targetColumnId);
+    if (!task || !target || (!placement && task.columnId === targetColumnId)) return;
+    if (isReadOnly) { toast.error('Dự án đã đóng, chỉ được xem.'); return; }
+    if (canPlaceTask(task) !== true) { toast.error('Bạn không có quyền di chuyển công việc này.'); return; }
+    if (isDependencyBlocked(task, target, placement?.blocked)) {
+      toast.error('Công việc còn tiền đề chưa hoàn thành.');
+      return;
     }
-
-    if (activeProjectRef.current !== activeProjectId) return;
-    setActivities((actPrev) => [
-      {
-        id: `act-${Date.now()}`,
-        actorName: currentUser.name,
-        action: `đã chuyển sang ${targetCol?.title || targetColumnId}`,
-        target: `${targetIssue.key}: ${targetIssue.title}`,
-        time: 'Vừa xong',
+    return placeTask(task, targetColumnId, placement?.beforeTaskId ?? null, {
+      onError: (error) => {
+        const showTask = ['TASK_DEPENDENCIES_UNMET', 'TASK_RESULT_SUBMISSION_REQUIRED', 'TASK_RESULT_REVIEW_REQUIRED', 'TASK_REOPEN_REQUIRED']
+          .includes(errorCode(error));
+        toast.error(taskPlacementErrorMessage(error), showTask ? {
+          action: { label: 'Mở chi tiết', onClick: () => {
+            if (activeProjectRef.current === activeProjectId) setActiveModalIssue(task);
+          } },
+        } : undefined);
       },
-      ...actPrev,
-    ]);
+      onSaved: (saved, refreshed) => {
+        updateTaskRows((rows) => rows.map((row) => row.id === saved.id && row.version <= saved.version ? { ...row, ...saved } : row));
+        if (!refreshed) toast.warning('Đã lưu vị trí. Chưa tải lại được bảng.');
+        else if (placement) toast.success(task.columnId === saved.columnId ? 'Đã đổi vị trí thẻ.' : `Đã chuyển thẻ đến ${target.title}.`);
+        if (saved.version === task.version) return;
+        setActivities((prev) => [{
+          id: `act-${Date.now()}`,
+          actorName: currentUser.name,
+          action: task.columnId === saved.columnId ? 'đã đổi vị trí trong cột' : `đã chuyển sang ${target.title}`,
+          target: `${task.key}: ${task.title}`,
+          time: 'Vừa xong',
+        }, ...prev]);
+      },
+    });
   };
 
   const createIssue = async (data) => {
@@ -844,9 +829,12 @@ export function ProjectProvider({ children }) {
         reorderColumns,
         deleteColumnWithMove,
         isManagingColumns,
+        isPlacingTask,
         isReadOnly,
         role,
         permissionsForTask,
+        canPlaceTask,
+        checkPlacementAccess,
         reloadTaskAccess,
         canWriteTasks,
         canCreateTasks,

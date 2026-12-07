@@ -3,13 +3,24 @@ import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { CalendarDaysIcon, EllipsisHorizontalIcon } from '@heroicons/react/20/solid';
 import { daysUntilDue, STATUS_GROUPS } from 'src/features/kanban/constants';
 import { CardWaitingBadges } from 'src/features/kanban/components/CardWaitingBadges';
+import { isDependencyBlocked } from 'src/features/kanban/taskPlacement';
 import { PlanePriorityIcon } from './PlanePriorityIcon';
 import { PlaneStatusIcon } from './PlaneStatusIcon';
 import { PlaneDropdown } from './PlaneDropdown';
 import PlaneAvatar from './PlaneAvatar';
 import { useProject } from '../context/ProjectContext';
 
-export function PlaneIssueCard({ issue, badge, canWrite }) {
+/**
+ * @param {object} props
+ * @param {any} props.issue
+ * @param {any} [props.badge]
+ * @param {boolean} [props.canWrite]
+ * @param {import('react').DragEventHandler<HTMLElement>} [props.onDragStart]
+ * @param {import('react').DragEventHandler<HTMLElement>} [props.onDragEnd]
+ * @param {() => void} [props.onMove]
+ * @param {() => void} [props.onCheckMove]
+ */
+export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd, onMove, onCheckMove }) {
   const {
     members, columns, setActiveModalIssue, moveTask, deleteIssue, displayProperties, canWriteTasks, canDeleteTasks, role, permissionsForTask,
   } = useProject();
@@ -46,13 +57,12 @@ export function PlaneIssueCard({ issue, badge, canWrite }) {
 
   return (
     <article
-      draggable={writable}
-      onDragStart={writable ? (event) => {
-        event.dataTransfer.setData('text/plain', issue.id);
-        event.dataTransfer.effectAllowed = 'move';
-      } : undefined}
+      draggable={Boolean(onDragStart)}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onPointerEnter={onCheckMove}
       onClick={openIssue}
-      className="group relative cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-2xs transition-shadow hover:border-slate-300 hover:shadow-sm dark:border-slate-800 dark:bg-[#131b2e] dark:hover:border-slate-700"
+      className={`group relative ${onDragStart ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} rounded-xl border border-slate-200 bg-white p-3 shadow-2xs transition-shadow hover:border-slate-300 hover:shadow-sm dark:border-slate-800 dark:bg-[#131b2e] dark:hover:border-slate-700`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -62,11 +72,12 @@ export function PlaneIssueCard({ issue, badge, canWrite }) {
         <div className="flex shrink-0 items-center gap-1" onClick={(event) => event.stopPropagation()}>
           <CardWaitingBadges status={issue.status} badge={badge} memberName={(id) => members.find((member) => member.id === id)?.name || id} />
           <Menu>
-            <MenuButton aria-label={`Thao tác cho ${issue.key}`} className="grid size-6 cursor-pointer place-items-center rounded text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-slate-400 dark:hover:bg-slate-800">
+            <MenuButton onFocus={onCheckMove} aria-label={`Thao tác cho ${issue.key}`} className="grid size-6 cursor-pointer place-items-center rounded text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-slate-400 dark:hover:bg-slate-800">
               <EllipsisHorizontalIcon className="size-4" />
             </MenuButton>
             <MenuItems anchor="bottom end" className="z-50 mt-1 w-32 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg dark:border-slate-700 dark:bg-[#131b2e] dark:text-slate-100">
               <MenuItem><button type="button" onClick={openIssue} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Xem chi tiết</button></MenuItem>
+              {onMove && <MenuItem><button type="button" onClick={onMove} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Di chuyển thẻ</button></MenuItem>}
               {writable && canDeleteTasks && <MenuItem><button type="button" onClick={() => deleteIssue(issue.id)} className="w-full cursor-pointer rounded px-2 py-1.5 text-left text-red-600 data-focus:bg-red-50 dark:text-red-400">Xóa thẻ</button></MenuItem>}
             </MenuItems>
           </Menu>
@@ -89,9 +100,10 @@ export function PlaneIssueCard({ issue, badge, canWrite }) {
       <div className="mt-3 flex items-center justify-between gap-1 border-t border-slate-100 pt-2 dark:border-slate-800">
         <div className="flex min-w-0 items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
           {displayProperties?.state !== false && (writable ? (
-            <PlaneDropdown value={issue.columnId} onChange={(id) => moveTask(issue.id, id)}
+            <PlaneDropdown value={issue.columnId} onChange={(id) => { if (id !== issue.columnId) void moveTask(issue.id, id, { blocked: badge?.blocked }); }}
               options={columns.map((col) => ({
                 value: col.id, label: col.title, icon: <PlaneStatusIcon stateGroup={col.statusGroup} />,
+                disabled: isDependencyBlocked(issue, col, badge?.blocked),
               }))}
               searchPlaceholder="Trạng thái..." dropdownWidth="w-56" customTrigger={() => stateBadge} />
           ) : stateBadge)}

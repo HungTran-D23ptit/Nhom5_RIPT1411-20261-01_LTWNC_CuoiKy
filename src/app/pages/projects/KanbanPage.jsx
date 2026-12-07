@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AdjustmentsHorizontalIcon, ArrowPathIcon, ChevronRightIcon, PlusIcon } from '@heroicons/react/20/solid';
 import { toast } from 'sonner';
@@ -7,9 +7,11 @@ import { DeleteColumnDialog } from 'src/features/kanban/components/DeleteColumnD
 import { KanbanColumnHeader } from 'src/features/kanban/components/KanbanColumnHeader';
 import { KanbanBoardSkeleton, KanbanStateView } from 'src/features/kanban/components/KanbanStateView';
 import { ManageColumnsModal } from 'src/features/kanban/components/ManageColumnsModal';
+import { MoveTaskDialog } from 'src/features/kanban/components/MoveTaskDialog';
 import { control, moveColumnId } from 'src/features/kanban/components/columnControls';
 import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
 import { taskCalendarDay } from 'src/features/kanban/constants';
+import { isDependencyBlocked } from 'src/features/kanban/taskPlacement';
 import { useProject } from './context/ProjectContext';
 import { PlaneIssueCard } from './components/PlaneIssueCard';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
@@ -25,17 +27,27 @@ function KanbanBoard() {
   const {
     activeProjectId, boardStatus, boardError, boardRevision, columnMeta, isRefreshing, unmappedTaskCount,
     columns, issues, filteredIssues, moveTask, refreshBoard, loadMoreColumn, createColumn, renameColumn,
-    reorderColumns, deleteColumnWithMove, isManagingColumns, canManageColumns, isReadOnly, canWriteTasks, canCreateTasks,
+    reorderColumns, deleteColumnWithMove, isManagingColumns, isPlacingTask, canManageColumns, isReadOnly, canWriteTasks, canCreateTasks,
+    canPlaceTask, checkPlacementAccess, orderBy, setOrderBy,
     activeFilters, searchQuery, selectedAssignee, selectedPriority, selectedLabel, clearAllFilters,
     setCreateDefaultColumnId, setIsCreateModalOpen, createIssue,
   } = useProject();
   const badges = useWorkTaskBadges(boardRevision && ![401, 403, 404].includes(errorStatus(boardError)) ? activeProjectId : '', boardRevision);
   const [collapsed, setCollapsed] = useState([]);
-  const [dropColumn, setDropColumn] = useState(null);
+  const drag = useRef(null);
+  const [dragging, setDragging] = useState(false);
+  const [dropTarget, setDropTarget] = useState(null);
+  const [moveDialog, setMoveDialog] = useState(null);
   const [addingColumn, setAddingColumn] = useState(false);
   const [managing, setManaging] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [quickColumnId, setQuickColumnId] = useState(null);
+
+  useEffect(() => {
+    drag.current = null;
+    setDragging(false);
+    setDropTarget(null);
+  }, [boardRevision, canWriteTasks, orderBy]);
 
   const goToProjects = () => navigate('/projects/home');
   if (!activeProjectId) {
@@ -52,8 +64,9 @@ function KanbanBoard() {
   const hasFilters = Boolean(searchQuery || selectedAssignee !== 'all' || selectedPriority !== 'all' ||
     selectedLabel !== 'all' || Object.values(activeFilters).some((values) => values.length));
   const canEditBoard = canManageColumns;
-  const canEditTasks = canWriteTasks && boardStatus === 'success' && !isManagingColumns;
-  const controlsDisabled = isManagingColumns || isRefreshing || boardStatus !== 'success';
+  const controlsDisabled = isManagingColumns || isPlacingTask || isRefreshing || boardStatus !== 'success';
+  const canEditTasks = canWriteTasks && !controlsDisabled;
+  const manual = orderBy === 'manual';
   const canAddTasks = canCreateTasks && !controlsDisabled;
   const showEmpty = !unmappedTaskCount && columns.every((col) => !columnMeta[col.id]?.taskCount);
   const columnToDelete = columns.find((col) => col.id === deletingId);
@@ -65,6 +78,63 @@ function KanbanBoard() {
     visibleCards.get(issue.columnId).push(issue);
   }
 
+  const endDrag = () => {
+    drag.current = null;
+    setDragging(false);
+    setDropTarget(null);
+  };
+
+  const startDrag = (event, task) => {
+    drag.current = { id: task.id, version: task.version, columnId: task.columnId };
+    event.dataTransfer.setData('text/plain', task.id);
+    event.dataTransfer.effectAllowed = 'move';
+    setDragging(true);
+  };
+
+  const activeDragTask = () => {
+    const source = drag.current;
+    if (!source || !canEditTasks || !manual) return null;
+    const task = issues.find(({ id }) => id === source.id);
+    return task && task.version === source.version && task.columnId === source.columnId && canPlaceTask(task) ? task : null;
+  };
+
+  const dropHandlers = (column, getAnchor) => ({
+    onDragOver: (event) => {
+      const task = activeDragTask();
+      if (!task) return;
+      const beforeTaskId = getAnchor(event, task);
+      if (beforeTaskId === undefined) { setDropTarget(null); return; }
+      const blocked = isDependencyBlocked(task, column, badges.get(task.id)?.blocked);
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = blocked ? 'none' : 'move';
+      setDropTarget((prev) => prev?.columnId === column.id && prev.beforeTaskId === beforeTaskId && prev.blocked === blocked
+        ? prev : { columnId: column.id, beforeTaskId, blocked });
+    },
+    onDrop: (event) => {
+      const task = activeDragTask();
+      if (!task) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const beforeTaskId = getAnchor(event, task);
+      endDrag();
+      const blocked = badges.get(task.id)?.blocked;
+      if (beforeTaskId !== undefined && !isDependencyBlocked(task, column, blocked)) {
+        void moveTask(task.id, column.id, { beforeTaskId, blocked });
+      }
+    },
+  });
+
+  const openMoveDialog = (task) => {
+    const dialog = { taskId: task.id };
+    setMoveDialog(dialog);
+    if (canPlaceTask(task) === undefined) {
+      void checkPlacementAccess(task).catch((error) => {
+        setMoveDialog((current) => current === dialog ? { ...dialog, error: kanbanErrorMessage(error) } : current);
+      });
+    }
+  };
+  const moveDialogTask = issues.find(({ id }) => id === moveDialog?.taskId);
   const toggleCollapse = (id) => setCollapsed((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
   const changeOrder = async (id, direction) => {
     try {
@@ -75,7 +145,8 @@ function KanbanBoard() {
   };
 
   return (
-    <section aria-label="Bảng Kanban" className="flex h-full min-h-0 w-full flex-col bg-[#f8fafc] text-slate-900 dark:bg-[#0c111d] dark:text-slate-100">
+    <section aria-label="Bảng Kanban" onKeyDown={(event) => { if (event.key === 'Escape' && drag.current) endDrag(); }}
+      className="flex h-full min-h-0 w-full flex-col bg-[#f8fafc] text-slate-900 dark:bg-[#0c111d] dark:text-slate-100">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 lg:px-6">
         {isReadOnly && <p className="rounded-md bg-amber-100 px-2.5 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">Dự án đã đóng, chỉ được xem.</p>}
         {showEmpty && !boardError && (
@@ -95,7 +166,12 @@ function KanbanBoard() {
             {kanbanErrorMessage(boardError)} <button type="button" className="cursor-pointer font-semibold underline" onClick={refreshBoard}>Thử lại</button>
           </p>
         )}
-        {isRefreshing && <span role="status" className="text-xs text-slate-500 dark:text-slate-400">Đang cập nhật…</span>}
+        {isPlacingTask || isRefreshing ? <span role="status" className="text-xs text-slate-500 dark:text-slate-400">{isPlacingTask ? 'Đang cập nhật vị trí thẻ…' : 'Đang cập nhật…'}</span> : null}
+        {canEditTasks && !manual && (
+          <button type="button" onClick={() => setOrderBy('manual')} className={`${control} text-blue-700 dark:text-blue-300`}>
+            Chọn thứ tự thủ công để kéo thẻ
+          </button>
+        )}
         {canEditBoard && (
           <button type="button" className={`${control} ml-auto border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900`}
             disabled={controlsDisabled} onClick={() => setManaging(true)}>
@@ -110,6 +186,8 @@ function KanbanBoard() {
           const taskCount = meta?.taskCount ?? 0;
           const count = hasFilters ? `${cards.length}/${taskCount}` : taskCount;
           const canQuickAdd = canAddTasks && col.statusGroup === 'TODO';
+          const canDropAtEnd = taskCount === 0 || (!hasFilters && !meta?.nextCursor);
+          const highlighted = dropTarget?.columnId === col.id ? dropTarget : null;
           if (collapsed.includes(col.id)) {
             return (
               <button key={col.id} type="button" onClick={() => toggleCollapse(col.id)} aria-label={`Mở rộng cột ${col.title}`}
@@ -123,35 +201,50 @@ function KanbanBoard() {
           }
           return (
             <section key={col.id} aria-label={col.title}
-              onDragOver={canEditTasks ? (event) => {
-                if (!event.dataTransfer.types.includes('text/plain')) return;
-                event.preventDefault();
-                setDropColumn(col.id);
-              } : undefined}
-              onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropColumn(null); }}
-              onDrop={canEditTasks ? (event) => {
-                event.preventDefault();
-                const id = event.dataTransfer.getData('text/plain');
-                setDropColumn(null);
-                if (id) void moveTask(id, col.id);
-              } : undefined}
-              className={`flex max-h-full w-80 shrink-0 flex-col rounded-xl border bg-slate-100/70 p-3 dark:bg-[#131b2e]/50 ${dropColumn === col.id ? 'border-blue-500 ring-2 ring-blue-500/20' : 'border-slate-200 dark:border-slate-800'}`}>
+              onDragLeave={(event) => {
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                  setDropTarget((prev) => prev?.columnId === col.id ? null : prev);
+                }
+              }}
+              className={`relative flex max-h-full w-80 shrink-0 flex-col rounded-xl border bg-slate-100/70 p-3 dark:bg-[#131b2e]/50 ${highlighted?.blocked ? 'border-amber-500' : highlighted ? 'border-blue-500' : 'border-slate-200 dark:border-slate-800'}`}>
               <KanbanColumnHeader column={col} columns={columns} count={count} canManage={canEditBoard} disabled={controlsDisabled}
                 canAddTask={canQuickAdd} onAddTask={() => setQuickColumnId(col.id)} onCollapse={() => toggleCollapse(col.id)}
                 onRename={renameColumn} onMove={changeOrder} onDelete={() => setDeletingId(col.id)} />
-              <div className="flex min-h-24 flex-col gap-2 overflow-y-auto pr-0.5" onDragEnd={() => setDropColumn(null)}>
+              {highlighted?.blocked && <p role="status" className="pointer-events-none absolute inset-x-3 top-10 z-10 rounded bg-amber-100 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">Công việc còn tiền đề chưa hoàn thành.</p>}
+              <div className="flex min-h-24 flex-col overflow-y-auto pr-0.5">
                 {canQuickAdd && quickColumnId === col.id && <QuickTaskForm onCreate={(data) => createIssue({ ...data, columnId: col.id })} onClose={() => setQuickColumnId(null)} />}
-                {cards.map((issue) => <PlaneIssueCard key={issue.id} issue={issue} badge={badges.get(issue.id)} canWrite={canEditTasks} />)}
+                {cards.map((issue, index) => {
+                  const allowed = canEditTasks ? canPlaceTask(issue) : false;
+                  const markBefore = highlighted && !highlighted.blocked && highlighted.beforeTaskId === issue.id;
+                  return (
+                    <div key={issue.id} className="relative py-1" {...dropHandlers(col, (event, task) => {
+                      if (issue.id === task.id) return;
+                      const bounds = event.currentTarget.getBoundingClientRect();
+                      if (event.clientY < bounds.top + bounds.height / 2) return issue.id;
+                      const next = cards.slice(index + 1).find(({ id }) => id !== task.id);
+                      return next?.id ?? (canDropAtEnd ? null : undefined);
+                    })}>
+                      {markBefore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded bg-blue-600" />}
+                      <PlaneIssueCard issue={issue} badge={badges.get(issue.id)} canWrite={canEditTasks}
+                        onDragStart={allowed && manual ? (event) => startDrag(event, issue) : undefined} onDragEnd={endDrag}
+                        onCheckMove={allowed === undefined ? () => { if (!drag.current) void checkPlacementAccess(issue).catch(() => {}); } : undefined}
+                        onMove={allowed !== false ? () => openMoveDialog(issue) : undefined} />
+                    </div>
+                  );
+                })}
                 {!cards.length && (!canQuickAdd || quickColumnId !== col.id) && (
-                  <div className="rounded-lg border border-dashed border-slate-300 px-3 py-7 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                  <div {...(canDropAtEnd ? dropHandlers(col, () => null) : {})}
+                    className={`rounded-lg border border-dashed px-3 py-7 text-center text-xs text-slate-500 dark:text-slate-400 ${highlighted && !highlighted.blocked ? 'border-blue-500 bg-blue-50 dark:bg-blue-950' : 'border-slate-300 dark:border-slate-700'}`}>
                     {hasFilters && taskCount ? (
                       <>
                         <p>Không có thẻ đã tải khớp bộ lọc.</p>
                         <button type="button" onClick={clearAllFilters} className="mt-1 cursor-pointer font-medium text-blue-600 hover:underline dark:text-blue-400">Xóa bộ lọc</button>
                       </>
-                    ) : 'Không có thẻ nào'}
+                    ) : (dragging && canDropAtEnd ? 'Thả vào cột này' : 'Không có thẻ nào')}
                   </div>
                 )}
+                {dragging && canDropAtEnd && cards.length > 0 && <div {...dropHandlers(col, () => null)}
+                  className={`min-h-8 rounded border border-dashed px-2 py-1.5 text-center text-xs ${highlighted && highlighted.beforeTaskId === null && !highlighted.blocked ? 'border-blue-500 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200' : 'border-slate-300 text-slate-500 dark:border-slate-700 dark:text-slate-400'}`}>Cuối cột</div>}
               </div>
               {meta?.error && <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{kanbanErrorMessage(meta.error)}</p>}
               {meta?.nextCursor && (
@@ -181,6 +274,12 @@ function KanbanBoard() {
           </div>
         )}
       </div>
+      {moveDialogTask && <MoveTaskDialog key={moveDialogTask.id} task={moveDialogTask} columns={columns} visibleCards={visibleCards} manual={manual}
+        blocked={badges.get(moveDialogTask.id)?.blocked} allowed={canEditTasks ? canPlaceTask(moveDialogTask) : false} error={moveDialog.error}
+        onClose={() => setMoveDialog(null)} onMove={(columnId, beforeTaskId) => {
+          setMoveDialog(null);
+          void moveTask(moveDialogTask.id, columnId, { beforeTaskId, blocked: badges.get(moveDialogTask.id)?.blocked });
+        }} />}
       {managing && canManageColumns && <ManageColumnsModal columns={columns} disabled={controlsDisabled} onClose={() => setManaging(false)}
         onRename={renameColumn} onReorder={reorderColumns} onDelete={(column) => setDeletingId(column.id)} />}
       {columnToDelete && <DeleteColumnDialog key={columnToDelete.id} column={columnToDelete} columns={columns}
