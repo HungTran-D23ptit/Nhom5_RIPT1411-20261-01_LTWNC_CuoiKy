@@ -29,6 +29,7 @@ import {
   resolveVietnamDateRangeBounds,
   validateSourceTasks,
 } from '../../analysis/analysis.calculator';
+import { WorkspaceClient } from '../../../common/clients/workspace.client';
 import { AnalysisSource } from '../../analysis/analysis.module';
 import { CreateReportVersionDto } from '../dtos/create-report-version.dto';
 import { CreateReportDto, CreateReportScopeDto } from '../dtos/create-report.dto';
@@ -62,6 +63,7 @@ export class ReportsService {
     private readonly access: AnalyticsPermissionsService,
     private readonly source: AnalysisSource,
     @Optional() exporter?: ReportsExportService,
+    @Optional() private readonly workspace?: WorkspaceClient,
   ) {
     this.exporter = exporter ?? new ReportsExportService();
   }
@@ -157,6 +159,7 @@ export class ReportsService {
     subjectUserId?: string;
     scopeFilter: ReportScopeFilter;
     emptyErrorPrefix: string;
+    authorization?: string;
   }): Promise<ReportSnapshotRecord> {
     const { tasks: rawSourceTasks, sourceQuality } =
       typeof this.source.load === 'function'
@@ -186,6 +189,7 @@ export class ReportsService {
 
     const overview = calculateOverview(tasks);
     const referenceMs = Date.parse(overview.computedAt);
+    const { memberNames, projectName } = await this.loadDisplayNames(params.projectId, params.authorization);
 
     return {
       scope: params.scopeFilter.mode,
@@ -213,6 +217,24 @@ export class ReportsService {
               referenceMs,
             ),
           }),
+      ...(memberNames ? { memberNames } : {}),
+      ...(projectName ? { projectName } : {}),
+    };
+  }
+
+  /** Tên dự án và tên thành viên để hiển thị; không lấy được thì bỏ qua (giao diện dùng mã). */
+  private async loadDisplayNames(
+    projectId: string,
+    authorization?: string,
+  ): Promise<{ memberNames?: Record<string, string>; projectName?: string }> {
+    if (!this.workspace || !authorization) return {};
+    const [memberNames, projectName] = await Promise.all([
+      this.workspace.getProjectMemberNames(projectId, authorization),
+      this.workspace.getProjectName(projectId, authorization),
+    ]);
+    return {
+      ...(Object.keys(memberNames).length ? { memberNames } : {}),
+      ...(projectName ? { projectName } : {}),
     };
   }
 
@@ -237,6 +259,7 @@ export class ReportsService {
     const scopeFilter = this.normalizeScope(dto.scope);
     const snapshot = await this.captureValidatedSnapshot({
       projectId,
+      authorization: user.authorization,
       context,
       type: dto.type,
       subjectUserId,
@@ -400,6 +423,7 @@ export class ReportsService {
     const scopeFilter = this.extractStoredScopeFilter(existing.snapshot);
     const freshSnapshot = await this.captureValidatedSnapshot({
       projectId,
+      authorization: user.authorization,
       context,
       type: existing.type,
       subjectUserId: existing.subjectUserId,
@@ -469,6 +493,7 @@ export class ReportsService {
     const scopeFilter = this.extractStoredScopeFilter(baseReport.snapshot);
     const freshSnapshot = await this.captureValidatedSnapshot({
       projectId,
+      authorization: user.authorization,
       context,
       type: baseReport.type,
       subjectUserId: baseReport.subjectUserId,

@@ -14,6 +14,7 @@ const {
   REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
 } = require('../dist/modules/reports/schemas/report.schema');
 const { ReportSeriesSchema } = require('../dist/modules/reports/schemas/report-series.schema');
+const { xlsxText } = require('./helpers/xlsx-text.cjs');
 
 const user = { id: 'u', accountRole: 'USER' };
 const reportId = '507f1f77bcf86cd799439011';
@@ -2452,16 +2453,14 @@ test('PROJECT and PERSONAL reports compute separated deep insights and export va
   assert.ok(xlsxBuf.includes(Buffer.from('xl/worksheets/sheet3.xml')), 'Authorized PROJECT XLSX includes member sheet');
   assert.ok(xlsxBuf.includes(Buffer.from('xl/worksheets/sheet4.xml')), 'Authorized PROJECT XLSX includes task trace sheet');
 
-  const csvFull = await service.exportReport('p', String(proj._id), 'csv', user);
-  const csvStr = (await readStreamable(csvFull)).toString('utf8');
-  assert.equal(csvStr.startsWith('\uFEFF'), true, 'CSV must start with UTF-8 BOM');
+  const csvStr = xlsxText(xlsxBuf);
   assert.ok(csvStr.includes('Việc cần xử lý ngay'));
   assert.ok(csvStr.includes('Phân bổ thành viên'));
   assert.ok(csvStr.includes('REQ-A: Không gỡ khóa mù'));
   assert.ok(csvStr.includes('Cần bổ sung minh chứng test lỗi giữa bước.'));
   assert.ok(csvStr.includes('mem-1'));
 
-  const csvPersStr = (await readStreamable(await service.exportReport('p', String(pers._id), 'csv', user))).toString('utf8');
+  const csvPersStr = xlsxText(await readStreamable(await service.exportReport('p', String(pers._id), 'xlsx', user)));
   assert.ok(csvPersStr.includes('Tổng công việc còn mở (chưa Done)'));
   assert.ok(csvPersStr.includes('REQ-A: Không gỡ khóa mù'));
 
@@ -2504,9 +2503,9 @@ test('PROJECT and PERSONAL reports compute separated deep insights and export va
     'Public PROJECT XLSX must NOT include urgent tasks or member breakdown sheets',
   );
 
-  const csvPublicStr = (await readStreamable(await service.exportReport('p', String(proj._id), 'csv', user))).toString('utf8');
-  assert.equal(csvPublicStr.includes('mem-1'), false, 'Public PROJECT CSV must NOT leak member IDs');
-  assert.equal(csvPublicStr.includes('REQ-A'), false, 'Public PROJECT CSV must NOT leak task requirements');
+  const csvPublicStr = xlsxText(xlsxPublicBuf);
+  assert.equal(csvPublicStr.includes('mem-1'), false, 'Public PROJECT export must NOT leak member IDs');
+  assert.equal(csvPublicStr.includes('REQ-A'), false, 'Public PROJECT export must NOT leak task requirements');
 
   const pdfPublicStr = (await readStreamable(await service.exportReport('p', String(proj._id), 'pdf', user))).toString('latin1');
   const publicText = await pdfText(Buffer.from(pdfPublicStr, 'latin1'));

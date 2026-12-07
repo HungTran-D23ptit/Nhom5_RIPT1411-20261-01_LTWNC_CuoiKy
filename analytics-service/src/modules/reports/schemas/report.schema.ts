@@ -100,6 +100,9 @@ export class SnapshotTask {
   @Prop({ maxlength: 1000 })
   note?: string;
 
+  @Prop({ type: [{ _id: false, title: { type: String, maxlength: 300 }, done: Boolean }], default: undefined })
+  checklist?: { title: string; done: boolean }[];
+
   @Prop({ required: true })
   assigneeId!: string;
 
@@ -262,6 +265,12 @@ export class ReportSnapshot {
 
   @Prop({ type: MongooseSchema.Types.Mixed })
   personalInsights?: PersonalReportInsights;
+
+  @Prop({ type: MongooseSchema.Types.Mixed })
+  memberNames?: Record<string, string>;
+
+  @Prop({ maxlength: 200 })
+  projectName?: string;
 }
 
 export const ReportSnapshotSchema = SchemaFactory.createForClass(ReportSnapshot);

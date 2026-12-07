@@ -11,7 +11,6 @@ import { ProjectRequirementsModule } from './modules/project-requirements/projec
 import { TaskBlockersModule } from './modules/task-blockers/task-blockers.module';
 import { TaskDependenciesModule } from './modules/task-dependencies/task-dependencies.module';
 import { TaskExtensionsModule } from './modules/task-extensions/task-extensions.module';
-import { TimeTrackingModule } from './modules/time-tracking/time-tracking.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { ReportSourceModule } from './modules/report-source/report-source.module';
 import { AppController } from './app.controller';
@@ -32,7 +31,6 @@ import { AppService } from './app.service';
     TaskResultsModule,
     DocumentsModule,
     ObjectLookupModule,
-    TimeTrackingModule,
     TaskDependenciesModule,
     TaskBlockersModule,
     TaskExtensionsModule,

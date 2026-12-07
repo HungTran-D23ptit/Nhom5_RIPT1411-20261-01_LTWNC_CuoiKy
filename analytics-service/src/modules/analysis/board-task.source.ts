@@ -56,6 +56,42 @@ export interface WorkTaskRecord {
   assigneeId?: unknown;
   assigneeIds?: unknown;
   cancelled?: unknown;
+  description?: unknown;
+  checklistItems?: unknown;
+  /** Yêu cầu dự án liên kết (board đã tra sẵn mã + tên). */
+  linkedRequirements?: unknown;
+}
+
+function readNote(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, 1000) : undefined;
+}
+
+function readChecklist(value: unknown): { title: string; done: boolean }[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const items = value
+    .filter((item): item is { title: string; completed?: unknown } =>
+      Boolean(item) && typeof (item as { title?: unknown }).title === 'string' && Boolean((item as { title: string }).title.trim()),
+    )
+    .slice(0, 50)
+    .map((item) => ({ title: item.title.trim().slice(0, 300), done: item.completed === true }));
+  return items.length ? items : undefined;
+}
+
+function readRequirements(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const labels = value
+    .map((item) => {
+      if (!item || typeof item !== 'object') return '';
+      const { code, title } = item as { code?: unknown; title?: unknown };
+      const name = typeof title === 'string' ? title.trim() : '';
+      const prefix = typeof code === 'string' && code.trim() ? `${code.trim()} · ` : '';
+      return name ? `${prefix}${name}`.slice(0, 300) : '';
+    })
+    .filter(Boolean)
+    .slice(0, 30);
+  return labels.length ? labels : undefined;
 }
 
 export interface WorkTaskResultRecord {
@@ -263,10 +299,17 @@ export function mapWorkTasks(
     const results = resultsByTask.get(id);
     const dueHistory = parseDueHistory(record.dueDateHistory);
 
+    const note = readNote(record.description);
+    const checklist = readChecklist(record.checklistItems);
+    const requirements = readRequirements(record.linkedRequirements);
+
     const task: AnalysisTask = {
       id,
       ...(title ? { title } : {}),
       ...(priority ? { priority } : {}),
+      ...(requirements ? { requirements } : {}),
+      ...(note ? { note } : {}),
+      ...(checklist ? { checklist } : {}),
       assigneeId: assignees[0],
       status,
       dueAt,

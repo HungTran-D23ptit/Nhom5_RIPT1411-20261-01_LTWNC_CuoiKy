@@ -97,14 +97,21 @@ function formatScopeText(report: ReportRecord): string {
   return 'Toàn bộ công việc tại thời điểm chụp';
 }
 
+// Tên thành viên của báo cáo đang xuất (snapshot.memberNames). Xuất file chạy đồng bộ trọn trong
+// generateExportFile nên đặt tạm ở đây là an toàn và đỡ phải truyền tên qua mọi hàm dựng bảng.
+let activeMemberNames: Record<string, string> = {};
+
 function memberLabel(id?: string | null): string {
   if (!id) return '—';
-  return id;
+  return activeMemberNames[id] ?? activeMemberNames[id.toLowerCase()] ?? id;
 }
 
 function memberShort(id?: string | null): string {
-  if (!id) return '—';
-  return id;
+  return memberLabel(id);
+}
+
+function projectLabel(report: ReportRecord): string {
+  return report.snapshot.projectName ?? report.projectId;
 }
 
 function formatVnDate(iso?: string | Date | null): string {
@@ -161,32 +168,6 @@ function stripVietnameseDiacritics(input: string): string {
     .replace(/[^\x20-\x7E]/g, ' ');
 }
 
-function buildCsvBuffer(sheets: WorksheetSpec[]): Buffer {
-  const escapeCsvCell = (val: CellValue): string => {
-    if (val === null || val === undefined) return '';
-    const str = String(val);
-    if (/[",\r\n]/.test(str)) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  };
-
-  const lines: string[] = [];
-  sheets.forEach((sheet, idx) => {
-    if (idx > 0) lines.push('');
-    lines.push(`# === ${sheet.name} ===`);
-    for (const row of sheet.rows) {
-      if (row.cells.length === 0) {
-        lines.push('');
-      } else {
-        lines.push(row.cells.map(escapeCsvCell).join(','));
-      }
-    }
-  });
-
-  return Buffer.from(`\uFEFF${lines.join('\r\n')}\r\n`, 'utf8');
-}
-
 @Injectable()
 export class ReportsExportService {
   ensureEnrichedSnapshot(report: ReportRecord): ReportRecord {
@@ -234,22 +215,27 @@ export class ReportsExportService {
     format: ReportExportFormat;
     canReadAllDetails: boolean;
   }): GeneratedReportFile {
+    activeMemberNames = params.report.snapshot.memberNames ?? {};
+    try {
+      return this.buildFile(params);
+    } finally {
+      activeMemberNames = {};
+    }
+  }
+
+  private buildFile(params: {
+    report: ReportRecord;
+    format: ReportExportFormat;
+    canReadAllDetails: boolean;
+  }): GeneratedReportFile {
     const enriched = this.ensureEnrichedSnapshot(params.report);
     const sheets =
       enriched.type === 'PROJECT'
         ? this.buildProjectSheets(enriched, params.canReadAllDetails)
         : this.buildPersonalSheets(enriched);
 
-    const typePrefix = enriched.type === 'PROJECT' ? 'du-an' : `ca-nhan-${sanitizeFilenameSlug(enriched.subjectUserId ?? 'member')}`;
+    const typePrefix = enriched.type === 'PROJECT' ? 'du-an' : `ca-nhan-${sanitizeFilenameSlug(memberLabel(enriched.subjectUserId ?? 'member'))}`;
     const baseName = `bao-cao-${typePrefix}-${sanitizeFilenameSlug(enriched.title)}-v${enriched.version || 1}`;
-
-    if (params.format === 'csv') {
-      return {
-        buffer: buildCsvBuffer(sheets),
-        mimeType: 'text/csv; charset=utf-8',
-        filename: `${baseName}.csv`,
-      };
-    }
 
     if (params.format === 'pdf') {
       return {
@@ -271,7 +257,7 @@ export class ReportsExportService {
 
   private documentTitle(report: ReportRecord): string {
     return report.type === 'PROJECT'
-      ? `Báo cáo tổng thể dự án ${report.projectId} — ${report.title}`
+      ? `Báo cáo tổng thể dự án ${projectLabel(report)} — ${report.title}`
       : `Báo cáo đóng góp cá nhân ${memberLabel(report.subjectUserId)} — ${report.title}`;
   }
 
@@ -294,7 +280,7 @@ export class ReportsExportService {
 
   private infoPairs(report: ReportRecord, includeCreator: boolean): [string, string][] {
     const pairs: [string, string][] = [
-      ['Mã dự án', report.projectId],
+      ['Dự án', projectLabel(report)],
       ['Tên báo cáo', report.title],
       ['Loại báo cáo', report.type === 'PROJECT' ? 'Tổng thể dự án' : 'Đóng góp cá nhân'],
     ];
@@ -407,7 +393,7 @@ export class ReportsExportService {
   }
 
   private headerRows(kind: string, report: ReportRecord): WorksheetSpec['rows'] {
-    const who = report.type === 'PERSONAL' ? `Thành viên: ${memberLabel(report.subjectUserId)}` : `Dự án: ${report.projectId}`;
+    const who = report.type === 'PERSONAL' ? `Thành viên: ${memberLabel(report.subjectUserId)}` : `Dự án: ${projectLabel(report)}`;
     return [
       { cells: [kind], kind: 'title' },
       { cells: [`${who} · Kỳ báo cáo: ${formatPeriod(report)}`], kind: 'subtitle' },
@@ -648,7 +634,7 @@ export class ReportsExportService {
     const pdf = new PdfReport(this.documentTitle(report));
 
     pdf.cover('Báo cáo tổng thể dự án', report.title, [
-      `Dự án: ${report.projectId}`,
+      `Dự án: ${projectLabel(report)}`,
       `Kỳ báo cáo: ${formatPeriod(report)}`,
       `Phiên bản v${report.version || 1} · ${REPORT_STATUS_VI[report.status] ?? report.status} · Chụp số liệu lúc ${formatVnDateTime(ov.computedAt)}`,
     ]);
@@ -831,7 +817,7 @@ export class ReportsExportService {
     pdf.cover('Báo cáo đóng góp cá nhân', report.title, [
       `Thành viên: ${memberLabel(report.subjectUserId)}`,
       `Kỳ báo cáo: ${formatPeriod(report)}`,
-      `Dự án: ${report.projectId} · Phiên bản v${report.version || 1} · ${REPORT_STATUS_VI[report.status] ?? report.status} · Chụp số liệu lúc ${formatVnDateTime(ov.computedAt)}`,
+      `Dự án: ${projectLabel(report)} · Phiên bản v${report.version || 1} · ${REPORT_STATUS_VI[report.status] ?? report.status} · Chụp số liệu lúc ${formatVnDateTime(ov.computedAt)}`,
     ]);
 
     pdf.section('Thông tin chung');

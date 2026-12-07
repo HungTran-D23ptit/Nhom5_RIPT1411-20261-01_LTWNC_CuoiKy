@@ -35,6 +35,28 @@ test('report source returns tasks, PENDING/APPROVED results and evidence statuse
   assert.ok(!calls.some((c) => c.name === 'time_entries'), 'time tracking is not part of the report');
 });
 
+test('report source adds description, checklist and linked project requirements (deleted ones skipped)', async () => {
+  const { calls, connection } = fakeConnection({
+    tasks: [
+      { _id: 't1', status: 'TODO', description: 'Mô tả', checklistItems: [{ title: 'A', completed: true }], requirementIds: ['r1', 'r2'] },
+      { _id: 't2', status: 'TODO', requirementId: 'r1' },
+      { _id: 't3', status: 'TODO' },
+    ],
+    requirements: [{ _id: 'r1', code: 'REQ-001', title: 'Đăng nhập' }],
+  });
+  const payload = await new ReportSourceService(connection).load('p1');
+  const reqCall = calls.find((c) => c.name === 'requirements');
+  assert.equal(reqCall.filter.deletedAt, null);
+  const tasks = calls.find((c) => c.name === 'tasks');
+  assert.equal(tasks.options.projection.description, 1);
+  assert.equal(tasks.options.projection['checklistItems.title'], 1);
+  assert.equal(payload.tasks[0].description, 'Mô tả');
+  assert.deepEqual(payload.tasks[0].linkedRequirements, [{ code: 'REQ-001', title: 'Đăng nhập' }]);
+  assert.equal(payload.tasks[0].requirementIds, undefined, 'raw requirement IDs are not passed on');
+  assert.deepEqual(payload.tasks[1].linkedRequirements, [{ code: 'REQ-001', title: 'Đăng nhập' }]);
+  assert.equal(payload.tasks[2].linkedRequirements, undefined);
+});
+
 test('report source skips follow-up queries for a project without tasks', async () => {
   const { calls, connection } = fakeConnection({ tasks: [] });
   assert.deepEqual(await new ReportSourceService(connection).load('empty'), { tasks: [], results: [], evidences: [] });

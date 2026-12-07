@@ -113,16 +113,15 @@ export class ReportsController {
 
   @Get(':reportId/export')
   @ApiOperation({
-    summary: 'Export report snapshot as Excel (.xlsx), CSV (.csv), or PDF (.pdf) enforcing caller permissions',
+    summary: 'Export report snapshot as Excel (.xlsx) or PDF (.pdf) enforcing caller permissions',
   })
   @ApiParam({ name: 'projectId', example: 'project-id' })
   @ApiParam({ name: 'reportId', example: '6748e1a2b3c4d5e6f7a8b9c0' })
   @ApiProduces(
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'text/csv',
     'application/pdf',
   )
-  @ApiOkResponse({ description: 'Binary report export stream (.xlsx, .csv, or .pdf)' })
+  @ApiOkResponse({ description: 'Binary report export stream (.xlsx or .pdf)' })
   @ApiBadRequestResponse({ type: ApiErrorResponseDto })
   @ApiNotFoundResponse({ type: ApiErrorResponseDto })
   exportReport(

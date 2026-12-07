@@ -3,7 +3,6 @@ const test = require('node:test');
 const { BadRequestException, ConflictException, ForbiddenException, NotFoundException } = require('@nestjs/common');
 const { ProjectRole } = require('../../dist/common/access/project-access.types');
 const { toWorkTask, normalizeTaskStatus } = require('../../dist/modules/work-shared/work-task.repository');
-const timeRules = require('../../dist/modules/time-tracking/services/time-tracking.rules');
 const depRules = require('../../dist/modules/task-dependencies/services/task-dependency.rules');
 const { buildDependencyView } = require('../../dist/modules/task-dependencies/services/task-dependency.service');
 const blockerRules = require('../../dist/modules/task-blockers/services/task-blocker.rules');
@@ -11,7 +10,6 @@ const extRules = require('../../dist/modules/task-extensions/services/task-exten
 const { TaskExtensionService, DUE_DATE_CHANGED_REASON } = require('../../dist/modules/task-extensions/services/task-extension.service');
 const { ExtensionDecision, ExtensionStatus } = require('../../dist/modules/task-extensions/schemas/extension-request.schema');
 const reqRules = require('../../dist/modules/project-requirements/services/requirement.rules');
-const { TimeTrackingService } = require('../../dist/modules/time-tracking/services/time-tracking.service');
 
 const member = { userId: 'member-1', userName: 'M', role: ProjectRole.MEMBER, authorization: 'Bearer t' };
 const other = { ...member, userId: 'member-2' };
@@ -40,49 +38,6 @@ test('toWorkTask merges assigneeId/assigneeIds, normalizes status and keeps dele
   assert.equal(t.deleted, true);
   assert.equal(normalizeTaskStatus(undefined), 'TODO');
   assert.equal(normalizeTaskStatus('In Review'), 'REVIEW');
-});
-
-// ---------- 40 time tracking ----------
-test('only the assignee (not viewer, not other member) can start a timer, and not on done tasks', () => {
-  assert.doesNotThrow(() => timeRules.assertCanStartTimer(task(), member));
-  assert.throws(() => timeRules.assertCanStartTimer(task(), viewer), ForbiddenException);
-  assert.throws(() => timeRules.assertCanStartTimer(task(), other), ForbiddenException);
-  assert.doesNotThrow(() => timeRules.assertCanStartTimer(task({ assigneeIds: ['owner-1'] }), owner));
-  assert.throws(() => timeRules.assertCanStartTimer(task({ status: 'DONE' }), member), ConflictException);
-});
-
-test('time summary adds stopped sessions and live running time per member', () => {
-  const now = new Date('2026-12-01T10:00:00Z');
-  const summary = timeRules.summarizeEntries(
-    [
-      { userId: 'a', startedAt: new Date('2026-12-01T08:00:00Z'), endedAt: new Date('2026-12-01T09:00:00Z'), durationSeconds: 3600 },
-      { userId: 'a', startedAt: new Date('2026-12-01T09:30:00Z'), endedAt: null, durationSeconds: null },
-      { userId: 'b', startedAt: new Date('2026-12-01T09:00:00Z'), endedAt: new Date('2026-12-01T09:15:00Z'), durationSeconds: 900 },
-    ],
-    now,
-  );
-  assert.equal(summary.totalSeconds, 3600 + 1800 + 900);
-  assert.equal(summary.runningCount, 1);
-  assert.deepEqual(summary.byUser[0], { userId: 'a', totalSeconds: 5400, entryCount: 2, running: true });
-  assert.equal(timeRules.durationSeconds(new Date(10_000), new Date(5_000)), 0, 'never negative');
-});
-
-test('deleting time entries: running entries never, others only by owner of entry or project Owner', () => {
-  const stopped = { userId: 'member-1', startedAt: new Date(), endedAt: new Date(), durationSeconds: 10 };
-  assert.throws(() => timeRules.assertCanDeleteEntry({ ...stopped, endedAt: null }, member), ConflictException);
-  assert.doesNotThrow(() => timeRules.assertCanDeleteEntry(stopped, member));
-  assert.doesNotThrow(() => timeRules.assertCanDeleteEntry(stopped, owner));
-  assert.throws(() => timeRules.assertCanDeleteEntry(stopped, other), ForbiddenException);
-});
-
-test('starting a timer is refused while another timer of the user is running', async () => {
-  const running = { _id: 'e0', taskId: 't9', userId: 'member-1', running: true };
-  const entries = {
-    findOne: () => ({ lean: async () => running }),
-    create: async () => assert.fail('must not create'),
-  };
-  const service = new TimeTrackingService(entries, { requireActive: async () => task() });
-  await assert.rejects(service.start('p1', 't1', member), ConflictException);
 });
 
 // ---------- 41–43 dependencies ----------
