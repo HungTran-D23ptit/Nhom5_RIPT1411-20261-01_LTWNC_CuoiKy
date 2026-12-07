@@ -7,7 +7,7 @@ export function PlanePeekOverview({ linkedTaskId, onCloseLink } = {}) {
   const selection = linkedTaskId ? { id: linkedTaskId } : project.activeModalIssue;
   if (!project.activeProjectId || !selection || (selection.projectId && selection.projectId !== project.activeProjectId)) return null;
 
-  return <TaskDialog key={`${project.activeProjectId}:${selection.id}`} project={project} selection={selection} mode={project.peekMode} onClose={() => {
+  return <TaskDialog key={`${project.currentUser.id}:${project.activeProjectId}:${selection.id}`} project={project} selection={selection} mode={project.peekMode} onClose={() => {
     project.setActiveModalIssue(null);
     onCloseLink?.();
   }} />;

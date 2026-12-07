@@ -25,14 +25,14 @@ export default function KanbanPage() {
 function KanbanBoard() {
   const navigate = useNavigate();
   const {
-    activeProjectId, boardStatus, boardError, boardRevision, columnMeta, isRefreshing, unmappedTaskCount,
+    activeProjectId, boardStatus, boardError, boardRevision, taskDataRevision = boardRevision, columnMeta, isRefreshing, unmappedTaskCount,
     columns, issues, filteredIssues, moveTask, refreshBoard, loadMoreColumn, createColumn, renameColumn,
     reorderColumns, deleteColumnWithMove, isManagingColumns, isPlacingTask, canManageColumns, isReadOnly, canWriteTasks, canCreateTasks,
     canPlaceTask, checkPlacementAccess, orderBy, setOrderBy,
     activeFilters, searchQuery, selectedAssignee, selectedPriority, selectedLabel, clearAllFilters,
     setCreateDefaultColumnId, setIsCreateModalOpen, createIssue,
   } = useProject();
-  const badges = useWorkTaskBadges(boardRevision && ![401, 403, 404].includes(errorStatus(boardError)) ? activeProjectId : '', boardRevision);
+  const badges = useWorkTaskBadges(taskDataRevision && ![401, 403, 404].includes(errorStatus(boardError)) ? activeProjectId : '', taskDataRevision);
   const [collapsed, setCollapsed] = useState([]);
   const drag = useRef(null);
   const [dragging, setDragging] = useState(false);

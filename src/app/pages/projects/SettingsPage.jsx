@@ -15,30 +15,27 @@ import ProjectMembersInvitations from './components/ProjectMembersInvitations';
 import ProjectRolePermissionSettings from './components/ProjectRolePermissionSettings';
 import RolePermissionSettings from './components/RolePermissionSettings';
 import { PlaneDropdown } from './components/PlaneDropdown';
+import { ProjectLabelsPanel } from 'src/features/work-task/ProjectLabelsPanel';
 
 export default function SettingsPage() {
   const navigate = useNavigate();
+  const project = useProject();
   const {
     projectMeta,
     updateProjectMeta,
     features,
     toggleFeature,
     columns,
-    labels,
-    createLabel,
-    deleteLabel,
+    activeProjectId: selectedProjectId,
     setActiveProjectId,
     refreshWorkspaceData,
-  } = useProject();
+  } = project;
 
   const { user: authUser } = useAuthContext();
   const canListRole = hasPermission(authUser, [PERMISSION.LIST_ROLE]);
 
   const [activeTab, setActiveTab] = useState('general');
   const [backendProjects, setBackendProjects] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState(
-    localStorage.getItem('activeBackendProjectId') || '',
-  );
   const [savingGeneral, setSavingGeneral] = useState(false);
 
   const activeBackendProject = backendProjects.find(
@@ -49,22 +46,11 @@ export default function SettingsPage() {
   const [projectIdentifier, setProjectIdentifier] = useState(projectMeta.identifier);
   const [projectDesc, setProjectDesc] = useState(projectMeta.description);
 
-  const [newLabelName, setNewLabelName] = useState('');
-  const [newLabelColor, setNewLabelColor] = useState('#3b82f6');
-
-
   const loadBackendProjects = useCallback(async () => {
     try {
       const res = await getProjectsApi({}, { skipToast: true });
       const list = Array.isArray(res?.data?.data) ? res.data.data : [];
       setBackendProjects(list);
-      if (list.length > 0) {
-        setSelectedProjectId((prev) => {
-          const valid = list.some((p) => p._id === prev) ? prev : list[0]._id;
-          localStorage.setItem('activeBackendProjectId', valid);
-          return valid;
-        });
-      }
     } catch {
       setBackendProjects([]);
     }
@@ -75,17 +61,16 @@ export default function SettingsPage() {
   }, [loadBackendProjects]);
 
   useEffect(() => {
+    if (!selectedProjectId && backendProjects.length > 0) setActiveProjectId(backendProjects[0]._id);
+  }, [backendProjects, selectedProjectId, setActiveProjectId]);
+
+  useEffect(() => {
     if (activeBackendProject) {
       setProjectName(activeBackendProject.name || '');
       setProjectIdentifier(activeBackendProject.identifier || '');
       setProjectDesc(activeBackendProject.description || '');
     }
   }, [activeBackendProject]);
-
-  const handleSelectProject = (pid) => {
-    setSelectedProjectId(pid);
-    setActiveProjectId(pid);
-  };
 
   const handleSaveGeneral = async (e) => {
     e.preventDefault();
@@ -142,14 +127,6 @@ export default function SettingsPage() {
     }
   };
 
-  const handleAddLabel = (e) => {
-    e.preventDefault();
-    if (!newLabelName.trim()) return;
-    createLabel({ name: newLabelName.trim(), color: newLabelColor });
-    setNewLabelName('');
-  };
-
-
   return (
     <div className="h-full flex flex-col bg-[#f8fafc] dark:bg-[#0c111d] overflow-y-auto select-none p-6">
       <div className="max-w-5xl w-full mx-auto space-y-6">
@@ -167,7 +144,7 @@ export default function SettingsPage() {
             <div className="flex items-center gap-2">
               <PlaneDropdown
                 value={selectedProjectId}
-                onChange={handleSelectProject}
+                onChange={setActiveProjectId}
                 variant="select"
                 placeholder="Chưa có dự án trên máy chủ"
                 searchPlaceholder="Tìm dự án..."
@@ -202,7 +179,7 @@ export default function SettingsPage() {
               { id: 'project-roles', label: 'Vai trò dự án (RBAC)', icon: '🔑' },
               ...(canListRole ? [{ id: 'roles', label: 'Vai trò hệ thống', icon: '🛡' }] : []),
               { id: 'states', label: 'Trạng thái (States)', icon: '🔄' },
-              { id: 'labels', label: 'Nhãn dán (Labels)', icon: '🏷' },
+              { id: 'labels', label: 'Nhãn', icon: '🏷' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -400,56 +377,7 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {activeTab === 'labels' && (
-          <div className="p-6 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#0c111d] shadow-2xs space-y-4">
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
-              Quản lý nhãn dán (Labels / Tags)
-            </h3>
-            <form onSubmit={handleAddLabel} className="flex items-center gap-2 pt-2">
-              <input
-                type="text"
-                required
-                value={newLabelName}
-                onChange={(e) => setNewLabelName(e.target.value)}
-                placeholder="Tên nhãn dán mới..."
-                className="flex-1 h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-3 text-xs"
-              />
-              <input
-                type="color"
-                value={newLabelColor}
-                onChange={(e) => setNewLabelColor(e.target.value)}
-                className="w-10 h-9 p-0.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] cursor-pointer"
-              />
-              <button
-                type="submit"
-                className="h-9 px-4 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                + Tạo nhãn
-              </button>
-            </form>
-
-            <div className="flex flex-wrap gap-2 pt-3">
-              {labels.map((lbl) => (
-                <div
-                  key={lbl.id}
-                  className="group px-3 py-1 rounded-full border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] flex items-center gap-2 text-xs font-medium shadow-2xs"
-                >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: lbl.color }}
-                  />
-                  <span>{lbl.name}</span>
-                  <button
-                    onClick={() => deleteLabel(lbl.id)}
-                    className="opacity-0 group-hover:opacity-100 text-[#94a3b8] hover:text-[#ef4444] transition-opacity cursor-pointer text-xs"
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {activeTab === 'labels' && <ProjectLabelsPanel key={`${project.currentUser.id}:${selectedProjectId}`} project={project} />}
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { STATUS_GROUPS, taskCalendarDay } from './constants';
 import type { BoardColumn, KanbanCard, KanbanColumn } from './types';
 
-type Label = { id: string; name: string; color: string };
+type Label = { id: string; name: string; color: string; unresolved?: boolean };
 
 export function toColumn(column: KanbanColumn): BoardColumn {
   return {
@@ -39,6 +39,6 @@ export function toIssue(card: KanbanCard, fallbackColumn?: BoardColumn) {
 
 export function withIssueLabels<T extends { labelIds?: string[] }>(issue: T, labelsById: Map<string, Label>) {
   if (!issue.labelIds) return issue;
-  const labelItems = issue.labelIds.map((id) => labelsById.get(id) ?? { id, name: id, color: '#64748b' });
+  const labelItems: Label[] = issue.labelIds.map((id) => labelsById.get(id) ?? { id, name: id, color: '#64748b', unresolved: true });
   return { ...issue, labelItems, labels: labelItems.map(({ name }) => name) };
 }

@@ -36,9 +36,16 @@ export function useKanbanPermissions(projectId, userId, projectStatus) {
   const canWriteTasks = canContribute && hasPermission('task.update');
   const canCreateTasks = canContribute && hasPermission('task.create');
   const canCommentTasks = canContribute && hasPermission('task.comment');
-  const canDeleteTasks = !isReadOnly && isOwner && hasPermission('task.delete');
+  const confirmedStatus = membership?.projectStatus === undefined ? projectStatus : membership.projectStatus;
+  const projectIsActive = !isReadOnly && Boolean(membership) && confirmedStatus === 'ACTIVE';
+  const canChangeTaskLifecycle = projectIsActive && isOwner;
+  const canDeleteTasks = canChangeTaskLifecycle && hasPermission('task.delete');
+  const canReopenTasks = canChangeTaskLifecycle && hasPermission('task.reopen');
   const canManageColumns = !isReadOnly && isOwner && hasPermission('kanban.manage');
+  const canEditChecklist = projectIsActive && canContribute;
+  const canManageLabels = projectIsActive && (isOwner || Boolean(membership.permissions?.includes('label.manage')));
   return {
-    role: membership?.role, isOwner, isReadOnly, canWriteTasks, canCreateTasks, canCommentTasks, canDeleteTasks, canManageColumns, reloadAccess,
+    role: membership?.role, isOwner, isReadOnly, projectIsActive, canWriteTasks, canCreateTasks, canCommentTasks,
+    canDeleteTasks, canReopenTasks, canManageColumns, canEditChecklist, canManageLabels, reloadAccess,
   };
 }

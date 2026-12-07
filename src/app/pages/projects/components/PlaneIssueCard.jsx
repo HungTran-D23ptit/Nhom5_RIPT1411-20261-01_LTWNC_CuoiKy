@@ -22,7 +22,8 @@ import { useProject } from '../context/ProjectContext';
  */
 export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd, onMove, onCheckMove }) {
   const {
-    members, columns, setActiveModalIssue, moveTask, deleteIssue, displayProperties, canWriteTasks, canDeleteTasks, role, permissionsForTask,
+    members, columns, setActiveModalIssue, moveTask, requestTaskDeletion, displayProperties, canWriteTasks, canDeleteTasks, role, permissionsForTask,
+    checklistProgressByTask,
   } = useProject();
   const permissions = permissionsForTask?.(issue);
   const writable = (canWrite ?? canWriteTasks) && (role === 'OWNER' || Boolean(permissions?.edit));
@@ -40,7 +41,7 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
     : deadline <= 2
       ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'
       : 'text-slate-500 dark:text-slate-400';
-  const subtasks = issue.subtasks ?? [];
+  const checklist = checklistProgressByTask?.get(issue.id);
   const openIssue = () => setActiveModalIssue(issue);
   const stateBadge = (
     <span title={stateTitle} className="inline-flex min-w-0 items-center gap-1 rounded px-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
@@ -78,7 +79,7 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
             <MenuItems anchor="bottom end" className="z-50 mt-1 w-32 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg dark:border-slate-700 dark:bg-[#131b2e] dark:text-slate-100">
               <MenuItem><button type="button" onClick={openIssue} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Xem chi tiết</button></MenuItem>
               {onMove && <MenuItem><button type="button" onClick={onMove} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Di chuyển thẻ</button></MenuItem>}
-              {writable && canDeleteTasks && <MenuItem><button type="button" onClick={() => deleteIssue(issue.id)} className="w-full cursor-pointer rounded px-2 py-1.5 text-left text-red-600 data-focus:bg-red-50 dark:text-red-400">Xóa thẻ</button></MenuItem>}
+              {writable && canDeleteTasks && <MenuItem><button type="button" onClick={() => requestTaskDeletion([issue])} className="w-full cursor-pointer rounded px-2 py-1.5 text-left text-red-600 data-focus:bg-red-50 dark:text-red-400">Xóa công việc</button></MenuItem>}
             </MenuItems>
           </Menu>
         </div>
@@ -89,12 +90,12 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
       {displayProperties?.labels !== false && labelItems.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1">
           {labelItems.slice(0, 3).map((label) => (
-            <span key={label.id} title={label.name} className="inline-flex max-w-full items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            <span key={label.id} title={label.unresolved ? 'Nhãn chưa xác định' : label.name} className="inline-flex max-w-full items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
               <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: label.color }} />
-              <span className="truncate">{label.name}</span>
+              <span className="truncate">{label.unresolved ? 'Nhãn chưa xác định' : label.name}</span>
             </span>
           ))}
-          {labelItems.length > 3 && <span title={labelItems.slice(3).map((label) => label.name).join(', ')} className="text-[10px] text-slate-500 dark:text-slate-400">+{labelItems.length - 3}</span>}
+          {labelItems.length > 3 && <span title={labelItems.slice(3).map((label) => label.unresolved ? 'Nhãn chưa xác định' : label.name).join(', ')} className="text-[10px] text-slate-500 dark:text-slate-400">+{labelItems.length - 3}</span>}
         </div>
       )}
       <div className="mt-3 flex items-center justify-between gap-1 border-t border-slate-100 pt-2 dark:border-slate-800">
@@ -107,8 +108,8 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
               }))}
               searchPlaceholder="Trạng thái..." dropdownWidth="w-56" customTrigger={() => stateBadge} />
           ) : stateBadge)}
-          {displayProperties?.subtasks !== false && subtasks.length > 0 && (
-            <span title="Checklist" className="text-[10px] text-slate-500 dark:text-slate-400">{subtasks.filter((row) => row.completed).length}/{subtasks.length}</span>
+          {displayProperties?.subtasks !== false && checklist?.version === issue.version && checklist?.total > 0 && (
+            <span title="Tiến độ checklist" className="text-[10px] text-slate-500 dark:text-slate-400">{checklist.completed}/{checklist.total} · {checklist.percent}%</span>
           )}
           {issue.comments?.length > 0 && <span title={`${issue.comments.length} bình luận`} className="text-[10px] text-slate-500 dark:text-slate-400">{issue.comments.length} bình luận</span>}
         </div>

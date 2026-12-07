@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Bars3Icon, Squares2X2Icon } from '@heroicons/react/24/outline';
+import { toast } from 'sonner';
+import { TaskDeleteDialog } from 'src/features/work-task/TaskDeleteDialog';
 import { ProjectProvider, useProject } from '../context/ProjectContext';
 import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
 import { useUnreadCount } from 'src/features/notifications/hooks/useUnreadCount';
@@ -899,7 +901,10 @@ function PlaneTopBar({ mobileMenu }) {
 }
 
 function PlaneLayoutInner() {
-  const { isCreateModalOpen } = useProject();
+  const {
+    isCreateModalOpen, taskDeletion, closeTaskDeletion, canDeleteTasks, isManagingColumns, isPlacingTask,
+    issues, reloadTaskAccess, refreshTaskLifecycle, refreshBoard,
+  } = useProject();
   const [searchParams, setSearchParams] = useSearchParams();
   const { pathname } = useLocation();
   const isOverview = pathname === '/projects/overview';
@@ -926,6 +931,16 @@ function PlaneLayoutInner() {
     next.delete('title');
     setSearchParams(next, { replace: true });
   };
+  const taskLink = useRef(null);
+  taskLink.current = { taskId, dismiss: dismissTaskLink };
+
+  const onTasksRemoved = (ids) => {
+    if (!taskDeletion.isCurrent()) return;
+    refreshTaskLifecycle(taskDeletion.projectId, ids);
+    if (ids.includes(taskLink.current.taskId)) taskLink.current.dismiss();
+    taskDeletion.onDeleted?.(ids);
+    toast.success(ids.length === 1 ? 'Đã xóa công việc.' : `Đã xóa ${ids.length} công việc.`);
+  };
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-[#f8fafc] dark:bg-[#0c111d] text-[#0f172a] dark:text-[#f8fafc] font-sans antialiased">
@@ -947,6 +962,9 @@ function PlaneLayoutInner() {
       {isCreateModalOpen ? <PlaneIssueModal onCreated={dismissTaskLink} /> : (
         <PlanePeekOverview linkedTaskId={taskId} onCloseLink={dismissTaskLink} />
       )}
+      {taskDeletion && <TaskDeleteDialog key={taskDeletion.projectId} request={taskDeletion} issues={issues}
+        disabled={!canDeleteTasks || isManagingColumns || isPlacingTask} onClose={closeTaskDeletion}
+        onRemoved={onTasksRemoved} onAccessChanged={reloadTaskAccess} onRefresh={refreshBoard} />}
       <PlaneCommandPalette />
       <PlaneShortcutsModal />
     </div>

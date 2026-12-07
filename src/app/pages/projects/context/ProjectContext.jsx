@@ -13,6 +13,7 @@ import { unwrapData } from 'src/features/shared/types/api';
 import { fetchMyProjects } from 'src/features/shared/api/projects';
 import { eligibleAssignees, normalizePriority, taskPermissions, validateTaskFields } from 'src/features/work-task/taskFields';
 import { createTask } from 'src/features/work-task/taskRequests';
+import { useProjectLabels } from 'src/features/work-task/useProjectLabels';
 import { useAuthContext } from 'app/contexts/auth/context';
 import {
   getProjectMembersApi,
@@ -21,10 +22,6 @@ import {
 } from 'api/workspace.api';
 import {
   assignProjectTaskApi,
-  createProjectLabelApi,
-  deleteProjectLabelApi,
-  deleteProjectTaskApi,
-  getProjectLabelsApi,
   moveKanbanTaskApi,
   updateProjectTaskApi,
 } from 'api/board.api';
@@ -83,12 +80,6 @@ export function ProjectProvider({ children }) {
   const [notifications, setNotifications] = useState([]);
   const [pages, setPages] = useState([]);
   const [views, setViews] = useState([]);
-  const [projectLabels, setProjectLabels] = useState(null);
-  const labels = projectLabels?.projectId === activeProjectId ? projectLabels.labels : EMPTY_LIST;
-  const setLabels = (update) => setProjectLabels((prev) => ({
-    projectId: activeProjectId,
-    labels: typeof update === 'function' ? update(prev?.projectId === activeProjectId ? prev.labels : []) : update,
-  }));
   const [projectMeta, setProjectMeta] = useState(EMPTY_PROJECT_META);
   const [features, setFeatures] = useState(DEFAULT_FEATURES);
 
@@ -98,6 +89,8 @@ export function ProjectProvider({ children }) {
   const [selectedLabel, setSelectedLabel] = useState('all');
 
   const [activeModalIssue, setActiveModalIssue] = useState(null);
+  const [taskDeletion, setTaskDeletion] = useState(null);
+  const [taskLifecycle, setTaskLifecycle] = useState(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -156,7 +149,10 @@ export function ProjectProvider({ children }) {
     const nextId = projectId || '';
     if (activeProjectRef.current !== nextId) {
       setActiveModalIssue(null);
+      setTaskDeletion(null);
       setIsCreateModalOpen(false);
+      setSelectedLabel('all');
+      setActiveFilters((current) => ({ ...current, labels: [] }));
     }
     setActiveProjectIdState(nextId);
     if (nextId) {
@@ -272,8 +268,30 @@ export function ProjectProvider({ children }) {
     }
   }, [activeProject]);
 
+  const activeUserRef = useRef(currentUser.id);
+  activeUserRef.current = currentUser.id;
+  useEffect(() => { setTaskDeletion(null); }, [activeProjectId, currentUser.id]);
   const {
-    role, isOwner, isReadOnly, canWriteTasks, canCreateTasks, canCommentTasks, canDeleteTasks, canManageColumns, reloadAccess,
+    labels, labelsStatus, labelsError, refreshLabels, saveLabel, removeLabel, lastRemovedLabel,
+  } = useProjectLabels(activeProjectId, currentUser.id);
+  const checklistScope = useMemo(() => ({ projectId: activeProjectId, userId: currentUser.id }), [activeProjectId, currentUser.id]);
+  const latestChecklistScope = useRef(checklistScope);
+  latestChecklistScope.current = checklistScope;
+  const [checklistCache, setChecklistCache] = useState(null);
+  const checklistProgressByTask = checklistCache?.scope === checklistScope ? checklistCache.entries : null;
+
+  const rememberChecklist = (taskId, { progress, version }) => {
+    if (latestChecklistScope.current !== checklistScope) return;
+    setChecklistCache((previous) => {
+      const scoped = previous?.scope === checklistScope ? previous.entries : new Map();
+      if ((scoped.get(taskId)?.version ?? 0) >= version) return previous;
+      return { scope: checklistScope, entries: new Map(scoped).set(taskId, { ...progress, version }) };
+    });
+  };
+
+  const {
+    role, isOwner, isReadOnly, projectIsActive, canWriteTasks, canCreateTasks, canCommentTasks,
+    canDeleteTasks, canReopenTasks, canManageColumns, canEditChecklist, canManageLabels, reloadAccess,
   } = useKanbanPermissions(
     activeProjectId, currentUser.id, activeProject?.status,
   );
@@ -284,9 +302,11 @@ export function ProjectProvider({ children }) {
   } = useKanbanBoard(activeProjectId, canManageColumns, reloadAccess, currentUser.id);
   const { canPlaceTask, checkPlacementAccess } = useTaskPlacementAccess(activeProjectId, currentUser.id, role, canWriteTasks);
 
+  const taskLifecycleRevision = taskLifecycle?.projectId === activeProjectId ? taskLifecycle.revision : 0;
+  const taskDataRevision = boardRevision + taskLifecycleRevision;
   const showTaskRows = pathname === '/projects/list' || pathname === '/projects/my-issues';
   const { taskRows, taskRowsLoading, taskRowsError, retryTaskRows, updateTaskRows } = useProjectTaskRows(
-    activeProjectId, showTaskRows, boardRevision,
+    activeProjectId, showTaskRows, taskDataRevision,
   );
 
   const issues = useMemo(() => {
@@ -310,26 +330,10 @@ export function ProjectProvider({ children }) {
     const controller = new AbortController();
     projectDataRequest.current = controller;
     const options = { skipToast: true, signal: controller.signal };
-    const getLabels = async () => {
-      const labels = [];
-      let totalPages = 1;
-      for (let page = 1; page <= totalPages; page++) {
-        const response = await getProjectLabelsApi(activeProjectId, { ...options, params: { page, limit: 100 } });
-        const data = unwrapData(response.data);
-        if (Array.isArray(data)) return data;
-        labels.push(...(data?.items ?? []));
-        totalPages = data?.meta?.totalPages ?? 1;
-      }
-      return labels;
-    };
-    const [membersResult, labelsResult] = await Promise.allSettled([
-      getProjectMembersApi(activeProjectId, options),
-      getLabels(),
-    ]);
-    if (controller.signal.aborted || activeProjectRef.current !== activeProjectId) return;
-
-    if (membersResult.status === 'fulfilled') {
-      const data = unwrapData(membersResult.value.data);
+    try {
+      const response = await getProjectMembersApi(activeProjectId, options);
+      if (controller.signal.aborted || activeProjectRef.current !== activeProjectId || activeUserRef.current !== currentUser.id) return;
+      const data = unwrapData(response.data);
       const raw = Array.isArray(data) ? data : data?.members ?? [];
       setProjectPeople({
         projectId: activeProjectId,
@@ -342,26 +346,15 @@ export function ProjectProvider({ children }) {
           avatar: member.avatar || '',
         })),
       });
-    }
-
-    if (labelsResult.status === 'fulfilled') {
-      setProjectLabels({
-        projectId: activeProjectId,
-        labels: labelsResult.value.map((label) => ({
-          id: label.id || label._id,
-          name: label.name || '',
-          color: label.color || '#3b82f6',
-        })),
-      });
-    }
-  }, [activeProjectId]);
+    } catch { /* The member picker handles its own request errors. */ }
+  }, [activeProjectId, currentUser.id]);
 
   const refreshActiveProjectData = useCallback(
-    () => Promise.all([refreshProjectMetadata(), refreshBoard()]),
-    [refreshProjectMetadata, refreshBoard],
+    () => Promise.all([refreshProjectMetadata(), refreshLabels(), refreshBoard()]),
+    [refreshProjectMetadata, refreshLabels, refreshBoard],
   );
 
-  const reloadTaskAccess = () => { reloadAccess(); void refreshProjectMetadata(); };
+  const reloadTaskAccess = useCallback(() => { reloadAccess(); void refreshProjectMetadata(); }, [reloadAccess, refreshProjectMetadata]);
   const permissionsForTask = (issue) => taskPermissions(issue, { role, currentUser, canWriteTasks, isReadOnly, isManagingColumns });
 
   useEffect(() => {
@@ -421,38 +414,14 @@ export function ProjectProvider({ children }) {
     setViews((prev) => prev.filter((v) => v.id !== viewId));
   };
 
-  const createLabel = async (labelData) => {
-    if (activeProjectId) {
-      try {
-        await createProjectLabelApi(activeProjectId, {
-          name: labelData.name,
-          color: labelData.color || '#3b82f6',
-        });
-        await refreshActiveProjectData();
-        return;
-      } catch {
-        return;
-      }
-    }
-    const newLabel = {
-      id: `lbl-${Date.now()}`,
-      name: labelData.name,
-      color: labelData.color || '#3b82f6',
-    };
-    setLabels((prev) => [...prev, newLabel]);
-  };
-
   const deleteLabel = async (labelId) => {
-    if (activeProjectId) {
-      try {
-        await deleteProjectLabelApi(activeProjectId, labelId);
-        await refreshActiveProjectData();
-        return;
-      } catch {
-        return;
-      }
-    }
-    setLabels((prev) => prev.filter((l) => l.id !== labelId));
+    if (!canManageLabels || !await removeLabel(labelId)) return false;
+    setSelectedLabel((value) => value === labelId ? 'all' : value);
+    setActiveFilters((current) => ({ ...current, labels: current.labels.filter((id) => id !== labelId) }));
+    setIssues((current) => current.map((issue) => issue.labelIds?.includes(labelId)
+      ? { ...issue, labelIds: issue.labelIds.filter((id) => id !== labelId) } : issue));
+    refreshTaskLifecycle(activeProjectId);
+    return true;
   };
 
   const updateProjectMeta = (updates) => {
@@ -592,7 +561,6 @@ export function ProjectProvider({ children }) {
       labels: data.labels || [],
       dueDate: data.dueDate || '',
       subtasks: data.subtasks || [],
-      comments: [],
       createdAt: new Date().toISOString(),
     };
 
@@ -635,81 +603,27 @@ export function ProjectProvider({ children }) {
     await refreshBoard();
   };
 
-  const deleteIssue = async (issueId) => {
-    if (activeProjectId && (!canDeleteTasks || isManagingColumns)) return;
-    const current = issues.find((item) => item.id === issueId);
-    if (activeProjectId && current) {
-      try {
-        await deleteProjectTaskApi(activeProjectId, issueId, current.version || 1);
-        await refreshActiveProjectData();
-      } catch {
-        return;
-      }
-    } else {
-      setIssues((prev) => prev.filter((item) => item.id !== issueId));
-    }
-    if (activeModalIssue?.id === issueId) {
-      setActiveModalIssue(null);
-    }
+  const requestTaskDeletion = (tasks, { hasDetails = false, onDeleted } = {}) => {
+    if (!activeProjectId || !canDeleteTasks || isManagingColumns || isPlacingTask) return;
+    const subjects = [...new Map(tasks.map((task) => [task.id, task])).values()];
+    if (!subjects.length) return;
+    const userId = currentUser.id;
+    setTaskDeletion((current) => current ?? {
+      projectId: activeProjectId, userId, subjects, hasDetails, onDeleted,
+      isCurrent: () => activeProjectRef.current === activeProjectId && activeUserRef.current === userId,
+    });
   };
 
-  const toggleSubtask = (issueId, subtaskId) => {
-    if (activeProjectId && !canWriteTasks) return;
-    setIssues((prev) =>
-      prev.map((item) => {
-        if (item.id !== issueId) return item;
-        const updatedSubtasks = (item.subtasks || []).map((st) =>
-          st.id === subtaskId ? { ...st, completed: !st.completed } : st,
-        );
-        return { ...item, subtasks: updatedSubtasks };
-      }),
-    );
-    if (activeModalIssue?.id === issueId) {
-      setActiveModalIssue((prev) => ({
-        ...prev,
-        subtasks: (prev.subtasks || []).map((st) =>
-          st.id === subtaskId ? { ...st, completed: !st.completed } : st,
-        ),
-      }));
+  const refreshTaskLifecycle = (projectId, deletedIds = []) => {
+    if (activeProjectRef.current !== projectId || activeUserRef.current !== currentUser.id) return false;
+    if (deletedIds.length) {
+      const deleted = new Set(deletedIds);
+      setIssues((current) => current.filter((task) => !deleted.has(task.id)));
+      setActiveModalIssue((current) => current && deleted.has(current.id) ? null : current);
     }
-  };
-
-  const addSubtask = (issueId, title) => {
-    if (!title.trim() || (activeProjectId && !canWriteTasks)) return;
-    const newSt = { id: `st-${Date.now()}`, title: title.trim(), completed: false };
-    setIssues((prev) =>
-      prev.map((item) =>
-        item.id === issueId ? { ...item, subtasks: [...(item.subtasks || []), newSt] } : item,
-      ),
-    );
-    if (activeModalIssue?.id === issueId) {
-      setActiveModalIssue((prev) => ({
-        ...prev,
-        subtasks: [...(prev.subtasks || []), newSt],
-      }));
-    }
-  };
-
-  const addComment = (issueId, content) => {
-    if (!content.trim() || (activeProjectId && !canCommentTasks)) return;
-    const newCm = {
-      id: `cm-${Date.now()}`,
-      authorId: currentUser.id,
-      authorName: currentUser.name,
-      content: content.trim(),
-      createdAt: new Date().toISOString(),
-    };
-    setIssues((prev) =>
-      prev.map((item) =>
-        item.id === issueId ? { ...item, comments: [...(item.comments || []), newCm] } : item,
-      ),
-    );
-    if (activeModalIssue?.id === issueId) {
-      setActiveModalIssue((prev) => ({
-        ...prev,
-        comments: [...(prev.comments || []), newCm],
-      }));
-    }
+    setTaskLifecycle((current) => ({ projectId, revision: (current?.revision ?? 0) + 1 }));
+    void refreshBoard();
+    return true;
   };
 
   const bulkUpdateIssues = async (issueIds, updates) => {
@@ -718,12 +632,6 @@ export function ProjectProvider({ children }) {
       if (updates.columnId) await moveTask(issueId, updates.columnId);
       if (updates.assigneeId) await assignIssue(issueId, updates.assigneeId);
       if (updates.priority) await updateIssue(issueId, updates);
-    }
-  };
-
-  const bulkDeleteIssues = async (issueIds) => {
-    for (const id of issueIds) {
-      await deleteIssue(id);
     }
   };
 
@@ -741,7 +649,7 @@ export function ProjectProvider({ children }) {
         selectedPriority === 'all' || issue.priority === selectedPriority;
 
       const matchesLabel =
-        selectedLabel === 'all' || (issue.labels && issue.labels.includes(selectedLabel));
+        selectedLabel === 'all' || issue.labelIds?.includes(selectedLabel);
 
       const matchesMultiStates =
         !activeFilters.states.length || activeFilters.states.includes(issue.columnId);
@@ -754,7 +662,7 @@ export function ProjectProvider({ children }) {
 
       const matchesMultiLabels =
         !activeFilters.labels.length ||
-        (issue.labels && issue.labels.some((lbl) => activeFilters.labels.includes(lbl)));
+        issue.labelIds?.some((id) => activeFilters.labels.includes(id));
 
       return (
         matchesSearch &&
@@ -815,7 +723,9 @@ export function ProjectProvider({ children }) {
         createIssue,
         updateIssue,
         assignIssue,
-        deleteIssue,
+        requestTaskDeletion,
+        taskDeletion: taskDeletion?.projectId === activeProjectId && taskDeletion.userId === currentUser.id ? taskDeletion : null,
+        closeTaskDeletion: () => setTaskDeletion(null),
         boardStatus,
         boardError,
         boardRevision,
@@ -823,6 +733,9 @@ export function ProjectProvider({ children }) {
         columnMeta,
         unmappedTaskCount,
         refreshBoard,
+        refreshTaskLifecycle,
+        taskLifecycleRevision,
+        taskDataRevision,
         loadMoreColumn,
         createColumn,
         renameColumn,
@@ -831,6 +744,7 @@ export function ProjectProvider({ children }) {
         isManagingColumns,
         isPlacingTask,
         isReadOnly,
+        projectIsActive,
         role,
         permissionsForTask,
         canPlaceTask,
@@ -840,13 +754,15 @@ export function ProjectProvider({ children }) {
         canCreateTasks,
         canCommentTasks,
         canDeleteTasks,
+        canReopenTasks,
         canManageColumns,
+        canEditChecklist,
+        canManageLabels,
         taskRowsLoading,
         taskRowsError,
         retryTaskRows,
-        toggleSubtask,
-        addSubtask,
-        addComment,
+        checklistProgressByTask,
+        rememberChecklist,
         activeModalIssue,
         setActiveModalIssue,
         isCreateModalOpen,
@@ -858,7 +774,6 @@ export function ProjectProvider({ children }) {
         createDefaultColumnId,
         setCreateDefaultColumnId,
         bulkUpdateIssues,
-        bulkDeleteIssues,
         cycles,
         setCycles,
         modules,
@@ -886,9 +801,12 @@ export function ProjectProvider({ children }) {
         createView,
         deleteView,
         labels,
-        setLabels,
-        createLabel,
+        labelsStatus,
+        labelsError,
+        refreshLabels,
+        saveLabel,
         deleteLabel,
+        lastRemovedLabel,
         projectMeta,
         updateProjectMeta,
         features,

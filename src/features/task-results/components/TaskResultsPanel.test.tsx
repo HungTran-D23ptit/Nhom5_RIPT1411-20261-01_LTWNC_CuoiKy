@@ -56,10 +56,10 @@ function makeResult(overrides: Partial<TaskResult> = {}): TaskResult {
   };
 }
 
-function renderPanel(role: 'OWNER' | 'MEMBER' | 'VIEWER' = 'MEMBER', userId = MEMBER_ID) {
+function renderPanel(role: 'OWNER' | 'MEMBER' | 'VIEWER' = 'MEMBER', userId = MEMBER_ID, blocked = false) {
   mockedProjects.fetchMyProjects.mockResolvedValue({ userId, projectIds: [PROJECT_ID] });
   mockedProjects.resolveProjectRole.mockResolvedValue({ role, source: 'membership' });
-  return render(<TaskResultsPanel projectId={PROJECT_ID} taskId={TASK_ID} />);
+  return render(<TaskResultsPanel projectId={PROJECT_ID} taskId={TASK_ID} blocked={blocked} />);
 }
 
 describe('TaskResultsPanel', () => {
@@ -149,5 +149,15 @@ describe('TaskResultsPanel', () => {
     const form = await screen.findByRole('form', { name: 'Nộp kết quả task' });
     expect(within(form).getByText(/Đang có kết quả chờ duyệt/)).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'Nộp kết quả' })).toBeDisabled();
+  });
+
+  it('keeps an existing pending result visible and locks submission and approval while a prerequisite is unfinished', async () => {
+    mockedApi.listTaskResults.mockResolvedValue(page([makeResult()]));
+    renderPanel('OWNER', OWNER_ID, true);
+    expect(await screen.findByRole('button', { name: 'Duyệt Done' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Nộp kết quả' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Yêu cầu chỉnh sửa' })).toBeEnabled();
+    expect(screen.getByText('Đã xong API đăng nhập')).toBeInTheDocument();
+    expect(screen.getAllByText('Công việc còn tiền đề chưa hoàn thành.')).toHaveLength(2);
   });
 });

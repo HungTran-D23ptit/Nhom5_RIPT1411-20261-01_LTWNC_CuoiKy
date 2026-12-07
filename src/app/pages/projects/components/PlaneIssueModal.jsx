@@ -10,7 +10,7 @@ export function PlaneIssueModal({ onCreated } = {}) {
     project.setCreateDefaultColumnId('');
   };
 
-  return <TaskDialog key={project.activeProjectId} project={project} creating mode="modal" onClose={close} onCreated={(task) => {
+  return <TaskDialog key={`${project.currentUser.id}:${project.activeProjectId}`} project={project} creating mode="modal" onClose={close} onCreated={(task) => {
     close();
     project.setActiveModalIssue(task);
     void project.refreshBoard();

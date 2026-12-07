@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react';
+import { toast } from 'sonner';
 import { taskCalendarDay, STATUS_GROUPS } from 'src/features/kanban/constants';
 import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
 import { TaskResultsPanel } from 'src/features/task-results/components/TaskResultsPanel';
@@ -9,6 +10,10 @@ import { readTask } from './taskRequests';
 import { TaskAssignment } from './TaskAssignment';
 import { TaskForm } from './TaskForm';
 import { TaskHistory } from './TaskHistory';
+import { TaskChecklist } from './TaskChecklist';
+import { TaskComments } from './TaskComments';
+import { TaskReopenForm } from './TaskReopenForm';
+import { isCompletedTask } from './taskActionErrors';
 import { buttonClass, inputClass, primaryClass, TaskDependencies } from './TaskDependencies';
 
 const modes = { 'side-peek': 'Xem nhanh', modal: 'Hộp thoại', 'full-screen': 'Toàn màn hình' };
@@ -24,60 +29,88 @@ function DateValue({ value }) {
   return date ? <time dateTime={date}>{date.split('-').reverse().join('/')}</time> : 'Chưa đặt';
 }
 
-function TaskNotes({ task, selection, project }) {
-  const [tab, setTab] = useState('comments');
-  const [comment, setComment] = useState('');
-  const [item, setItem] = useState('');
-  const subtasks = task.subtasks ?? selection?.subtasks ?? [];
-  const comments = task.comments ?? selection?.comments ?? [];
-  const canEdit = taskPermissions(task, project).edit;
+function TaskNotes({ task, projectId, project, busy, tab, onTabChange, onResultChanged, onTaskMissing }) {
+  const [commentDraft, setCommentDraft] = useState('');
   return <section className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
-    <h3 className="font-semibold">Checklist</h3>
-    {subtasks.map((row) => <label key={row.id} className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={row.completed} disabled={!canEdit} onChange={() => project.toggleSubtask(task.id, row.id)} />{row.title}
-    </label>)}
-    {canEdit && <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (item.trim()) { project.addSubtask(task.id, item.trim()); setItem(''); } }}>
-      <input className={inputClass} aria-label="Thêm mục checklist" placeholder="Thêm mục checklist" value={item} onChange={(event) => setItem(event.target.value)} />
-      <button type="submit" className={buttonClass} disabled={!item.trim()}>Thêm</button>
-    </form>}
-    <div className="flex gap-2" aria-label="Nội dung bổ sung">
-      <button type="button" className={buttonClass} aria-pressed={tab === 'comments'} onClick={() => setTab('comments')}>Bình luận</button>
-      <button type="button" className={buttonClass} aria-pressed={tab === 'results'} onClick={() => setTab('results')}>Kết quả</button>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Nội dung bổ sung">
+      {[['comments', 'Bình luận'], ['history', 'Lịch sử'], ['results', 'Kết quả']].map(([id, label]) =>
+        <button key={id} type="button" aria-pressed={tab === id} onClick={() => onTabChange(id)}
+          className={tab === id ? primaryClass : buttonClass}>{label}</button>)}
     </div>
-    {tab === 'comments' ? <>
-      {comments.map((entry) => <div key={entry.id} className="space-y-1 rounded-lg bg-slate-100 p-3 text-sm dark:bg-slate-800">
-        <p className="text-xs text-slate-500 dark:text-slate-400">{entry.authorName} · {taskDateTime(entry.createdAt)}</p>
-        <p className="whitespace-pre-wrap break-words">{entry.content}</p>
-      </div>)}
-      {project.canCommentTasks && <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (comment.trim()) { project.addComment(task.id, comment.trim()); setComment(''); } }}>
-        <input className={inputClass} aria-label="Viết bình luận" placeholder="Viết bình luận" value={comment} onChange={(event) => setComment(event.target.value)} />
-        <button type="submit" className={buttonClass} disabled={!comment.trim()}>Gửi</button>
-      </form>}
-    </> : <TaskResultsPanel projectId={task.projectId || project.activeProjectId} taskId={task.id} />}
+    {tab === 'comments' && <TaskComments projectId={projectId} taskId={task.id} user={project.currentUser}
+      members={project.members} canWrite={project.canCommentTasks} busy={busy} draft={commentDraft} onDraftChange={setCommentDraft}
+      onAccessChanged={project.reloadTaskAccess} onTaskMissing={onTaskMissing} />}
+    {tab === 'history' && <TaskHistory key={task.version} projectId={projectId} task={task} members={project.members}
+      issues={project.issues} columns={project.columns} />}
+    {tab === 'results' && <fieldset disabled={busy}>
+      <TaskResultsPanel projectId={task.projectId || projectId} taskId={task.id}
+        blocked={Boolean(task.blockedByTaskIds?.length)} onChanged={onResultChanged} />
+    </fieldset>}
   </section>;
 }
 
-function TaskDetail({ initialTask, selection, projectId, project, onBusyChange }) {
+function TaskDetail({ initialTask, selection, projectId, project, busy, onBusyChange, onTaskMissing }) {
   const [task, setTask] = useState(initialTask);
   const [mode, setMode] = useState(selection.taskAction ?? 'view');
+  const [notesTab, setNotesTab] = useState('comments');
   const [extension, showExtension] = useState(false);
   const [addingExtension, setAddingExtension] = useState(false);
   const [refreshError, setRefreshError] = useState('');
   const permissions = taskPermissions(task, project);
+  const lifecycleBusy = project.isManagingColumns || project.isPlacingTask || Boolean(project.taskDeletion);
   const names = new Map(project.members.map(({ id, name }) => [id, name]));
   const name = (id) => names.get(id) || id;
   const ids = assigneeIds(task);
   const assignedAt = taskDateTime(task.assignedAt);
   const initialSelection = project.activeModalIssue?.id === task.id ? project.activeModalIssue : selection;
 
-  const sync = (updated) => {
-    setTask(updated);
+  const updateDetail = (updated) => {
+    setTask((previous) => previous.version > updated.version ? previous : updated);
     if (initialSelection.id === updated.id) {
-      project.setActiveModalIssue((previous) => previous?.id === updated.id ? { ...previous, ...updated } : previous);
+      project.setActiveModalIssue((previous) => previous?.id === updated.id && (!previous.projectId || previous.projectId === projectId) &&
+        !(previous.version > updated.version) ? { ...previous, ...updated } : previous);
     }
+  };
+  const syncChecklist = (checklist, committed) => {
+    project.rememberChecklist?.(task.id, checklist);
+    if (committed) sync({ ...task, version: checklist.version });
+  };
+  const sync = (updated) => {
+    updateDetail(updated);
     void project.refreshBoard();
   };
   const saved = (updated) => { sync(updated); setMode('view'); };
+  const reopened = (updated) => {
+    if (project.refreshTaskLifecycle(projectId) === false) return;
+    updateDetail(updated);
+    setMode('view');
+    const affected = updated.affectedTaskIds?.length ?? 0;
+    toast.success(affected ? `Đã mở lại công việc. Có ${affected} công việc phụ thuộc bị chặn.` : 'Đã mở lại công việc.');
+  };
+  const resultChanged = async () => {
+    if (project.refreshTaskLifecycle(projectId) === false) return;
+    try {
+      updateDetail(await readTask(projectId, task.id));
+      setRefreshError('');
+    } catch (failure) {
+      setRefreshError(kanbanErrorMessage(failure));
+    }
+  };
+
+  const latestDetail = useRef(updateDetail);
+  latestDetail.current = updateDetail;
+  const removedLabelId = project.lastRemovedLabel?.id;
+  const needsLabelRefresh = Boolean(removedLabelId && task.labelIds?.includes(removedLabelId));
+  useEffect(() => {
+    if (!needsLabelRefresh || busy || mode !== 'view') return;
+    const controller = new AbortController();
+    readTask(projectId, task.id, controller.signal).then((latest) => {
+      if (!controller.signal.aborted) { latestDetail.current(latest); setRefreshError(''); }
+    }).catch((failure) => {
+      if (!controller.signal.aborted) setRefreshError(kanbanErrorMessage(failure));
+    });
+    return () => controller.abort();
+  }, [busy, mode, needsLabelRefresh, projectId, removedLabelId, task.id]);
 
   if (mode === 'edit') return <TaskForm projectId={projectId} initialTask={task} project={project}
     onSaved={saved} onCommitted={sync} onCancel={(latest) => { setTask(latest ?? task); setMode('view'); }} onBusyChange={onBusyChange} />;
@@ -85,11 +118,21 @@ function TaskDetail({ initialTask, selection, projectId, project, onBusyChange }
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <h2 className="min-w-0 break-words text-xl font-semibold">{task.title || 'Công việc'}</h2>
-      {mode !== 'assign' && (permissions.edit || permissions.dependencies) && <button type="button" className={primaryClass} onClick={() => setMode('edit')}>{permissions.edit ? 'Chỉnh sửa' : 'Chỉnh sửa phụ thuộc'}</button>}
+      {mode === 'view' && <div className="flex flex-wrap gap-2">
+        {(permissions.edit || permissions.dependencies) && <button type="button" className={primaryClass} disabled={busy || lifecycleBusy} onClick={() => setMode('edit')}>{permissions.edit ? 'Chỉnh sửa' : 'Chỉnh sửa phụ thuộc'}</button>}
+        {project.canReopenTasks && isCompletedTask(task) && <button type="button" className={buttonClass} disabled={busy || lifecycleBusy}
+          onClick={() => setMode('reopen')}>Mở lại công việc</button>}
+        {project.canDeleteTasks && <button type="button" className={`${buttonClass} text-rose-700 dark:text-rose-300`} disabled={busy || lifecycleBusy}
+          onClick={() => project.requestTaskDeletion([task], { hasDetails: true })}>Xóa công việc</button>}
+      </div>}
     </div>
+    {mode === 'reopen' && <TaskReopenForm projectId={projectId} task={task} issues={project.issues}
+      disabled={!project.canReopenTasks || lifecycleBusy} onBusyChange={onBusyChange}
+      onClose={() => setMode('view')} onSaved={reopened} onLatest={updateDetail}
+      onAccessChanged={project.reloadTaskAccess} onRefresh={project.refreshBoard} />}
     <p className="whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-200">{task.description || 'Chưa có mô tả.'}</p>
     <dl className="grid gap-3 rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-700 sm:grid-cols-2">
-      <div><dt className="text-slate-500 dark:text-slate-400">Trạng thái</dt><dd>{STATUS_GROUPS[task.status]?.label ?? task.status}</dd></div>
+      <div><dt className="text-slate-500 dark:text-slate-400">Trạng thái</dt><dd>{STATUS_GROUPS[isCompletedTask(task) ? 'DONE' : task.status]?.label ?? task.status}</dd></div>
       <div><dt className="text-slate-500 dark:text-slate-400">Ưu tiên</dt><dd>{priorities[normalizePriority(task.priority)]}</dd></div>
       <div><dt className="text-slate-500 dark:text-slate-400">Ngày bắt đầu</dt><dd><DateValue value={task.startDate} /></dd></div>
       <div><dt className="text-slate-500 dark:text-slate-400">Hạn hoàn thành</dt><dd><DateValue value={task.dueDate} /></dd></div>
@@ -100,12 +143,12 @@ function TaskDetail({ initialTask, selection, projectId, project, onBusyChange }
       </div>
       <div><dt className="text-slate-500 dark:text-slate-400">Nhãn</dt><dd className="flex flex-wrap gap-2">{(task.labelIds ?? []).map((id) => {
         const label = project.labels.find((entry) => entry.id === id);
-        return <span key={id} className="inline-flex items-center gap-1.5 break-all"><span className="size-2 rounded-full" style={{ backgroundColor: label?.color ?? '#64748b' }} />{label?.name || id}</span>;
+        return <span key={id} className="inline-flex items-center gap-1.5 break-all"><span className="size-2 rounded-full" style={{ backgroundColor: label?.color ?? '#64748b' }} />{label?.name || (project.labelsStatus === 'loading' ? 'Đang tải nhãn…' : 'Nhãn chưa xác định')}</span>;
       })}{!task.labelIds?.length && 'Chưa có nhãn'}</dd></div>
     </dl>
     {mode === 'assign' ? <TaskAssignment projectId={projectId} task={task} project={project} onBusyChange={onBusyChange}
       onSaved={saved} onCancel={(latest) => { setTask(latest); setMode('view'); }} /> : (
-      (permissions.assign || permissions.claim) && <button type="button" className={buttonClass} onClick={() => setMode('assign')}>
+      mode === 'view' && (permissions.assign || permissions.claim) && <button type="button" className={buttonClass} disabled={busy || lifecycleBusy} onClick={() => setMode('assign')}>
         {permissions.claim ? 'Tự nhận công việc' : ids.length ? 'Chuyển người phụ trách' : 'Giao việc'}
       </button>
     )}
@@ -113,20 +156,23 @@ function TaskDetail({ initialTask, selection, projectId, project, onBusyChange }
       <h3 className="font-semibold">Phụ thuộc {task.blockedByTaskIds?.length > 0 && <span className="text-sm text-amber-700 dark:text-amber-300">· Đang bị chặn</span>}</h3>
       <TaskDependencies projectId={projectId} taskId={task.id} version={task.version} ids={task.dependsOnTaskIds ?? []} />
     </section>
-    <TaskHistory key={task.version} projectId={projectId} task={task} members={project.members} />
-    {mode !== 'assign' && <section className="space-y-2">
+    {mode === 'view' && <TaskChecklist projectId={projectId} task={task} canEdit={permissions.checklist}
+      busy={busy} disabled={lifecycleBusy || needsLabelRefresh} onBusyChange={onBusyChange} onLatest={sync}
+      onSnapshot={syncChecklist} onAccessChanged={project.reloadTaskAccess} onMissing={project.refreshBoard} />}
+    {mode === 'view' && <section className="space-y-2">
       {!extension && <button type="button" className={buttonClass} onClick={() => showExtension(true)}>Xem gia hạn</button>}
-      {extension && <ExtensionSection projectId={projectId} taskId={task.id} userId={project.currentUser.id}
+      {extension && <fieldset disabled={busy}><ExtensionSection projectId={projectId} taskId={task.id} userId={project.currentUser.id}
         canRequest={!project.isReadOnly && ['OWNER', 'MEMBER'].includes(project.role) && ids.includes(project.currentUser.id) && task.status !== 'DONE'}
         canDecide={!project.isReadOnly && project.role === 'OWNER'} canCancel={!project.isReadOnly && project.role !== 'VIEWER'}
         memberName={name} isOpen={extension} onToggle={() => showExtension(false)} adding={addingExtension} setAdding={setAddingExtension}
         onChanged={async () => {
           try { sync(await readTask(projectId, task.id)); setRefreshError(''); }
           catch (failure) { setRefreshError(kanbanErrorMessage(failure)); void project.refreshBoard(); }
-        }} />}
+        }} /></fieldset>}
       {refreshError && <p role="alert" className="text-sm text-red-600">{refreshError}</p>}
     </section>}
-    {mode !== 'assign' && <TaskNotes task={task} selection={initialSelection} project={project} />}
+    {mode === 'view' && <TaskNotes task={task} projectId={projectId} project={project} busy={busy} tab={notesTab} onTabChange={setNotesTab}
+      onResultChanged={resultChanged} onTaskMissing={onTaskMissing} />}
   </div>;
 }
 
@@ -140,6 +186,14 @@ export function TaskDialog({ project, selection, creating, mode, onClose, onCrea
   const [created, setCreated] = useState(null);
   const busyRef = useRef(false);
   const onBusyChange = (value) => { busyRef.current = value; setBusy(value); };
+  const refreshTask = useCallback(() => setAttempt((value) => value + 1), []);
+  const confirmTaskMissing = useCallback(async (signal) => {
+    try {
+      await readTask(projectId, taskId, signal);
+    } catch (error) {
+      if (!signal.aborted && [403, 404].includes(errorStatus(error))) setResult({ attempt, error });
+    }
+  }, [attempt, projectId, taskId]);
 
   useEffect(() => {
     if (creating || !projectId || !taskId) return;
@@ -181,9 +235,10 @@ export function TaskDialog({ project, selection, creating, mode, onClose, onCrea
             {!current && <p role="status">Đang tải chi tiết công việc…</p>}
             {current?.error && <div className="space-y-2">
               <p role="alert">{errorStatus(current.error) === 404 ? 'Không tìm thấy công việc trong dự án.' : kanbanErrorMessage(current.error, 'Bạn không có quyền xem công việc này.')}</p>
-              {![403, 404].includes(errorStatus(current.error)) && <button type="button" className={buttonClass} onClick={() => setAttempt(attempt + 1)}>Thử lại</button>}
+              {![403, 404].includes(errorStatus(current.error)) && <button type="button" className={buttonClass} onClick={refreshTask}>Thử lại</button>}
             </div>}
-            {current?.task && <TaskDetail initialTask={current.task} selection={selection} projectId={projectId} project={project} onBusyChange={onBusyChange} />}
+            {current?.task && <TaskDetail initialTask={current.task} selection={selection} projectId={projectId} project={project} busy={busy}
+              onBusyChange={onBusyChange} onTaskMissing={confirmTaskMissing} />}
           </>}
         </div>
       </DialogPanel>

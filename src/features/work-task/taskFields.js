@@ -17,20 +17,23 @@ export const normalizePriority = (value) => {
   return Object.hasOwn(priorities, key) ? key : 'MEDIUM';
 };
 
-export function taskPermissions(task, { role, currentUser, canWriteTasks, isReadOnly, isManagingColumns }) {
+export function taskPermissions(task, { role, currentUser, canWriteTasks, canEditChecklist, projectIsActive, isReadOnly, isManagingColumns }) {
   const userId = currentUser?.id;
   const owner = role === 'OWNER';
   const member = role === 'MEMBER';
   const ids = assigneeIds(task);
   const assigned = Boolean(userId && ids.includes(userId));
   const ownUnassigned = Boolean(userId && !ids.length && task?.createdBy === userId);
-  const editable = Boolean(canWriteTasks && !isReadOnly && !isManagingColumns && ['TODO', 'IN_PROGRESS'].includes(task?.status));
-  const edit = editable && (owner || (member && (assigned || ownUnassigned)));
+  const editable = !isReadOnly && !isManagingColumns && ['TODO', 'IN_PROGRESS'].includes(task?.status);
+  const taskEditor = owner || (member && (assigned || ownUnassigned));
+  const edit = Boolean(canWriteTasks && editable && taskEditor);
   return {
     edit,
     editPriority: edit && owner,
-    assign: editable && owner,
-    claim: editable && member && ownUnassigned,
+    checklist: Boolean(canEditChecklist && editable && taskEditor),
+    labels: edit && projectIsActive !== false,
+    assign: Boolean(canWriteTasks && editable && owner),
+    claim: Boolean(canWriteTasks && editable && member && ownUnassigned),
     dependencies: Boolean(task && !isReadOnly && !isManagingColumns && (owner || (member && assigned))),
   };
 }

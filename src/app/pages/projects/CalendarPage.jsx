@@ -14,7 +14,7 @@ const currentCalendarMonth = () => {
 };
 
 export default function CalendarPage() {
-  const { activeProjectId, boardRevision, canCreateTasks, filteredIssues, columns, setActiveModalIssue, setIsCreateModalOpen } = useProject();
+  const { activeProjectId, taskDataRevision, canCreateTasks, filteredIssues, columns, setActiveModalIssue, setIsCreateModalOpen } = useProject();
   const [currentDate, setCurrentDate] = useState(currentCalendarMonth);
   const todayIso = taskCalendarDay();
   const [result, setResult] = useState(null);
@@ -71,7 +71,7 @@ export default function CalendarPage() {
 
   const from = calendarDays[0].dateStr;
   const to = calendarDays.at(-1).dateStr;
-  const key = `${activeProjectId}:${from}:${to}:${boardRevision}:${retry}`;
+  const key = `${activeProjectId}:${from}:${to}:${taskDataRevision}:${retry}`;
   const current = result?.key === key ? result : null;
   useEffect(() => {
     if (!activeProjectId) return;

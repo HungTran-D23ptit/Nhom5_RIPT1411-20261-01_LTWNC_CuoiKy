@@ -1,15 +1,26 @@
 import { useState } from 'react';
 import { daysUntilDue } from 'src/features/kanban/constants';
-import { kanbanErrorMessage } from 'src/features/kanban/errors';
+import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
 import { assigneeIds, eligibleAssignees } from 'src/features/work-task/taskFields';
 import { useProject } from './context/ProjectContext';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
 import PlaneAvatar from './components/PlaneAvatar';
+import WorkTaskBadges from './components/work-task/WorkTaskBadges';
+import { useWorkTaskBadges } from './components/work-task/useWorkTaskBadges';
 
 export default function ListPage() {
+  const { activeProjectId } = useProject();
+  return <ProjectTaskList key={activeProjectId} />;
+}
+
+function ProjectTaskList() {
   const {
+    activeProjectId,
+    taskDataRevision,
+    boardError,
+    issues,
     columns,
     filteredIssues,
     taskRowsLoading,
@@ -23,12 +34,19 @@ export default function ListPage() {
     role,
     canWriteTasks,
     canDeleteTasks,
-    deleteIssue,
+    requestTaskDeletion,
     bulkUpdateIssues,
-    bulkDeleteIssues,
+    isManagingColumns,
+    isPlacingTask,
+    checklistProgressByTask,
   } = useProject();
 
   const [selectedIssueIds, setSelectedIssueIds] = useState([]);
+  const badges = useWorkTaskBadges(
+    taskDataRevision && ![401, 403, 404].includes(errorStatus(boardError)) ? activeProjectId : '',
+    taskDataRevision,
+  );
+  const removeSelection = (ids) => setSelectedIssueIds((current) => current.filter((id) => !ids.includes(id)));
 
   const toggleSelectAll = () => {
     if (selectedIssueIds.length === filteredIssues.length) {
@@ -140,9 +158,8 @@ export default function ListPage() {
             {filteredIssues.map((issue) => {
               const permissions = permissionsForTask(issue);
               const assigneeText = assigneeIds(issue).map((id) => members.find((member) => member.id === id)?.name || id).join(', ') || 'Chưa giao';
-              const completedSt = (issue.subtasks || []).filter((s) => s.completed).length;
-              const totalSt = (issue.subtasks || []).length;
-              const progressPct = totalSt > 0 ? Math.round((completedSt / totalSt) * 100) : 0;
+              const cachedChecklist = checklistProgressByTask?.get(issue.id);
+              const checklist = cachedChecklist?.version === issue.version ? cachedChecklist : null;
               const isSelected = selectedIssueIds.includes(issue.id);
 
               return (
@@ -173,7 +190,8 @@ export default function ListPage() {
 
                   <td className="px-4 py-3">
                     <div className="font-medium text-[#0f172a] hover:text-[#3f76ff] dark:text-[#f8fafc] dark:hover:text-[#3f76ff] transition-colors">
-                      {issue.title}
+                      <span className="mr-2">{issue.title}</span>
+                      <WorkTaskBadges badge={badges.get(issue.id)} />
                     </div>
                     {issue.labelItems?.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
@@ -183,7 +201,7 @@ export default function ListPage() {
                             className="inline-flex items-center gap-1 rounded-md bg-[#f1f5f9] px-1.5 py-0.2 text-[10px] text-[#475569] dark:bg-[#1e293b] dark:text-[#94a3b8]"
                           >
                             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: label.color }} />
-                            {label.name}
+                            {label.unresolved ? 'Nhãn chưa xác định' : label.name}
                           </span>
                         ))}
                       </div>
@@ -278,24 +296,18 @@ export default function ListPage() {
                   </td>
 
                   <td className="px-4 py-3 text-[#64748b] dark:text-[#94a3b8]">
-                    {totalSt > 0 ? (
+                    {checklist?.total > 0 ? (
                       <div className="flex items-center gap-2">
-                        <div className="w-14 h-2 rounded-full bg-[#e2e8f0] dark:bg-[#1e293b] p-0.5 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              progressPct === 100
-                                ? 'bg-linear-to-r from-emerald-500 to-teal-400'
-                                : 'bg-linear-to-r from-blue-500 to-indigo-500'
-                            }`}
-                            style={{ width: `${progressPct}%` }}
-                          />
-                        </div>
-                        <span className="font-mono text-[10px]">
-                          {completedSt}/{totalSt}
+                        <progress aria-label={`Tiến độ checklist ${issue.key}`} value={checklist.percent} max={100} className="h-2 w-14 accent-blue-600" />
+                        <span className="whitespace-nowrap text-[10px]">
+                          {checklist.completed}/{checklist.total} · {checklist.percent}%
                         </span>
                       </div>
-                    ) : (
-                      <span className="text-[#cbd5e1]">-</span>
+                    ) : checklist ? <span className="text-xs">Chưa có checklist</span> : (
+                      <button type="button" className="text-xs text-blue-700 underline dark:text-blue-300"
+                        onClick={(event) => { event.stopPropagation(); setActiveModalIssue(issue); }}>
+                        Xem checklist
+                      </button>
                     )}
                   </td>
 
@@ -305,8 +317,9 @@ export default function ListPage() {
                   >
                     {canDeleteTasks && <button
                       type="button"
-                      onClick={() => deleteIssue(issue.id)}
-                      title="Xóa thẻ"
+                      disabled={isManagingColumns || isPlacingTask}
+                      onClick={() => requestTaskDeletion([issue], { onDeleted: removeSelection })}
+                      title="Xóa công việc"
                       className="opacity-0 group-hover:opacity-100 p-1 text-[#94a3b8] hover:text-[#ef4444] transition-opacity cursor-pointer"
                     >
                       <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
@@ -375,10 +388,8 @@ export default function ListPage() {
 
           {canDeleteTasks && <button
             type="button"
-            onClick={() => {
-              bulkDeleteIssues(selectedIssueIds);
-              setSelectedIssueIds([]);
-            }}
+            disabled={isManagingColumns || isPlacingTask}
+            onClick={() => requestTaskDeletion(issues.filter(({ id }) => selectedIssueIds.includes(id)), { onDeleted: removeSelection })}
             className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#ef4444] hover:bg-[#ef4444]/10 cursor-pointer transition-colors whitespace-nowrap"
           >
             Xóa {selectedIssueIds.length} thẻ

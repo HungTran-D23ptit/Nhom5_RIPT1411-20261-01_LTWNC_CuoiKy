@@ -156,6 +156,8 @@ export function PlaneFiltersPopover() {
   const {
     columns,
     members,
+    labels,
+    labelsStatus,
     activeFilters,
     setActiveFilters,
     clearAllFilters,
@@ -338,6 +340,22 @@ export function PlaneFiltersPopover() {
               })}
             </div>
           </div>
+          <fieldset className="space-y-1">
+            <legend className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-300">Nhãn</legend>
+            {labelsStatus === 'loading' && <p className="text-xs text-slate-500">Đang tải nhãn…</p>}
+            {labelsStatus === 'ready' && !labels.length && <p className="text-xs text-slate-500">Dự án chưa có nhãn.</p>}
+            {labelsStatus === 'error' && !labels.length && <p className="text-xs text-slate-500">Chưa tải được nhãn.</p>}
+            {labels?.map((label) => <label key={label.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-xs">
+              <input type="checkbox" checked={activeFilters.labels.includes(label.id)} onChange={(event) => {
+                const checked = event.target.checked;
+                setActiveFilters((prev) => ({
+                  ...prev, labels: checked ? [...new Set([...prev.labels, label.id])] : prev.labels.filter((id) => id !== label.id),
+                }));
+              }} />
+              <span className="size-2 rounded-full" style={{ backgroundColor: label.color }} />
+              <span className="truncate">{label.name}</span>
+            </label>)}
+          </fieldset>
         </div>
       )}
     </div>

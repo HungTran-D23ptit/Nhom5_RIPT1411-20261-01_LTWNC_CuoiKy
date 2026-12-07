@@ -23,12 +23,14 @@ interface OverviewProjectContext {
   activeProject: ProjectInfo | null;
   members: ProjectMember[];
   canCreateTasks: boolean;
+  taskLifecycleRevision?: number;
   setIsCreateModalOpen: (open: boolean) => void;
 }
 
 function SelectedProjectOverview({ projectId }: { projectId: string }) {
-  const { activeProject, members, canCreateTasks, setIsCreateModalOpen } = useProject() as OverviewProjectContext;
+  const { activeProject, members, canCreateTasks, setIsCreateModalOpen, taskLifecycleRevision = 0 } = useProject() as OverviewProjectContext;
   const [refreshKey, setRefreshKey] = useState(0);
+  const dataRefreshKey = refreshKey + taskLifecycleRevision;
   const loadAccess = useCallback(async (signal: AbortSignal): Promise<Membership> => {
     const { data } = await getMyProjectMembershipApi(projectId, {
       params: { includeProjectStatus: true, requireExistingProject: true },
@@ -39,7 +41,7 @@ function SelectedProjectOverview({ projectId }: { projectId: string }) {
     return { role: isProjectRole(membership?.role) ? membership.role : undefined, projectStatus: membership?.projectStatus };
   }, [projectId]);
   const access = useOverviewRequest(loadAccess, refreshKey);
-  const dashboard = useProjectDashboard(projectId, refreshKey);
+  const dashboard = useProjectDashboard(projectId, dataRefreshKey);
   const role = access.data?.role;
   const status = access.data?.projectStatus ?? activeProject?.status;
   const canCreate = canCreateTasks && (role === 'OWNER' || role === 'MEMBER') && status === 'ACTIVE';
@@ -52,9 +54,9 @@ function SelectedProjectOverview({ projectId }: { projectId: string }) {
       <DashboardSummary dashboard={dashboard} projectId={projectId} onCreate={canCreate ? () => setIsCreateModalOpen(true) : undefined} />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <AlertsSection projectId={projectId} members={members} isOwner={role === 'OWNER' && !access.isLoading}
-          refreshKey={refreshKey} reloadAccess={access.reload} />
+          refreshKey={dataRefreshKey} reloadAccess={access.reload} />
         <RecentActivityCard projectId={projectId} isMember={Boolean(role)} isCheckingAccess={access.isLoading}
-          accessError={!role ? access.error : null} refreshKey={refreshKey} reloadAccess={access.reload} />
+          accessError={!role ? access.error : null} refreshKey={dataRefreshKey} reloadAccess={access.reload} />
       </div>
     </div>
   );
