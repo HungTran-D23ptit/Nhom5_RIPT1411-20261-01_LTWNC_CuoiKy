@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useProject } from './context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
+import ProjectPermissionGuard from 'middleware/ProjectPermissionGuard';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
@@ -15,7 +17,14 @@ export default function ViewsPage() {
     columns,
     members,
     taskFilters,
+    hasProjectPermission,
+    isProjectClosed,
   } = useProject();
+  const canManageViews =
+    hasProjectPermission([
+      PROJECT_PERMISSION.TASK_UPDATE,
+      PROJECT_PERMISSION.PROJECT_UPDATE,
+    ]) && !isProjectClosed;
 
   const navigate = useNavigate();
   const [searchView, setSearchView] = useState('');
@@ -70,6 +79,7 @@ export default function ViewsPage() {
   };
 
   return (
+    <ProjectPermissionGuard permissions={[PROJECT_PERMISSION.TASK_READ]}>
     <div className="h-full flex flex-col bg-[#f8fafc] dark:bg-[#0c111d] overflow-y-auto select-none p-6">
       <div className="max-w-6xl w-full mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#e2e8f0] dark:border-[#1e293b]">
@@ -109,19 +119,21 @@ export default function ViewsPage() {
               </svg>
             </div>
 
-            <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors whitespace-nowrap"
-            >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
-                <path
-                  fillRule="evenodd"
-                  d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
-                  clipRule="evenodd"
-                />
-              </svg>
-              <span>Tạo chế độ xem</span>
-            </button>
+            {canManageViews && (
+              <button
+                onClick={() => setIsCreateModalOpen(true)}
+                className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+                  <path
+                    fillRule="evenodd"
+                    d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                <span>Tạo chế độ xem</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -151,19 +163,21 @@ export default function ViewsPage() {
                       </h3>
                     </div>
 
-                    <button
-                      onClick={() => deleteView(v.id)}
-                      className="text-[#94a3b8] hover:text-[#ef4444] transition-colors p-1 rounded-md"
-                      title="Xoá view"
-                    >
-                      <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
-                        <path
-                          fillRule="evenodd"
-                          d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </button>
+                    {canManageViews && (
+                      <button
+                        onClick={() => deleteView(v.id)}
+                        className="text-[#94a3b8] hover:text-[#ef4444] transition-colors p-1 rounded-md"
+                        title="Xoá view"
+                      >
+                        <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+                          <path
+                            fillRule="evenodd"
+                            d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
+                      </button>
+                    )}
                   </div>
 
                   <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-2 line-clamp-2">
@@ -356,6 +370,7 @@ export default function ViewsPage() {
         )}
       </div>
     </div>
+    </ProjectPermissionGuard>
   );
 }
 

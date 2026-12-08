@@ -1,11 +1,26 @@
 import { useState } from 'react';
 import { useProject } from './context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
+import ProjectPermissionGuard from 'middleware/ProjectPermissionGuard';
 import { SegmentedProgress } from './components/SegmentedProgress';
 import PlaneAvatar from './components/PlaneAvatar';
 import { PlaneDropdown } from './components/PlaneDropdown';
+import { PlaneDatePicker } from './components/PlaneDatePicker';
 
 export default function ModulesPage() {
-  const { modules, setModules, members, issues } = useProject();
+  const {
+    modules,
+    setModules,
+    members,
+    issues,
+    hasProjectPermission,
+    isProjectClosed,
+  } = useProject();
+  const canManageModules =
+    hasProjectPermission([
+      PROJECT_PERMISSION.PROJECT_UPDATE,
+      PROJECT_PERMISSION.TASK_CREATE,
+    ]) && !isProjectClosed;
   const [isNewModuleOpen, setIsNewModuleOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newLeadId, setNewLeadId] = useState(members[0]?.id || '');
@@ -40,6 +55,9 @@ export default function ModulesPage() {
   };
 
   return (
+    <ProjectPermissionGuard
+      permissions={[PROJECT_PERMISSION.TASK_READ, PROJECT_PERMISSION.PROJECT_READ]}
+    >
     <div className="h-full w-full overflow-auto p-4 lg:p-6 bg-[#f8fafc] dark:bg-[#0c111d] select-none">
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -56,15 +74,17 @@ export default function ModulesPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsNewModuleOpen(true)}
-          className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0"
-        >
-          <span>+ Phân hệ mới</span>
-        </button>
+        {canManageModules && (
+          <button
+            onClick={() => setIsNewModuleOpen(true)}
+            className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0"
+          >
+            <span>+ Phân hệ mới</span>
+          </button>
+        )}
       </div>
 
-      {isNewModuleOpen && (
+      {canManageModules && isNewModuleOpen && (
         <form
           onSubmit={handleCreateModule}
           className="mb-6 p-4 rounded-xl border border-[#3f76ff]/30 bg-white dark:bg-[#131b2e] shadow-md space-y-3"
@@ -100,20 +120,23 @@ export default function ModulesPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="text-[10px] text-[#64748b] dark:text-[#94a3b8] block mb-1">Ngày bắt đầu</label>
-              <input
-                type="date"
+              <PlaneDatePicker
+                ariaLabel="Ngày bắt đầu"
                 value={newStart}
-                onChange={(e) => setNewStart(e.target.value)}
-                className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
+                onChange={setNewStart}
+                className="w-full"
+                triggerClassName="h-8 py-1.5 rounded-lg"
               />
             </div>
             <div>
               <label className="text-[10px] text-[#64748b] dark:text-[#94a3b8] block mb-1">Hạn mục tiêu</label>
-              <input
-                type="date"
+              <PlaneDatePicker
+                ariaLabel="Hạn mục tiêu"
                 value={newTarget}
-                onChange={(e) => setNewTarget(e.target.value)}
-                className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
+                onChange={setNewTarget}
+                align="right"
+                className="w-full"
+                triggerClassName="h-8 py-1.5 rounded-lg"
               />
             </div>
           </div>
@@ -204,6 +227,7 @@ export default function ModulesPage() {
         </div>
       )}
     </div>
+    </ProjectPermissionGuard>
   );
 }
 

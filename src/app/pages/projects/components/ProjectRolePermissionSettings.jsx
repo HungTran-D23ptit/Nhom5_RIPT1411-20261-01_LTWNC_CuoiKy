@@ -20,8 +20,21 @@ import {
   updateProjectRole,
 } from 'api/project-roles.api';
 import { PlaneDropdown } from './PlaneDropdown';
+import { PlaneConfirmModal } from './PlaneConfirmModal';
+import { useProject } from '../context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 
 export default function ProjectRolePermissionSettings({ externalProjectId }) {
+  const {
+    hasProjectPermission,
+    isProjectClosed,
+    refreshMyProjectMembership,
+  } = useProject();
+  const canManageRoles =
+    hasProjectPermission(PROJECT_PERMISSION.PROJECT_ROLE_MANAGE) && !isProjectClosed;
+  const canListMembers = hasProjectPermission(PROJECT_PERMISSION.MEMBER_LIST);
+  const canAssignRole =
+    hasProjectPermission(PROJECT_PERMISSION.MEMBER_ROLE_ASSIGN) && !isProjectClosed;
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState(
     externalProjectId || localStorage.getItem('activeBackendProjectId') || '',
@@ -35,7 +48,6 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
   const [editingRole, setEditingRole] = useState(null);
   const [roleName, setRoleName] = useState('');
   const [roleDesc, setRoleDesc] = useState('');
-  const [roleBase, setRoleBase] = useState('MEMBER');
   const [selectedPerms, setSelectedPerms] = useState([]);
   const [saving, setSaving] = useState(false);
 
@@ -70,7 +82,9 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
     try {
       const [rolesRes, membersRes] = await Promise.all([
         getProjectRoles(projectId),
-        getProjectMembers(projectId),
+        canListMembers
+          ? getProjectMembers(projectId)
+          : Promise.resolve({ data: { data: { members: [] } } }),
       ]);
       setRoles(Array.isArray(rolesRes?.data?.data) ? rolesRes.data.data : []);
       setMembers(
@@ -85,7 +99,7 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canListMembers]);
 
   useEffect(() => {
     loadInitialData();
@@ -107,7 +121,6 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
     setEditingRole(null);
     setRoleName('');
     setRoleDesc('');
-    setRoleBase('MEMBER');
     setSelectedPerms(['project.read', 'task.read']);
     setIsModalOpen(true);
   };
@@ -116,7 +129,6 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
     setEditingRole(role);
     setRoleName(role.name || '');
     setRoleDesc(role.description || '');
-    setRoleBase(role.baseRole === 'VIEWER' ? 'VIEWER' : 'MEMBER');
     setSelectedPerms(Array.isArray(role.permissions) ? [...role.permissions] : []);
     setIsModalOpen(true);
   };
@@ -148,7 +160,6 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
       const payload = {
         name: roleName.trim(),
         description: roleDesc.trim(),
-        baseRole: roleBase,
         permissions: selectedPerms,
       };
       if (editingRole) {
@@ -164,6 +175,7 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
       }
       setIsModalOpen(false);
       await loadProjectData(selectedProjectId);
+      await refreshMyProjectMembership();
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Lưu vai trò dự án thất bại');
     } finally {
@@ -171,17 +183,27 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
     }
   };
 
-  const handleDeleteRole = async (role) => {
+  const [deletingRole, setDeletingRole] = useState(null);
+  const [deletingLoading, setDeletingLoading] = useState(false);
+
+  const handleDeleteRole = (role) => {
     if (!selectedProjectId) return;
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa vai trò "${role.name}" khỏi dự án này?`)) {
-      return;
-    }
+    setDeletingRole(role);
+  };
+
+  const handleConfirmDeleteRole = async () => {
+    if (!selectedProjectId || !deletingRole) return;
+    setDeletingLoading(true);
     try {
-      const res = await deleteProjectRole(selectedProjectId, role._id);
+      const res = await deleteProjectRole(selectedProjectId, deletingRole._id);
       toast.success(res?.data?.message || 'Xóa vai trò dự án thành công');
       await loadProjectData(selectedProjectId);
+      await refreshMyProjectMembership();
+      setDeletingRole(null);
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Không thể xóa vai trò này');
+    } finally {
+      setDeletingLoading(false);
     }
   };
 
@@ -193,6 +215,7 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
       });
       toast.success(res?.data?.message || 'Đổi vai trò thành viên thành công');
       await loadProjectData(selectedProjectId);
+      await refreshMyProjectMembership();
     } catch (error) {
       toast.error(
         error?.response?.data?.message || 'Không thể cập nhật vai trò thành viên',
@@ -235,15 +258,17 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
               }))}
             />
 
-            <button
-              type="button"
-              disabled={!selectedProjectId}
-              onClick={openCreateModal}
-              className="h-9 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <PlusIcon className="w-4 h-4" />
-              <span>Tạo vai trò dự án</span>
-            </button>
+            {canManageRoles && (
+              <button
+                type="button"
+                disabled={!selectedProjectId}
+                onClick={openCreateModal}
+                className="h-9 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <PlusIcon className="w-4 h-4" />
+                <span>Tạo vai trò dự án</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -291,35 +316,37 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  {!role.isProtected && (
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(role)}
-                      className="h-8 px-2.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-1 cursor-pointer"
-                    >
-                      <KeyIcon className="w-3.5 h-3.5 text-[#3f76ff]" />
-                      <span>Phân quyền</span>
-                    </button>
-                  )}
-                  {!role.isSystem && !role.isProtected && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteRole(role)}
-                      className="h-8 px-2.5 rounded-lg border border-red-200 dark:border-red-900/50 hover:bg-red-50 dark:hover:bg-red-900/20 text-xs font-medium text-red-600 flex items-center gap-1 cursor-pointer"
-                    >
-                      <TrashIcon className="w-3.5 h-3.5" />
-                      <span>Xóa</span>
-                    </button>
-                  )}
-                </div>
+                {canManageRoles && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!role.isProtected && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(role)}
+                        className="h-8 px-2.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-1 cursor-pointer"
+                      >
+                        <KeyIcon className="w-3.5 h-3.5 text-[#3f76ff]" />
+                        <span>Phân quyền</span>
+                      </button>
+                    )}
+                    {!role.isSystem && !role.isProtected && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRole(role)}
+                        className="h-8 px-2.5 rounded-lg border border-red-200 dark:border-red-900/50 hover:bg-red-50 dark:hover:bg-red-900/20 text-xs font-medium text-red-600 flex items-center gap-1 cursor-pointer"
+                      >
+                        <TrashIcon className="w-3.5 h-3.5" />
+                        <span>Xóa</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
         )}
       </div>
 
-      {selectedProjectId && members.length > 0 && (
+      {canListMembers && selectedProjectId && members.length > 0 && (
         <div className="p-6 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#0c111d] shadow-2xs space-y-4">
           <h4 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-2">
             <UsersIcon className="w-4 h-4 text-[#3f76ff]" />
@@ -344,7 +371,7 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
                   <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                     {member.roleName || 'Chủ dự án (Owner)'}
                   </span>
-                ) : (
+                ) : canAssignRole ? (
                   <PlaneDropdown
                     value={member.projectRoleId || ''}
                     onChange={(val) => handleChangeMemberRole(member.userId, val)}
@@ -361,6 +388,10 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
                       badge: r.code,
                     }))}
                   />
+                ) : (
+                  <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[#f1f5f9] text-[#475569] dark:bg-[#1e293b] dark:text-[#cbd5e1]">
+                    {member.roleName || member.role}
+                  </span>
                 )}
               </div>
             ))}
@@ -368,7 +399,7 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
         </div>
       )}
 
-      {isModalOpen && (
+      {canManageRoles && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
           <form
             onSubmit={handleSaveRole}
@@ -393,38 +424,18 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
             </div>
 
             <div className="p-6 overflow-y-auto space-y-5 flex-1">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="md:col-span-2">
-                  <label className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] block mb-1">
-                    Tên vai trò *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={roleName}
-                    onChange={(e) => setRoleName(e.target.value)}
-                    placeholder="Ví dụ: QA Reviewer, Tech Lead, Thư ký dự án..."
-                    className="w-full h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-3 text-xs text-[#0f172a] dark:text-[#f8fafc]"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] block mb-1">
-                    Nhóm nền tương thích
-                  </label>
-                  <PlaneDropdown
-                    value={roleBase}
-                    disabled={Boolean(editingRole?.isSystem)}
-                    onChange={setRoleBase}
-                    variant="select"
-                    showSearch={false}
-                    dropdownWidth="w-full min-w-[200px]"
-                    triggerClassName="h-9 py-1.5 rounded-lg"
-                    options={[
-                      { value: 'MEMBER', label: 'Member (Có thể thao tác)', badge: 'MEM' },
-                      { value: 'VIEWER', label: 'Viewer (Chỉ xem)', badge: 'VIEW' },
-                    ]}
-                  />
-                </div>
+              <div>
+                <label className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] block mb-1">
+                  Tên vai trò *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={roleName}
+                  onChange={(e) => setRoleName(e.target.value)}
+                  placeholder="Ví dụ: QA Reviewer, Tech Lead, Thư ký dự án..."
+                  className="w-full h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-3 text-xs text-[#0f172a] dark:text-[#f8fafc]"
+                />
               </div>
 
               <div>
@@ -525,6 +536,21 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
           </form>
         </div>
       )}
+
+      <PlaneConfirmModal
+        open={Boolean(deletingRole)}
+        title="Xóa vai trò dự án"
+        description={
+          deletingRole
+            ? `Bạn có chắc chắn muốn xóa vai trò "${deletingRole.name}" khỏi dự án này không?`
+            : ''
+        }
+        confirmText="Xóa vai trò"
+        tone="danger"
+        loading={deletingLoading}
+        onConfirm={handleConfirmDeleteRole}
+        onClose={() => setDeletingRole(null)}
+      />
     </div>
   );
 }

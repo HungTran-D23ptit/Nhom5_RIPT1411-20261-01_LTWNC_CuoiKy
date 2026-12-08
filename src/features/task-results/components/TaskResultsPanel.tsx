@@ -2,6 +2,7 @@ import { ExclamationTriangleIcon, InformationCircleIcon, PlusIcon, XMarkIcon } f
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuthContext } from 'app/contexts/auth/context';
+import { PlaneDropdown } from 'app/pages/projects/components/PlaneDropdown';
 import { listEvidence } from 'src/features/evidence/api';
 import type { Evidence } from 'src/features/evidence/types';
 import { STATUS_LABELS as EVIDENCE_STATUS_LABELS } from 'src/features/evidence/utils';
@@ -9,6 +10,7 @@ import { Pager } from 'src/features/shared/components/Pager';
 import { useApiMutation } from 'src/features/shared/hooks/useApiMutation';
 import { usePaginatedQuery } from 'src/features/shared/hooks/usePaginatedQuery';
 import { useProjectRole } from 'src/features/shared/hooks/useProjectRole';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 import { getErrorMessage } from 'src/features/shared/types/api';
 import { listTaskResults, reviewTaskResult, submitTaskResult } from '../api';
 import type {
@@ -514,8 +516,17 @@ function ResultHistoryItem({
 
 export function TaskResultsPanel({ projectId, taskId, blocked = false, onChanged }: TaskResultsPanelProps) {
   const { user: authUser } = useAuthContext();
-  const { role, userId, isLoading: roleLoading, error: roleError, canWrite } = useProjectRole(projectId);
+  const {
+    role,
+    permissions,
+    userId,
+    isLoading: roleLoading,
+    error: roleError,
+    hasPermission,
+  } = useProjectRole(projectId);
   const currentUserId = userId ?? (typeof authUser?.id === 'string' ? authUser.id : null);
+  const canSubmitPermission = hasPermission(PROJECT_PERMISSION.RESULT_SUBMIT);
+  const canReviewPermission = hasPermission(PROJECT_PERMISSION.RESULT_REVIEW);
 
   const [statusFilter, setStatusFilter] = useState<TaskResultStatus | ''>('');
   const query = useMemo<TaskResultQuery>(() => (statusFilter ? { status: statusFilter } : {}), [statusFilter]);
@@ -531,7 +542,10 @@ export function TaskResultsPanel({ projectId, taskId, blocked = false, onChanged
     enabled: Boolean(projectId && taskId),
   });
 
-  const permissionCtx = useMemo(() => ({ role, userId: currentUserId }), [role, currentUserId]);
+  const permissionCtx = useMemo(
+    () => ({ role, userId: currentUserId, permissions }),
+    [role, currentUserId, permissions],
+  );
   const hasPending = list.items.some((item) => item.status === 'PENDING');
   const latestPolicy = list.items[0]?.evidencePolicy ?? null;
   const canSubmit = canSubmitResult(permissionCtx, { hasPending });
@@ -559,7 +573,7 @@ export function TaskResultsPanel({ projectId, taskId, blocked = false, onChanged
         </p>
       )}
 
-      {canWrite && (
+      {canSubmitPermission && (
         <SubmitResultForm
           projectId={projectId}
           taskId={taskId}
@@ -571,20 +585,26 @@ export function TaskResultsPanel({ projectId, taskId, blocked = false, onChanged
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc]">Lịch sử nộp kết quả</p>
-        <label className="flex items-center gap-1.5 text-[11px] text-[#64748b]">
+        <div className="flex items-center gap-1.5 text-[11px] text-[#64748b]">
           <span>Lọc</span>
-          <select
-            aria-label="Lọc trạng thái kết quả"
+          <PlaneDropdown
+            variant="select"
+            ariaLabel="Lọc trạng thái kết quả"
+            align="right"
+            showSearch={false}
             value={statusFilter}
-            onChange={(e) => setStatusFilter((e.target.value || '') as TaskResultStatus | '')}
-            className="h-7 rounded-md border border-[#e2e8f0] bg-white px-1.5 text-[11px] dark:border-[#1e293b] dark:bg-[#131b2e] dark:text-[#f8fafc]"
-          >
-            <option value="">Tất cả</option>
-            <option value="PENDING">Chờ duyệt</option>
-            <option value="APPROVED">Đã duyệt</option>
-            <option value="CHANGES_REQUESTED">Yêu cầu chỉnh sửa</option>
-          </select>
-        </label>
+            onChange={(val) => setStatusFilter((val || '') as TaskResultStatus | '')}
+            className="min-w-[136px]"
+            dropdownWidth="w-48"
+            triggerClassName="h-7 rounded-md px-2 py-1 text-[11px]"
+            options={[
+              { value: '', label: 'Tất cả' },
+              { value: 'PENDING', label: 'Chờ duyệt' },
+              { value: 'APPROVED', label: 'Đã duyệt' },
+              { value: 'CHANGES_REQUESTED', label: 'Yêu cầu chỉnh sửa' },
+            ]}
+          />
+        </div>
       </div>
 
       {list.error && (
@@ -613,7 +633,7 @@ export function TaskResultsPanel({ projectId, taskId, blocked = false, onChanged
               projectId={projectId}
               taskId={taskId}
               canReview={reviewable}
-              lockReason={reviewLockReason(result, permissionCtx)}
+              lockReason={canReviewPermission ? reviewLockReason(result, permissionCtx) : null}
               blocked={blocked}
               onReviewed={resultChanged}
             />

@@ -13,6 +13,7 @@ import { hasPermission } from 'utils/helper';
 import { PERMISSION } from 'utils/constains';
 import ModalPermission from './ModalPermission';
 import ModalRoleForm from './ModalRoleForm';
+import { PlaneConfirmModal } from './PlaneConfirmModal';
 import { toast } from 'sonner';
 
 export default function RolePermissionSettings() {
@@ -23,16 +24,21 @@ export default function RolePermissionSettings() {
 
   const [activePermissionRole, setActivePermissionRole] = useState(null);
   const [activeFormRole, setActiveFormRole] = useState(null);
+  const [deletingRole, setDeletingRole] = useState(null);
+  const [deletingLoading, setDeletingLoading] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
 
+  const canList = hasPermission(user, [PERMISSION.LIST_ROLE]);
   const canCreate = hasPermission(user, [PERMISSION.CREATE_ROLE]);
   const canEdit = hasPermission(user, [PERMISSION.UPDATE_ROLE]);
   const canDelete = hasPermission(user, [PERMISSION.DELETE_ROLE]);
   const canUpdatePermission = hasPermission(user, [PERMISSION.UPDATE_PERMISSION_FOR_ROLE]);
 
   useEffect(() => {
-    loadRoles();
-  }, []);
+    if (canList) {
+      loadRoles();
+    }
+  }, [canList]);
 
   const loadRoles = async () => {
     setLoading(true);
@@ -51,22 +57,30 @@ export default function RolePermissionSettings() {
     }
   };
 
-  const handleDeleteRole = async (role) => {
+  if (!canList) {
+    return null;
+  }
+
+  const handleDeleteRole = (role) => {
     if (!role.can_delete || role.code === 'super-admin') {
       toast.error('Vai trò hệ thống không được phép xóa');
       return;
     }
+    setDeletingRole(role);
+  };
 
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa vai trò "${role.name}" không?`)) {
-      return;
-    }
-
+  const handleConfirmDeleteRole = async () => {
+    if (!deletingRole) return;
+    setDeletingLoading(true);
     try {
-      await deleteRole(role._id || role.id);
-      toast.success(`Đã xóa vai trò ${role.name}`);
+      await deleteRole(deletingRole._id || deletingRole.id);
+      toast.success(`Đã xóa vai trò ${deletingRole.name}`);
+      setDeletingRole(null);
       loadRoles();
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Xóa vai trò thất bại');
+    } finally {
+      setDeletingLoading(false);
     }
   };
 
@@ -242,6 +256,21 @@ export default function RolePermissionSettings() {
         role={activeFormRole}
         onClose={() => setIsFormOpen(false)}
         onSuccess={loadRoles}
+      />
+
+      <PlaneConfirmModal
+        open={Boolean(deletingRole)}
+        title="Xóa vai trò"
+        description={
+          deletingRole
+            ? `Bạn có chắc chắn muốn xóa vai trò "${deletingRole.name}" không?`
+            : ''
+        }
+        confirmText="Xóa vai trò"
+        tone="danger"
+        loading={deletingLoading}
+        onConfirm={handleConfirmDeleteRole}
+        onClose={() => setDeletingRole(null)}
       />
     </div>
   );

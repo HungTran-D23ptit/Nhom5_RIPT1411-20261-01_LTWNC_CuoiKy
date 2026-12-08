@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import Chart from 'react-apexcharts';
 import { useProject } from './context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
+import ProjectPermissionGuard from 'middleware/ProjectPermissionGuard';
 import { useThemeContext } from 'app/contexts/theme/context';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import { SegmentedProgress } from './components/SegmentedProgress';
@@ -18,8 +20,10 @@ export default function AnalyticsPage() {
     members,
     role,
     activities,
+    hasProjectPermission,
   } = useProject();
 
+  const canReadActivity = hasProjectPermission(PROJECT_PERMISSION.ACTIVITY_READ);
   const memberIds = useMemo(() => new Set(members.map(({ id }) => id)), [members]);
 
   const { isDark } = useThemeContext();
@@ -275,6 +279,7 @@ export default function AnalyticsPage() {
   ];
 
   return (
+    <ProjectPermissionGuard permissions={[PROJECT_PERMISSION.ANALYTICS_READ]}>
     <div className="h-full w-full overflow-auto p-4 lg:p-6 space-y-6 bg-[#f8fafc] dark:bg-[#0c111d] select-none">
       {invalidOrUnassignedCount > 0 && (
         <p role="status" className="rounded-xl border border-amber-300/80 bg-amber-50/90 dark:border-amber-500/30 dark:bg-amber-950/30 p-3.5 text-xs text-amber-950 dark:text-amber-200">
@@ -533,51 +538,54 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e]">
-            <h3 className="mb-3 text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-              Nhật ký hoạt động dự án gần đây
-            </h3>
-            <div className="space-y-3 max-h-56 overflow-y-auto pr-1">
-              {activityProjectId ? (
-                <ActivityFeed projectId={activityProjectId} compact limit={8} />
-              ) : activities.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#94a3b8]">
-                  Chưa có hoạt động dự án nào
-                </div>
-              ) : (
-                activities.map((act) => {
-                  const actorDisplay = act.actorName || act.userName || 'Thành viên';
-                  return (
-                    <div
-                      key={act.id}
-                      className="flex items-center justify-between border-b border-[#f1f5f9] pb-2.5 text-xs dark:border-[#1e293b] last:border-0"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <PlaneAvatar
-                          name={actorDisplay}
-                          avatar={act.userAvatar}
-                          size="h-6 w-6"
-                          textSize="text-xs"
-                        />
-                        <div className="truncate">
-                          <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                            {actorDisplay}
-                          </span>{' '}
-                          <span className="text-[#64748b] dark:text-[#94a3b8]">{act.action}</span>{' '}
-                          <span className="font-medium text-[#3f76ff]">{act.target}</span>
+          {canReadActivity && (
+            <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e]">
+              <h3 className="mb-3 text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
+                Nhật ký hoạt động dự án gần đây
+              </h3>
+              <div className="space-y-3 max-h-56 overflow-y-auto pr-1">
+                {activityProjectId ? (
+                  <ActivityFeed projectId={activityProjectId} compact limit={8} />
+                ) : activities.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-[#94a3b8]">
+                    Chưa có hoạt động dự án nào
+                  </div>
+                ) : (
+                  activities.map((act) => {
+                    const actorDisplay = act.actorName || act.userName || 'Thành viên';
+                    return (
+                      <div
+                        key={act.id}
+                        className="flex items-center justify-between border-b border-[#f1f5f9] pb-2.5 text-xs dark:border-[#1e293b] last:border-0"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <PlaneAvatar
+                            name={actorDisplay}
+                            avatar={act.userAvatar}
+                            size="h-6 w-6"
+                            textSize="text-xs"
+                          />
+                          <div className="truncate">
+                            <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                              {actorDisplay}
+                            </span>{' '}
+                            <span className="text-[#64748b] dark:text-[#94a3b8]">{act.action}</span>{' '}
+                            <span className="font-medium text-[#3f76ff]">{act.target}</span>
+                          </div>
                         </div>
+                        <span className="text-[10px] text-[#94a3b8] shrink-0 ml-2">
+                          {act.time}
+                        </span>
                       </div>
-                      <span className="text-[10px] text-[#94a3b8] shrink-0 ml-2">
-                        {act.time}
-                      </span>
-                    </div>
-                  );
-                })
-              )}
+                    );
+                  })
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>
+    </ProjectPermissionGuard>
   );
 }

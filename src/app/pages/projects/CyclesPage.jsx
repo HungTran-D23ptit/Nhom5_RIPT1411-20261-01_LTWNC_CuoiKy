@@ -1,12 +1,31 @@
 import { useState } from 'react';
 import { useProject } from './context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
+import ProjectPermissionGuard from 'middleware/ProjectPermissionGuard';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import { SegmentedProgress } from './components/SegmentedProgress';
+import { PlaneDatePicker } from './components/PlaneDatePicker';
 import PlaneAvatar from './components/PlaneAvatar';
 
 export default function CyclesPage() {
-  const { cycles, setCycles, issues, members, setActiveModalIssue, setIsCreateModalOpen } = useProject();
+  const {
+    cycles,
+    setCycles,
+    issues,
+    members,
+    setActiveModalIssue,
+    setIsCreateModalOpen,
+    hasProjectPermission,
+    isProjectClosed,
+  } = useProject();
+  const canCreateTask =
+    hasProjectPermission(PROJECT_PERMISSION.TASK_CREATE) && !isProjectClosed;
+  const canManageCycles =
+    hasProjectPermission([
+      PROJECT_PERMISSION.PROJECT_UPDATE,
+      PROJECT_PERMISSION.TASK_CREATE,
+    ]) && !isProjectClosed;
   const [activeCycleTab, setActiveCycleTab] = useState('active');
   const [isNewCycleOpen, setIsNewCycleOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -61,6 +80,7 @@ export default function CyclesPage() {
   ];
 
   return (
+    <ProjectPermissionGuard permissions={[PROJECT_PERMISSION.TASK_READ]}>
     <div className="h-full w-full overflow-auto p-4 lg:p-6 bg-[#f8fafc] dark:bg-[#0c111d] select-none">
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -101,16 +121,18 @@ export default function CyclesPage() {
             </button>
           </div>
 
-          <button
-            onClick={() => setIsNewCycleOpen(true)}
-            className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0"
-          >
-            <span>+ Tạo chu kỳ</span>
-          </button>
+          {canManageCycles && (
+            <button
+              onClick={() => setIsNewCycleOpen(true)}
+              className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0"
+            >
+              <span>+ Tạo chu kỳ</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {isNewCycleOpen && (
+      {canManageCycles && isNewCycleOpen && (
         <form
           onSubmit={handleCreateCycle}
           className="mb-6 p-4 rounded-xl border border-[#3f76ff]/30 bg-white dark:bg-[#131b2e] shadow-md space-y-3"
@@ -138,20 +160,23 @@ export default function CyclesPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="text-[10px] text-[#64748b] dark:text-[#94a3b8] block mb-1">Ngày bắt đầu</label>
-              <input
-                type="date"
+              <PlaneDatePicker
+                ariaLabel="Ngày bắt đầu"
                 value={newStart}
-                onChange={(e) => setNewStart(e.target.value)}
-                className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
+                onChange={setNewStart}
+                className="w-full"
+                triggerClassName="h-8 py-1.5 rounded-lg"
               />
             </div>
             <div>
               <label className="text-[10px] text-[#64748b] dark:text-[#94a3b8] block mb-1">Ngày kết thúc</label>
-              <input
-                type="date"
+              <PlaneDatePicker
+                ariaLabel="Ngày kết thúc"
                 value={newEnd}
-                onChange={(e) => setNewEnd(e.target.value)}
-                className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
+                onChange={setNewEnd}
+                align="right"
+                className="w-full"
+                triggerClassName="h-8 py-1.5 rounded-lg"
               />
             </div>
           </div>
@@ -204,14 +229,16 @@ export default function CyclesPage() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setIsCreateModalOpen(true)}
-                    className="px-3 py-1.5 rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#0c111d] text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] cursor-pointer transition-colors"
-                  >
-                    + Thêm thẻ vào chu kỳ
-                  </button>
-                </div>
+                {canCreateTask && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setIsCreateModalOpen(true)}
+                      className="px-3 py-1.5 rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#0c111d] text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] cursor-pointer transition-colors"
+                    >
+                      + Thêm thẻ vào chu kỳ
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="mb-6 space-y-2">
@@ -318,12 +345,14 @@ export default function CyclesPage() {
                 <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
                   0 thẻ công việc
                 </span>
-                <button
-                  onClick={() => setIsCreateModalOpen(true)}
-                  className="text-xs font-semibold text-[#3f76ff] hover:underline cursor-pointer"
-                >
-                  + Thêm thẻ
-                </button>
+                {canCreateTask && (
+                  <button
+                    onClick={() => setIsCreateModalOpen(true)}
+                    className="text-xs font-semibold text-[#3f76ff] hover:underline cursor-pointer"
+                  >
+                    + Thêm thẻ
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -331,6 +360,7 @@ export default function CyclesPage() {
         )
       )}
     </div>
+    </ProjectPermissionGuard>
   );
 }
 

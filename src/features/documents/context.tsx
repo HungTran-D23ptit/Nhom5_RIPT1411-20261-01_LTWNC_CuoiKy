@@ -3,11 +3,13 @@ import { listRequirementOptions, listTaskOptions } from 'src/features/evidence/a
 import type { RequirementOption, TaskOption } from 'src/features/evidence/types';
 import { fetchUserDirectory } from 'src/features/shared/api/users';
 import type { ProjectRole } from 'src/features/shared/types/project';
+import { getDefaultPermissionsForRole } from 'constants/projectPermissions';
 import { shortUserId } from './utils';
 
 export interface DocumentsProjectValue {
   projectId: string;
   role: ProjectRole | null;
+  permissions: string[];
   userId: string | null;
   roleIsProbed: boolean;
   tasks: TaskOption[];
@@ -28,6 +30,7 @@ export function useDocumentsProject(): DocumentsProjectValue {
 export interface DocumentsProjectProviderProps {
   projectId: string;
   role: ProjectRole | null;
+  permissions?: string[];
   userId: string | null;
   currentUserName?: string | null;
   roleIsProbed?: boolean;
@@ -37,6 +40,7 @@ export interface DocumentsProjectProviderProps {
 export function DocumentsProjectProvider({
   projectId,
   role,
+  permissions,
   userId,
   currentUserName = null,
   roleIsProbed = false,
@@ -63,9 +67,11 @@ export function DocumentsProjectProvider({
   const value = useMemo<DocumentsProjectValue>(() => {
     const taskMap = new Map(tasks.map((t) => [t.id, t]));
     const reqMap = new Map(requirements.map((r) => [r.id, r]));
+    const resolvedPermissions = permissions ?? getDefaultPermissionsForRole(role);
     return {
       projectId,
       role,
+      permissions: resolvedPermissions,
       userId,
       roleIsProbed,
       tasks,
@@ -86,7 +92,7 @@ export function DocumentsProjectProvider({
         return names.get(id) || shortUserId(id);
       },
     };
-  }, [projectId, role, userId, currentUserName, roleIsProbed, tasks, requirements, names]);
+  }, [projectId, role, permissions, userId, currentUserName, roleIsProbed, tasks, requirements, names]);
 
   return <DocumentsProjectContext value={value}>{children}</DocumentsProjectContext>;
 }

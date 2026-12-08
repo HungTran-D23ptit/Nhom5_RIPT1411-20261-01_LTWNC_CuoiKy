@@ -3,8 +3,13 @@ import {
   getProjectEvidencePolicyApi,
   updateProjectEvidencePolicyApi,
 } from 'api/workspace.api';
+import { useProject } from '../context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 
 export default function ProjectPolicySettings({ projectId }) {
+  const { hasProjectPermission, isProjectClosed } = useProject();
+  const canManagePolicy =
+    hasProjectPermission(PROJECT_PERMISSION.PROJECT_POLICY_MANAGE) && !isProjectClosed;
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState('OPTIONAL');
@@ -36,7 +41,7 @@ export default function ProjectPolicySettings({ projectId }) {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!projectId) return;
+    if (!projectId || !canManagePolicy) return;
     setSaving(true);
     try {
       const payload = {
@@ -113,8 +118,9 @@ export default function ProjectPolicySettings({ projectId }) {
                   name="evidenceMode"
                   value={item.value}
                   checked={mode === item.value}
+                  disabled={!canManagePolicy}
                   onChange={() => setMode(item.value)}
-                  className="mt-0.5 text-[#3f76ff]"
+                  className="mt-0.5 text-[#3f76ff] disabled:opacity-50"
                 />
                 <div>
                   <div className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
@@ -137,9 +143,10 @@ export default function ProjectPolicySettings({ projectId }) {
                 type="number"
                 min={1}
                 required
+                disabled={!canManagePolicy}
                 value={supplementDeadlineHours}
                 onChange={(e) => setSupplementDeadlineHours(e.target.value)}
-                className="w-full h-9 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#131b2e] px-3 text-xs"
+                className="w-full h-9 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#131b2e] px-3 text-xs disabled:opacity-60"
               />
             </div>
           )}
@@ -156,9 +163,10 @@ export default function ProjectPolicySettings({ projectId }) {
               </div>
               <input
                 type="checkbox"
+                disabled={!canManagePolicy}
                 checked={requireOwnerApproval}
                 onChange={(e) => setRequireOwnerApproval(e.target.checked)}
-                className="h-4 w-4 rounded border-[#cbd5e1] text-[#3f76ff]"
+                className="h-4 w-4 rounded border-[#cbd5e1] text-[#3f76ff] disabled:opacity-50"
               />
             </label>
 
@@ -173,22 +181,25 @@ export default function ProjectPolicySettings({ projectId }) {
               </div>
               <input
                 type="checkbox"
+                disabled={!canManagePolicy}
                 checked={allowSelfApproval}
                 onChange={(e) => setAllowSelfApproval(e.target.checked)}
-                className="h-4 w-4 rounded border-[#cbd5e1] text-[#3f76ff]"
+                className="h-4 w-4 rounded border-[#cbd5e1] text-[#3f76ff] disabled:opacity-50"
               />
             </label>
           </div>
 
-          <div className="flex justify-end pt-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] disabled:opacity-50 text-white text-xs font-semibold shadow-xs cursor-pointer"
-            >
-              {saving ? 'Đang lưu...' : 'Lưu chính sách'}
-            </button>
-          </div>
+          {canManagePolicy && (
+            <div className="flex justify-end pt-2">
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-4 py-2 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] disabled:opacity-50 text-white text-xs font-semibold shadow-xs cursor-pointer"
+              >
+                {saving ? 'Đang lưu...' : 'Lưu chính sách'}
+              </button>
+            </div>
+          )}
         </>
       )}
     </form>

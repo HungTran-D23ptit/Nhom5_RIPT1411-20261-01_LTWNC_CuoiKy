@@ -2,7 +2,7 @@ import { ArrowDownTrayIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/2
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Modal } from 'src/features/shared/components/Modal';
-import { RoleGate } from 'src/features/shared/components/RoleGate';
+import { PROJECT_PERMISSION, checkProjectPermission } from 'constants/projectPermissions';
 import { useApiMutation } from 'src/features/shared/hooks/useApiMutation';
 import { getErrorMessage, isAbortError } from 'src/features/shared/types/api';
 import { downloadEvidenceFile, getEvidence, withdrawEvidence } from '../api';
@@ -34,7 +34,9 @@ const actionBtn =
   'inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800';
 
 export function EvidenceDetailDrawer({ evidenceId, onClose, onOpen, onChanged }: EvidenceDetailDrawerProps) {
-  const { projectId, role, userId, taskLabel, requirementLabel, userLabel } = useEvidenceProject();
+  const { projectId, role, permissions, userId, taskLabel, requirementLabel, userLabel } = useEvidenceProject();
+  const canSubmitEvidence = checkProjectPermission(permissions, PROJECT_PERMISSION.EVIDENCE_SUBMIT);
+  const canReviewEvidence = checkProjectPermission(permissions, PROJECT_PERMISSION.EVIDENCE_REVIEW);
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [revision, setRevision] = useState<RevisionMode | null>(null);
@@ -73,7 +75,7 @@ export function EvidenceDetailDrawer({ evidenceId, onClose, onOpen, onChanged }:
     onSuccess: (result) => applyResult(result, 'Đã rút minh chứng'),
   });
 
-  const ctx = { role, userId };
+  const ctx = { role, userId, permissions };
   const gate = (action: EvidenceAction) => (evidence ? { allowed: canPerform(action, evidence, ctx), reason: lockReason(action, evidence, ctx) } : { allowed: false, reason: null });
 
   const download = async () => {
@@ -167,16 +169,17 @@ export function EvidenceDetailDrawer({ evidenceId, onClose, onOpen, onChanged }:
                 <ArrowTopRightOnSquareIcon className="h-4 w-4" /> Mở liên kết
               </a>
             )}
-            <RoleGate role={role} allow={['OWNER', 'MEMBER']}>
-              {(['edit', 'withdraw', 'replace'] as const).map((action) => {
+            {canSubmitEvidence &&
+              (['edit', 'withdraw', 'replace'] as const).map((action) => {
                 const { allowed, reason } = gate(action);
+                if (!allowed) return null;
                 const labels = { edit: 'Sửa', withdraw: 'Rút', replace: 'Thay thế' } as const;
                 return (
                   <button
                     key={action}
                     type="button"
                     className={actionBtn}
-                    disabled={!allowed || withdraw.isPending}
+                    disabled={withdraw.isPending}
                     title={reason ?? undefined}
                     onClick={() => (action === 'withdraw' ? setConfirmWithdraw(true) : setRevision(action))}
                   >
@@ -184,7 +187,6 @@ export function EvidenceDetailDrawer({ evidenceId, onClose, onOpen, onChanged }:
                   </button>
                 );
               })}
-            </RoleGate>
           </div>
 
           {confirmWithdraw && (
@@ -218,13 +220,12 @@ export function EvidenceDetailDrawer({ evidenceId, onClose, onOpen, onChanged }:
             />
           )}
 
-          <RoleGate role={role} allow={['OWNER']}>
-            {evidence.status === 'SUBMITTED' ? (
+          {canReviewEvidence &&
+            (evidence.status === 'SUBMITTED' ? (
               <ReviewPanel projectId={projectId} evidence={evidence} onReviewed={(result) => applyResult(result, 'Đã lưu kết quả duyệt')} />
             ) : (
               <p className="text-[11px] text-slate-400">Chỉ duyệt được minh chứng ở trạng thái Chờ duyệt.</p>
-            )}
-          </RoleGate>
+            ))}
 
           <section>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Lịch sử</h3>

@@ -1,5 +1,7 @@
 import { useCallback } from 'react';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 import { usePaginatedQuery } from 'src/features/shared/hooks/usePaginatedQuery';
+import { useProjectRole } from 'src/features/shared/hooks/useProjectRole';
 import { listActivities } from '../api';
 import type { Activity, ActivityListParams, ActivityQuery } from '../types';
 import { ActivityList } from './ActivityList';
@@ -12,7 +14,6 @@ export interface ActivityFeedProps {
   className?: string;
 }
 
-/** Reusable project activity list (Analytics compact feed, page embed, etc.). */
 export function ActivityFeed({
   projectId,
   compact = false,
@@ -20,6 +21,8 @@ export function ActivityFeed({
   query = {},
   className,
 }: ActivityFeedProps) {
+  const { role, isLoading: roleLoading, hasPermission } = useProjectRole(projectId);
+  const canReadActivity = Boolean(role && hasPermission(PROJECT_PERMISSION.ACTIVITY_READ));
   const fetcher = useCallback(
     (params: ActivityListParams, signal: AbortSignal) => listActivities(projectId, params, signal),
     [projectId],
@@ -27,7 +30,7 @@ export function ActivityFeed({
   const list = usePaginatedQuery<Activity, ActivityQuery>(fetcher, {
     params: query,
     limit,
-    enabled: Boolean(projectId),
+    enabled: Boolean(projectId) && canReadActivity,
   });
 
   if (!projectId) {
@@ -36,6 +39,10 @@ export function ActivityFeed({
         <p className="text-xs text-slate-500">Chọn một dự án để xem nhật ký hoạt động.</p>
       </div>
     );
+  }
+
+  if (!roleLoading && !canReadActivity) {
+    return null;
   }
 
   if (list.error) {

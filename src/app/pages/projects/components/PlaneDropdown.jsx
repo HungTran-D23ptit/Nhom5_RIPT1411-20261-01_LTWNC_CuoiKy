@@ -16,6 +16,7 @@ export function PlaneDropdown({
   variant = 'pill',
   showSearch = true,
   disabled = false,
+  id,
   ariaLabel,
   customTrigger,
 }) {
@@ -143,8 +144,11 @@ export function PlaneDropdown({
       ) : (
         <button
           type="button"
+          id={id}
           disabled={disabled}
           aria-label={ariaLabel}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
           onClick={handleToggle}
           className={getTriggerClasses()}
         >
@@ -237,7 +241,7 @@ export function PlaneDropdown({
             </div>
           )}
 
-          <div className="max-h-64 overflow-y-auto space-y-0.5 px-0.5">
+          <div role="listbox" className="max-h-64 overflow-y-auto space-y-0.5 px-0.5">
             {filteredOptions.map((opt, idx) => {
               const isSelected = opt.value === value;
               const isHighlighted = idx === highlightedIndex;
@@ -246,6 +250,8 @@ export function PlaneDropdown({
               return (
                 <div
                   key={String(opt.value)}
+                  role="option"
+                  aria-selected={isSelected}
                   onMouseEnter={() => {
                     if (!isOptDisabled) setHighlightedIndex(idx);
                   }}

@@ -1,3 +1,4 @@
+import { PROJECT_PERMISSION, checkProjectPermission } from 'constants/projectPermissions';
 import type { ProjectRole } from 'src/features/shared/types/project';
 import type { Evidence, EvidenceAction, EvidenceFilterState, EvidenceQuery, EvidenceStatus, EvidenceType } from './types';
 
@@ -57,12 +58,27 @@ export const shortUserId = (id: string | null | undefined): string => (id ? `#${
 export interface EvidencePermissionContext {
   role: ProjectRole | null;
   userId: string | null;
+  permissions?: readonly string[];
 }
 
-/** Mirrors EvidenceLifecycleService / EvidenceSubmissionService preconditions so buttons match BE outcomes. */
 export function canPerform(action: EvidenceAction, evidence: Evidence, ctx: EvidencePermissionContext): boolean {
-  const isWriter = ctx.role === 'OWNER' || ctx.role === 'MEMBER';
   const isCreator = ctx.userId !== null && evidence.createdBy === ctx.userId;
+  if (ctx.permissions !== undefined) {
+    const canSubmit = checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.EVIDENCE_SUBMIT);
+    const canReview = checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.EVIDENCE_REVIEW);
+    switch (action) {
+      case 'download':
+        return evidence.type === 'FILE' && ctx.role !== null;
+      case 'edit':
+      case 'withdraw':
+        return canSubmit && isCreator && (evidence.status === 'SUBMITTED' || evidence.status === 'NEEDS_SUPPLEMENT');
+      case 'replace':
+        return canSubmit && isCreator && evidence.status === 'APPROVED';
+      case 'review':
+        return canReview && evidence.status === 'SUBMITTED';
+    }
+  }
+  const isWriter = ctx.role === 'OWNER' || ctx.role === 'MEMBER';
   switch (action) {
     case 'download':
       return evidence.type === 'FILE' && ctx.role !== null;
@@ -78,10 +94,22 @@ export function canPerform(action: EvidenceAction, evidence: Evidence, ctx: Evid
 
 export function lockReason(action: EvidenceAction, evidence: Evidence, ctx: EvidencePermissionContext): string | null {
   if (canPerform(action, evidence, ctx)) return null;
-  if (ctx.role === 'VIEWER') return 'Người xem chỉ có quyền đọc';
   if (action === 'review') {
-    return ctx.role !== 'OWNER' ? 'Chỉ Chủ dự án được xác nhận minh chứng' : 'Chỉ duyệt được minh chứng đang chờ duyệt';
+    const hasReviewPerm =
+      ctx.permissions !== undefined
+        ? checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.EVIDENCE_REVIEW)
+        : ctx.role === 'OWNER';
+    if (!hasReviewPerm) {
+      return ctx.permissions !== undefined
+        ? 'Bạn chưa được cấp quyền duyệt minh chứng'
+        : 'Chỉ Chủ dự án được xác nhận minh chứng';
+    }
+    return 'Chỉ duyệt được minh chứng đang chờ duyệt';
   }
+  if (ctx.permissions !== undefined && !checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.EVIDENCE_SUBMIT)) {
+    return 'Bạn chưa được cấp quyền nộp hoặc chỉnh sửa minh chứng';
+  }
+  if (ctx.role === 'VIEWER') return 'Người xem chỉ có quyền đọc';
   if (ctx.userId !== evidence.createdBy) return 'Chỉ người nộp mới thao tác được';
   if (action === 'replace') return 'Chỉ thay thế được minh chứng đã xác nhận';
   if (action === 'edit' || action === 'withdraw') return 'Chỉ sửa/rút khi đang chờ duyệt hoặc cần bổ sung';

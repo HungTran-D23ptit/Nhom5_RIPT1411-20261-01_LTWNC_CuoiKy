@@ -13,8 +13,11 @@ import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
 import { taskCalendarDay } from 'src/features/kanban/constants';
 import { isDependencyBlocked } from 'src/features/kanban/taskPlacement';
 import { useProject } from './context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
+import ProjectPermissionGuard from 'middleware/ProjectPermissionGuard';
 import { PlaneIssueCard } from './components/PlaneIssueCard';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
+import { PlaneDatePicker } from './components/PlaneDatePicker';
 import { useWorkTaskBadges } from './components/work-task/useWorkTaskBadges';
 
 function columnsOf(rows) {
@@ -28,7 +31,11 @@ function columnsOf(rows) {
 
 export default function KanbanPage() {
   const { activeProjectId } = useProject();
-  return <KanbanBoard key={activeProjectId} />;
+  return (
+    <ProjectPermissionGuard permissions={[PROJECT_PERMISSION.TASK_READ]}>
+      <KanbanBoard key={activeProjectId} />
+    </ProjectPermissionGuard>
+  );
 }
 
 function KanbanBoard() {
@@ -40,6 +47,7 @@ function KanbanBoard() {
     canPlaceTask, checkPlacementAccess, orderBy, setOrderBy,
     taskFilters, boardMatches, taskRowsLoading, taskRowsError, retryTaskRows,
     setActiveProjectId, setCreateDefaultColumnId, setIsCreateModalOpen, createIssue,
+    hasProjectPermission, isProjectClosed,
   } = useProject();
   const { filters, filterCount, dueDateError, clearFilters } = taskFilters;
   const hasFilters = filterCount > 0;
@@ -107,10 +115,23 @@ function KanbanBoard() {
       onAction={filterErrorStatus === 401 ? retryTaskRows : goToProjects} />;
   }
 
-  const canEditBoard = canManageColumns;
-  const canEditTasks = canWriteTasks && !controlsDisabled;
+  const checkPerm = (perm) =>
+    typeof hasProjectPermission === 'function' ? hasProjectPermission(perm) : true;
+  const canEditBoard =
+    canManageColumns &&
+    checkPerm(PROJECT_PERMISSION.KANBAN_MANAGE) &&
+    !isProjectClosed;
+  const canEditTasks =
+    canWriteTasks &&
+    checkPerm(PROJECT_PERMISSION.TASK_UPDATE) &&
+    !isProjectClosed &&
+    !controlsDisabled;
   const manual = orderBy === 'manual';
-  const canAddTasks = canCreateTasks && !controlsDisabled;
+  const canAddTasks =
+    canCreateTasks &&
+    checkPerm(PROJECT_PERMISSION.TASK_CREATE) &&
+    !isProjectClosed &&
+    !controlsDisabled;
   const showEmpty = !hasFilters && !unmappedTaskCount && columns.every((col) => !columnMeta[col.id]?.taskCount);
   const matchedUnmapped = hasFilters ? boardMatches?.unmapped ?? 0 : unmappedTaskCount;
   const columnToDelete = columns.find((col) => col.id === deletingId);
@@ -306,7 +327,6 @@ function KanbanBoard() {
                     if (hasFilters) setMoreMatches((previous) => ({ filters, targets: {
                       ...(previous?.filters === filters ? previous.targets : {}), [col.id]: cards.length + 1,
                     } }));
-                    // A failed cursor request needs an explicit retry before automatic loading can continue.
                     if (!hasFilters || meta.error) void loadMoreColumn(col.id);
                   }}>
                   {meta.loadingMore
@@ -339,10 +359,10 @@ function KanbanBoard() {
           setMoveDialog(null);
           void moveTask(moveDialogTask.id, columnId, { beforeTaskId, blocked: badges.get(moveDialogTask.id)?.blocked });
         }} />}
-      {managing && canManageColumns && <ManageColumnsModal columns={columns} disabled={controlsDisabled} onClose={() => setManaging(false)}
+      {managing && canEditBoard && <ManageColumnsModal columns={columns} disabled={controlsDisabled} onClose={() => setManaging(false)}
         onRename={renameColumn} onReorder={reorderColumns} onDelete={(column) => setDeletingId(column.id)} />}
       {columnToDelete && <DeleteColumnDialog key={columnToDelete.id} column={columnToDelete} columns={columns}
-        taskCount={columnMeta[columnToDelete.id]?.taskCount ?? 0} disabled={controlsDisabled || !canManageColumns}
+        taskCount={columnMeta[columnToDelete.id]?.taskCount ?? 0} disabled={controlsDisabled || !canEditBoard}
         onClose={() => setDeletingId(null)} onDelete={deleteColumnWithMove} />}
     </section>
   );
@@ -364,11 +384,18 @@ function QuickTaskForm({ onCreate, onClose }) {
       <input aria-label="Tiêu đề thẻ mới" autoFocus value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)}
         onKeyDown={(event) => { if (event.key === 'Escape' && !saving) onClose(); }}
         className="w-full rounded-sm text-sm outline-hidden" placeholder="Tiêu đề thẻ mới" readOnly={saving} />
-      <label className="mt-2 block text-xs text-slate-600 dark:text-slate-300">
-        Hạn chót
-        <input type="date" required min={taskCalendarDay()} value={dueDate} onChange={(event) => setDueDate(event.target.value)} disabled={saving}
-          className="mt-1 block w-full rounded-md border border-slate-200 px-2 py-1 text-xs dark:border-slate-700" />
-      </label>
+      <div className="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+        <span className="block">Hạn chót</span>
+        <PlaneDatePicker
+          ariaLabel="Hạn chót"
+          min={taskCalendarDay()}
+          value={dueDate}
+          onChange={setDueDate}
+          disabled={saving}
+          className="w-full"
+          triggerClassName="h-8 py-1 rounded-md"
+        />
+      </div>
       <div className="mt-2 flex justify-end gap-1">
         <button type="button" className={control} onClick={onClose} disabled={saving}>Hủy</button>
         <button type="submit" className={`${control} text-blue-600 dark:text-blue-400`} disabled={saving || !title.trim() || !dueDate}>{saving ? 'Đang tạo…' : 'Tạo thẻ'}</button>

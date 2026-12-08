@@ -1,5 +1,7 @@
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { memo, type Dispatch } from 'react';
+import { PlaneDatePicker } from 'app/pages/projects/components/PlaneDatePicker';
+import { PlaneDropdown } from 'app/pages/projects/components/PlaneDropdown';
 import { useEvidenceProject } from '../context';
 import { EVIDENCE_STATUSES, EVIDENCE_TYPES, type EvidenceFilterState } from '../types';
 import { STATUS_LABELS, TYPE_LABELS, countActiveFilters, dateRangeError, type FilterAction } from '../utils';
@@ -18,6 +20,8 @@ function EvidenceFiltersImpl({ value, dispatch }: EvidenceFiltersProps) {
   const rangeInvalid = dateRangeError(value) !== null;
   const set = (name: Exclude<keyof EvidenceFilterState, 'mine'>) => (event: { target: { value: string } }) =>
     dispatch({ type: 'set', field: name, value: event.target.value });
+  const setVal = (name: Exclude<keyof EvidenceFilterState, 'mine'>) => (nextValue: string) =>
+    dispatch({ type: 'set', field: name, value: nextValue });
 
   return (
     <section aria-label="Bộ lọc minh chứng" className="space-y-2">
@@ -33,53 +37,97 @@ function EvidenceFiltersImpl({ value, dispatch }: EvidenceFiltersProps) {
             className={`${field} w-full pl-7`}
           />
         </label>
-        <select aria-label="Trạng thái" value={value.status} onChange={set('status')} className={field}>
-          <option value="">Mọi trạng thái</option>
-          {EVIDENCE_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Loại" value={value.type} onChange={set('type')} className={field}>
-          <option value="">Mọi loại</option>
-          {EVIDENCE_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {TYPE_LABELS[t]}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Task" value={value.taskId} onChange={set('taskId')} className={`${field} max-w-[200px]`}>
-          <option value="">Mọi task</option>
-          {tasks.map((t) => (
-            <option key={t.id} value={t.id}>
-              {[t.code, t.title].filter(Boolean).join(' · ')}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Yêu cầu"
+        <PlaneDropdown
+          ariaLabel="Trạng thái"
+          value={value.status}
+          onChange={setVal('status')}
+          variant="select"
+          showSearch={false}
+          className="min-w-[140px]"
+          dropdownWidth="w-48"
+          triggerClassName="h-8 py-1 rounded-md"
+          options={[
+            { value: '', label: 'Mọi trạng thái' },
+            ...EVIDENCE_STATUSES.map((s) => ({
+              value: s,
+              label: STATUS_LABELS[s],
+            })),
+          ]}
+        />
+        <PlaneDropdown
+          ariaLabel="Loại"
+          value={value.type}
+          onChange={setVal('type')}
+          variant="select"
+          showSearch={false}
+          className="min-w-[120px]"
+          dropdownWidth="w-44"
+          triggerClassName="h-8 py-1 rounded-md"
+          options={[
+            { value: '', label: 'Mọi loại' },
+            ...EVIDENCE_TYPES.map((t) => ({
+              value: t,
+              label: TYPE_LABELS[t],
+            })),
+          ]}
+        />
+        <PlaneDropdown
+          ariaLabel="Task"
+          value={value.taskId}
+          onChange={setVal('taskId')}
+          variant="select"
+          searchPlaceholder="Tìm task..."
+          className="min-w-[150px] max-w-[220px]"
+          dropdownWidth="w-64"
+          triggerClassName="h-8 py-1 rounded-md"
+          options={[
+            { value: '', label: 'Mọi task' },
+            ...tasks.map((t) => ({
+              value: t.id,
+              label: [t.code, t.title].filter(Boolean).join(' · '),
+            })),
+          ]}
+        />
+        <PlaneDropdown
+          ariaLabel="Yêu cầu"
           value={value.requirementId}
-          onChange={set('requirementId')}
-          className={`${field} max-w-[200px]`}
-        >
-          <option value="">Mọi yêu cầu</option>
-          {requirements.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.code} · {r.title}
-            </option>
-          ))}
-        </select>
+          onChange={setVal('requirementId')}
+          variant="select"
+          searchPlaceholder="Tìm yêu cầu..."
+          align="right"
+          className="min-w-[150px] max-w-[220px]"
+          dropdownWidth="w-64"
+          triggerClassName="h-8 py-1 rounded-md"
+          options={[
+            { value: '', label: 'Mọi yêu cầu' },
+            ...requirements.map((r) => ({
+              value: r.id,
+              label: `${r.code} · ${r.title}`,
+            })),
+          ]}
+        />
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-        <label className="flex items-center gap-1">
-          Từ
-          <input type="date" aria-label="Từ ngày" value={value.createdFrom} onChange={set('createdFrom')} className={field} />
-        </label>
-        <label className="flex items-center gap-1">
-          Đến
-          <input type="date" aria-label="Đến ngày" value={value.createdTo} onChange={set('createdTo')} className={field} />
-        </label>
+        <div className="flex items-center gap-1.5">
+          <span>Từ</span>
+          <PlaneDatePicker
+            ariaLabel="Từ ngày"
+            value={value.createdFrom}
+            onChange={setVal('createdFrom')}
+            className="w-[148px]"
+            triggerClassName="h-8 py-1 rounded-md"
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span>Đến</span>
+          <PlaneDatePicker
+            ariaLabel="Đến ngày"
+            value={value.createdTo}
+            onChange={setVal('createdTo')}
+            className="w-[148px]"
+            triggerClassName="h-8 py-1 rounded-md"
+          />
+        </div>
         {role !== 'VIEWER' && (
           <label className="flex cursor-pointer items-center gap-1.5">
             <input type="checkbox" checked={value.mine} onChange={() => dispatch({ type: 'toggleMine' })} />

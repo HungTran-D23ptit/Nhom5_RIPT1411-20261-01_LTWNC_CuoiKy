@@ -9,6 +9,7 @@ import { PlaneStatusIcon } from './PlaneStatusIcon';
 import { PlaneDropdown } from './PlaneDropdown';
 import PlaneAvatar from './PlaneAvatar';
 import { useProject } from '../context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 
 /**
  * @param {object} props
@@ -22,11 +23,31 @@ import { useProject } from '../context/ProjectContext';
  */
 export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd, onMove, onCheckMove }) {
   const {
-    members, columns, setActiveModalIssue, moveTask, requestTaskDeletion, displayProperties, canWriteTasks, canDeleteTasks, role, permissionsForTask,
+    members,
+    columns,
+    setActiveModalIssue,
+    moveTask,
+    requestTaskDeletion,
+    displayProperties,
+    canWriteTasks,
+    canDeleteTasks,
+    role,
+    permissionsForTask,
     checklistProgressByTask,
+    hasProjectPermission,
+    isProjectClosed,
   } = useProject();
   const permissions = permissionsForTask?.(issue);
-  const writable = (canWrite ?? canWriteTasks) && (role === 'OWNER' || Boolean(permissions?.edit));
+  const checkPerm = (perm) =>
+    typeof hasProjectPermission === 'function' ? hasProjectPermission(perm) : true;
+  const canUpdatePerm = checkPerm(PROJECT_PERMISSION.TASK_UPDATE) && !isProjectClosed;
+  const canDeletePerm = checkPerm(PROJECT_PERMISSION.TASK_DELETE) && !isProjectClosed;
+  const canReopenPerm = checkPerm(PROJECT_PERMISSION.TASK_REOPEN) && !isProjectClosed;
+  const writable =
+    (canWrite ?? canWriteTasks) &&
+    canUpdatePerm &&
+    (role === 'OWNER' || Boolean(permissions?.edit));
+  const canChangeStatus = writable && (issue.status !== 'DONE' || canReopenPerm);
   const currentColumn = columns.find((col) => col.id === issue.columnId);
   const stateGroup = currentColumn?.statusGroup || issue.status;
   const stateTitle = currentColumn?.title || STATUS_GROUPS[stateGroup]?.label || 'Chưa xếp cột';
@@ -58,12 +79,12 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
 
   return (
     <article
-      draggable={Boolean(onDragStart)}
+      draggable={Boolean(onDragStart) && canUpdatePerm}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onPointerEnter={onCheckMove}
       onClick={openIssue}
-      className={`group relative ${onDragStart ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} rounded-xl border border-slate-200 bg-white p-3 shadow-2xs transition-shadow hover:border-slate-300 hover:shadow-sm dark:border-slate-800 dark:bg-[#131b2e] dark:hover:border-slate-700`}
+      className={`group relative ${onDragStart && canUpdatePerm ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} rounded-xl border border-slate-200 bg-white p-3 shadow-2xs transition-shadow hover:border-slate-300 hover:shadow-sm dark:border-slate-800 dark:bg-[#131b2e] dark:hover:border-slate-700`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -78,8 +99,8 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
             </MenuButton>
             <MenuItems anchor="bottom end" className="z-50 mt-1 w-32 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg dark:border-slate-700 dark:bg-[#131b2e] dark:text-slate-100">
               <MenuItem><button type="button" onClick={openIssue} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Xem chi tiết</button></MenuItem>
-              {onMove && <MenuItem><button type="button" onClick={onMove} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Di chuyển thẻ</button></MenuItem>}
-              {writable && canDeleteTasks && <MenuItem><button type="button" onClick={() => requestTaskDeletion([issue])} className="w-full cursor-pointer rounded px-2 py-1.5 text-left text-red-600 data-focus:bg-red-50 dark:text-red-400">Xóa công việc</button></MenuItem>}
+              {onMove && canChangeStatus && <MenuItem><button type="button" onClick={onMove} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Di chuyển thẻ</button></MenuItem>}
+              {writable && canDeleteTasks && canDeletePerm && <MenuItem><button type="button" onClick={() => requestTaskDeletion([issue])} className="w-full cursor-pointer rounded px-2 py-1.5 text-left text-red-600 data-focus:bg-red-50 dark:text-red-400">Xóa công việc</button></MenuItem>}
             </MenuItems>
           </Menu>
         </div>
@@ -100,7 +121,7 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
       )}
       <div className="mt-3 flex items-center justify-between gap-1 border-t border-slate-100 pt-2 dark:border-slate-800">
         <div className="flex min-w-0 items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-          {displayProperties?.state !== false && (writable ? (
+          {displayProperties?.state !== false && (canChangeStatus ? (
             <PlaneDropdown value={issue.columnId} onChange={(id) => { if (id !== issue.columnId) void moveTask(issue.id, id, { blocked: badge?.blocked }); }}
               options={columns.map((col) => ({
                 value: col.id, label: col.title, icon: <PlaneStatusIcon stateGroup={col.statusGroup} />,

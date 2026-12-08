@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useProject } from './context/ProjectContext';
+import { PlaneConfirmModal } from './components/PlaneConfirmModal';
 
 export default function PagesPage() {
   const { pages, createPage, updatePage, deletePage, currentUser } = useProject();
@@ -7,6 +8,7 @@ export default function PagesPage() {
   const [searchDoc, setSearchDoc] = useState('');
   const [selectedPageId, setSelectedPageId] = useState(() => (pages.length > 0 ? pages[0].id : null));
   const [isEditing, setIsEditing] = useState(false);
+  const [confirmDeletePage, setConfirmDeletePage] = useState(null);
 
   const selectedPage = pages.find((p) => p.id === selectedPageId) || pages[0];
 
@@ -216,12 +218,7 @@ export default function PagesPage() {
                   </button>
 
                   <button
-                    onClick={() => {
-                      if (confirm('Bạn có chắc chắn muốn xoá tài liệu này?')) {
-                        deletePage(selectedPage.id);
-                        setSelectedPageId(null);
-                      }
-                    }}
+                    onClick={() => setConfirmDeletePage(selectedPage)}
                     className="h-8 px-2.5 rounded-lg border border-[#ef4444]/20 text-[#ef4444] bg-[#ef4444]/5 hover:bg-[#ef4444]/15 text-xs font-semibold cursor-pointer transition-colors"
                   >
                     Xoá
@@ -298,6 +295,25 @@ export default function PagesPage() {
           )}
         </div>
       </div>
+
+      <PlaneConfirmModal
+        open={Boolean(confirmDeletePage)}
+        title="Xóa tài liệu"
+        description={
+          confirmDeletePage
+            ? `Bạn có chắc chắn muốn xóa tài liệu "${confirmDeletePage.title || 'Chưa đặt tên'}" không?`
+            : ''
+        }
+        confirmText="Xóa tài liệu"
+        tone="danger"
+        onConfirm={() => {
+          if (!confirmDeletePage) return;
+          deletePage(confirmDeletePage.id);
+          setSelectedPageId(null);
+          setConfirmDeletePage(null);
+        }}
+        onClose={() => setConfirmDeletePage(null)}
+      />
     </div>
   );
 }

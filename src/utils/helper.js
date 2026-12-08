@@ -30,7 +30,7 @@ export const hasPermission = (authUserOrPermissions, maybePermissions) => {
   }
   if (!authUser) return false;
   const userPerms = authUser.permissions || [];
-  if (userPerms.includes("super-admin") || authUser.role === "ADMIN") {
+  if (userPerms.includes("super-admin")) {
     return true;
   }
   return permissions.some((permission) => userPerms.includes(permission));
