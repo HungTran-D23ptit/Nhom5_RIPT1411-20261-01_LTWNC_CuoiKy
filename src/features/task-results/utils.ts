@@ -54,6 +54,7 @@ export interface TaskResultPermissionContext {
   role: ProjectRole | null;
   userId: string | null;
   permissions?: readonly string[];
+  allowSelfApproval?: boolean;
 }
 
 export function canSubmitResult(
@@ -70,11 +71,12 @@ export function canSubmitResult(
 
 export function canReviewResult(result: TaskResult, ctx: TaskResultPermissionContext): boolean {
   const hasReviewPerm =
-    ctx.permissions !== undefined
+    ctx.role === 'OWNER' ||
+    (ctx.permissions !== undefined
       ? checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.RESULT_REVIEW)
-      : ctx.role === 'OWNER';
+      : false);
   if (!hasReviewPerm || !ctx.userId) return false;
-  if (result.submittedBy === ctx.userId) return false;
+  if (result.submittedBy === ctx.userId && !ctx.allowSelfApproval) return false;
   return result.status === 'PENDING';
 }
 
@@ -94,15 +96,18 @@ export function submitLockReason(
 export function reviewLockReason(result: TaskResult, ctx: TaskResultPermissionContext): string | null {
   if (canReviewResult(result, ctx)) return null;
   const hasReviewPerm =
-    ctx.permissions !== undefined
+    ctx.role === 'OWNER' ||
+    (ctx.permissions !== undefined
       ? checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.RESULT_REVIEW)
-      : ctx.role === 'OWNER';
+      : false);
   if (!hasReviewPerm) {
     return ctx.permissions !== undefined
       ? 'Bạn chưa được cấp quyền duyệt kết quả'
       : 'Chỉ Chủ dự án được duyệt kết quả';
   }
-  if (ctx.userId && result.submittedBy === ctx.userId) return 'Bạn không thể tự duyệt kết quả của mình';
+  if (ctx.userId && result.submittedBy === ctx.userId && !ctx.allowSelfApproval) {
+    return 'Bạn không thể tự duyệt kết quả của mình';
+  }
   if (result.status !== 'PENDING') return 'Kết quả này đã được xử lý';
   return 'Không khả dụng';
 }

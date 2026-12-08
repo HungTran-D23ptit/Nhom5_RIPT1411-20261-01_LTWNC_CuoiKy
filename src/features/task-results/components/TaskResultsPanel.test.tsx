@@ -11,6 +11,7 @@ import { RESULT_REVIEW_DISCLAIMER } from '../utils';
 import { TaskResultsPanel } from './TaskResultsPanel';
 
 vi.mock('../api', () => ({
+  getProjectPolicy: vi.fn(),
   listTaskResults: vi.fn(),
   submitTaskResult: vi.fn(),
   reviewTaskResult: vi.fn(),
@@ -56,9 +57,14 @@ function makeResult(overrides: Partial<TaskResult> = {}): TaskResult {
   };
 }
 
-function renderPanel(role: 'OWNER' | 'MEMBER' | 'VIEWER' = 'MEMBER', userId = MEMBER_ID, blocked = false) {
+function renderPanel(
+  role: 'OWNER' | 'MEMBER' | 'VIEWER' = 'MEMBER',
+  userId = MEMBER_ID,
+  blocked = false,
+  permissions?: string[],
+) {
   mockedProjects.fetchMyProjects.mockResolvedValue({ userId, projectIds: [PROJECT_ID] });
-  mockedProjects.resolveProjectRole.mockResolvedValue({ role, source: 'membership' });
+  mockedProjects.resolveProjectRole.mockResolvedValue({ role, ...(permissions ? { permissions } : {}), source: 'membership' });
   return render(<TaskResultsPanel projectId={PROJECT_ID} taskId={TASK_ID} blocked={blocked} />);
 }
 
@@ -66,6 +72,11 @@ describe('TaskResultsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearProjectRoleCache();
+    mockedApi.getProjectPolicy.mockResolvedValue({
+      mode: 'OPTIONAL',
+      requireOwnerApproval: true,
+      allowSelfApproval: false,
+    });
     mockedEvidence.listEvidence.mockResolvedValue(page([makeEvidence({ id: 'e00000000000000000000001', taskId: TASK_ID })]));
     mockedApi.listTaskResults.mockResolvedValue(page([]));
   });
@@ -159,5 +170,48 @@ describe('TaskResultsPanel', () => {
     expect(screen.getByRole('button', { name: 'Yêu cầu chỉnh sửa' })).toBeEnabled();
     expect(screen.getByText('Đã xong API đăng nhập')).toBeInTheDocument();
     expect(screen.getAllByText('Công việc còn tiền đề chưa hoàn thành.')).toHaveLength(2);
+  });
+
+  it('allows OWNER self-review when allowSelfApproval is enabled and lets a member with result.review review OWNER submission', async () => {
+    const user = userEvent.setup();
+    const ownSubmission = makeResult({ submittedBy: OWNER_ID });
+    mockedApi.listTaskResults.mockResolvedValue(page([ownSubmission]));
+    mockedApi.getProjectPolicy.mockResolvedValue({
+      mode: 'OPTIONAL',
+      requireOwnerApproval: true,
+      allowSelfApproval: true,
+    });
+    mockedApi.reviewTaskResult.mockResolvedValue(
+      makeResult({
+        submittedBy: OWNER_ID,
+        status: 'APPROVED',
+        review: {
+          decision: 'APPROVED',
+          reason: null,
+          reviewedBy: OWNER_ID,
+          reviewedAt: '2026-12-02T08:00:00.000Z',
+        },
+      }),
+    );
+
+    const { unmount } = renderPanel('OWNER', OWNER_ID);
+    const approveBtn = await screen.findByRole('button', { name: 'Duyệt Done' });
+    await user.click(approveBtn);
+    await waitFor(() =>
+      expect(mockedApi.reviewTaskResult).toHaveBeenCalledWith(PROJECT_ID, TASK_ID, ownSubmission.id, {
+        decision: 'APPROVED',
+        reason: undefined,
+      }),
+    );
+    unmount();
+    clearProjectRoleCache();
+
+    mockedApi.getProjectPolicy.mockResolvedValue({
+      mode: 'OPTIONAL',
+      requireOwnerApproval: true,
+      allowSelfApproval: false,
+    });
+    renderPanel('MEMBER', MEMBER_ID, false, ['result.submit', 'result.review']);
+    expect(await screen.findByRole('button', { name: 'Duyệt Done' })).toBeEnabled();
   });
 });

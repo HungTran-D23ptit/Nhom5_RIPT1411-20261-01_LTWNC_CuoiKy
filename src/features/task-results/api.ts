@@ -1,7 +1,14 @@
 import axios from 'utils/axios';
 import { compactParams } from 'src/features/evidence/api';
 import { unwrapData, type Paginated } from 'src/features/shared/types/api';
-import type { ReviewTaskResultBody, SubmitTaskResultBody, TaskResult, TaskResultListParams } from './types';
+import {
+  isEvidencePolicyMode,
+  type ProjectApprovalPolicy,
+  type ReviewTaskResultBody,
+  type SubmitTaskResultBody,
+  type TaskResult,
+  type TaskResultListParams,
+} from './types';
 
 const base = (projectId: string, taskId: string) =>
   `/api/work/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/results`;
@@ -52,4 +59,22 @@ export async function reviewTaskResult(
     { skipToast: true },
   );
   return unwrapData(data);
+}
+
+export async function getProjectPolicy(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<ProjectApprovalPolicy> {
+  const { data } = await axios.get<unknown>(
+    `/api/projects/${encodeURIComponent(projectId)}/policies/evidence`,
+    { signal, skipToast: true },
+  );
+  const payload = (unwrapData(data) ?? {}) as Record<string, unknown>;
+  return {
+    mode: isEvidencePolicyMode(payload.mode) ? payload.mode : 'OPTIONAL',
+    supplementDeadlineHours:
+      typeof payload.supplementDeadlineHours === 'number' ? payload.supplementDeadlineHours : undefined,
+    requireOwnerApproval: typeof payload.requireOwnerApproval === 'boolean' ? payload.requireOwnerApproval : true,
+    allowSelfApproval: typeof payload.allowSelfApproval === 'boolean' ? payload.allowSelfApproval : false,
+  };
 }

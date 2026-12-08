@@ -10,6 +10,13 @@ export type TaskResultDecision = (typeof TASK_RESULT_DECISIONS)[number];
 export const EVIDENCE_POLICY_MODES = ['OPTIONAL', 'BEFORE_APPROVAL', 'SUPPLEMENT_AFTER_APPROVAL'] as const;
 export type EvidencePolicyMode = (typeof EVIDENCE_POLICY_MODES)[number];
 
+export interface ProjectApprovalPolicy {
+  mode: EvidencePolicyMode;
+  supplementDeadlineHours?: number;
+  requireOwnerApproval: boolean;
+  allowSelfApproval: boolean;
+}
+
 export interface TaskResultEvidenceSnapshot {
   evidenceId: string;
   title: string;

@@ -34,7 +34,7 @@ export function taskPermissions(task, { role, currentUser, canWriteTasks, canEdi
     labels: edit && projectIsActive !== false,
     assign: Boolean(canWriteTasks && editable && owner),
     claim: Boolean(canWriteTasks && editable && member && ownUnassigned),
-    dependencies: Boolean(task && !isReadOnly && !isManagingColumns && (owner || (member && assigned))),
+    dependencies: Boolean(canWriteTasks && task && !isReadOnly && !isManagingColumns && (owner || (member && assigned))),
   };
 }
 

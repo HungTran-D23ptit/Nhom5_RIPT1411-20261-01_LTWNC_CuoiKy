@@ -61,6 +61,22 @@ describe('permissions', () => {
       'Bạn không thể tự duyệt kết quả của mình',
     );
   });
+
+  it('supports allowSelfApproval policy and custom roles with result.review permission', () => {
+    const ownerSubmission = makeResult({ submittedBy: OWNER_ID });
+    expect(canReviewResult(ownerSubmission, { ...owner, allowSelfApproval: false })).toBe(false);
+    expect(canReviewResult(ownerSubmission, { ...owner, allowSelfApproval: true })).toBe(true);
+    expect(reviewLockReason(ownerSubmission, { ...owner, allowSelfApproval: true })).toBeNull();
+
+    const reviewer = { role: 'MEMBER' as const, userId: MEMBER_ID, permissions: ['result.review'] };
+    expect(canReviewResult(ownerSubmission, reviewer)).toBe(true);
+    expect(canReviewResult(makeResult({ submittedBy: MEMBER_ID }), { ...reviewer, allowSelfApproval: false })).toBe(
+      false,
+    );
+    expect(canReviewResult(makeResult({ submittedBy: MEMBER_ID }), { ...reviewer, allowSelfApproval: true })).toBe(
+      true,
+    );
+  });
 });
 
 describe('validators', () => {
