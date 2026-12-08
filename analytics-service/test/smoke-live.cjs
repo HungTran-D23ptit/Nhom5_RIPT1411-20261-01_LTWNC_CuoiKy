@@ -1,16 +1,3 @@
-/*
- * Reusable live smoke test against real Auth + Gateway + Analytics + MongoDB.
- * Verifies:
- *  - Analytics (:3004), Auth (:9101), API Gateway (:3000/api/analytics/...), CORS preflight, and MongoDB
- *  - 401/403 boundaries (dev mode limited strictly to demo-analytics with real JWT auth)
- *  - ALL & DATE_RANGE (Asia/Ho_Chi_Minh) snapshots
- *  - Optimistic revision PATCH/REFRESH/DELETE
- *  - Source-report deletion blocking (409 across DRAFT/FINALIZED/PUBLISHED children),
- *    leaf-draft deletion (no version reuse), concurrent createVersion + delete serialization,
- *    and lock recovery after mid-step errors / lease expiry / service restart
- *  - Idempotent pre-unique-index legacy migration against real MongoDB 7 using isolated temporary collections
- *  - Scoped cleanup of ONLY test-created drafts/temp collections (never touches existing user data)
- */
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const mongoose = require('mongoose');
@@ -79,7 +66,6 @@ async function verifyLiveMongoLegacyMigration() {
     };
     const fixedUpdatedAt = new Date('2026-11-20T12:00:00.000Z');
 
-    // Insert raw legacy documents BEFORE unique index exists (multiple docs missing seriesId & version in same project)
     await conn.db.collection(tempReportsCol).insertMany([
       {
         _id: rootId,
@@ -193,14 +179,10 @@ async function verifyLiveMongoLegacyMigration() {
       .findOne({ projectId: 'demo-analytics', seriesId: rootId.toHexString() });
     assert.equal(seriesDoc.lastVersion, 2);
 
-    // Run 2 must be strictly idempotent (0 modified reports)
     const run2 = await migrationService.migrateAndSyncIndexes();
     assert.equal(run2.scannedReportsCount, 6);
     assert.equal(run2.modifiedReportsCount, 0);
 
-    // Phase B: With the UNIQUE index ALREADY active on tempReportsCol, insert Codex's partial-migration
-    // scenario (parent missing version + child version=1) AND a swap scenario (parent=2, child=1) and
-    // verify migrateAndSyncIndexes resolves both WITHOUT throwing intermediate E11000 and converges in 1 run!
     const liveParentId = new mongoose.Types.ObjectId();
     const liveChildId = new mongoose.Types.ObjectId();
     const swapParentId = new mongoose.Types.ObjectId();
@@ -286,8 +268,6 @@ async function verifyLiveMongoLegacyMigration() {
     const liveIdxRun2 = await migrationService.migrateAndSyncIndexes();
     assert.equal(liveIdxRun2.modifiedReportsCount, 0);
 
-    // Phase C: Verify ReportsRepository.deleteDraftByRevision on real MongoDB blocks deleting
-    // a source DRAFT when a child exists in DRAFT, FINALIZED, or PUBLISHED status (409 exact message).
     const { ReportsRepository } = require('../dist/modules/reports/repositories/reports.repository');
     const {
       REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
@@ -362,7 +342,6 @@ async function verifyLiveMongoLegacyMigration() {
     assert.equal(childAfterBlocked.previousReportId, ancDraftId.toHexString());
     assert.equal(childAfterBlocked.updatedAt.toISOString(), frozenChildUpdatedAt.toISOString());
 
-    // Phase D: Verify real MongoDB lock recovery (stuck deletedReportIds, expired/live pendingDeletes, and abandoned reservation restart recovery)
     let liveFakeNow = Date.now();
     const timedTempRepo = new ReportsRepository(TempReportModel, TempSeriesModel, {
       lockLeaseMs: 10_000,
@@ -396,7 +375,6 @@ async function verifyLiveMongoLegacyMigration() {
       updatedAt: frozenAncUpdatedAt,
     });
 
-    // 1. Live unexpired reservation blocks delete without stripping reservation; startup migration clears abandoned reservation!
     const liveAlloc = await timedTempRepo.allocateNextVersionInSeries({
       projectId: 'demo-analytics',
       seriesId: recSeriesId,
@@ -406,7 +384,6 @@ async function verifyLiveMongoLegacyMigration() {
     });
     assert.equal(liveAlloc.version, 2);
 
-    // Unexpired reservation blocks delete with 409
     await assert.rejects(
       () =>
         timedTempRepo.deleteDraftByRevision({
@@ -417,7 +394,6 @@ async function verifyLiveMongoLegacyMigration() {
       (err) => err.status === 409 && err.message === REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
     );
 
-    // Simulate service restart via ReportsMigrationService -> clears abandoned reservation while keeping lastVersion=2!
     await migrationService.migrateAndSyncIndexes();
     const recSeriesAfterBoot = await conn.db
       .collection(tempSeriesCol)
@@ -425,7 +401,6 @@ async function verifyLiveMongoLegacyMigration() {
     assert.equal(recSeriesAfterBoot.lastVersion, 2);
     assert.equal(recSeriesAfterBoot.activeLinks.length, 0);
 
-    // 2. Simulate stuck `deletedReportIds` marker + live vs expired `pendingDeletes` on real MongoDB:
     await conn.db.collection(tempSeriesCol).updateOne(
       { projectId: 'demo-analytics', seriesId: recSeriesId },
       {
@@ -443,7 +418,6 @@ async function verifyLiveMongoLegacyMigration() {
       },
     );
 
-    // Unexpired pendingDelete MUST NOT be stripped before lease expires
     const blockedWhileUnexpired = await timedTempRepo.deleteDraftByRevision({
       reportId: recDraftId.toHexString(),
       projectId: 'demo-analytics',
@@ -451,7 +425,6 @@ async function verifyLiveMongoLegacyMigration() {
     });
     assert.equal(blockedWhileUnexpired, false);
 
-    // Advance past lease expiry -> retry reconciles against real MongoDB `reports`, clears both stale markers, and deletes!
     liveFakeNow += 11_000;
     const deletedAfterRecovery = await timedTempRepo.deleteDraftByRevision({
       reportId: recDraftId.toHexString(),
@@ -475,7 +448,6 @@ async function run() {
   const createdSeriesIds = new Set();
   let token = '';
 
-  // 0. Health + CORS + Gateway + Auth checks
   const health = await requestJson(`${ANALYTICS_URL}/health`);
   assert.equal(health.status, 200, `Analytics /health failed: ${JSON.stringify(health)}`);
   assert.equal(health.body?.data?.database?.status, 'connected');
@@ -528,7 +500,6 @@ async function run() {
     assert.equal(session.status, 200);
     assert.ok(session.body?.data?.id);
 
-    // Verify API Gateway (:3000) -> Analytics (:3004) proxy works with real JWT as well
     const gatewayCaps = await requestJson(
       `${GATEWAY_URL}/api/analytics/projects/demo-analytics/analysis/capabilities`,
       { headers: authHeaders },
@@ -567,7 +538,6 @@ async function run() {
     assert.equal(workload.status, 200);
     assert.equal(workload.body?.data?.length, 2);
 
-    // 1. Create PROJECT v1 (ALL scope)
     const createProject = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports`,
       {
@@ -586,7 +556,6 @@ async function run() {
     assert.equal(projectV1.snapshot.scope, 'ALL');
     assert.equal(projectV1.snapshot.dataSource, 'DEVELOPMENT_FIXTURE');
 
-    // 2. Create PERSONAL DATE_RANGE report + Vietnam timezone boundary check
     const createPersonalScoped = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports`,
       {
@@ -623,7 +592,6 @@ async function run() {
     assert.ok(projectV1.snapshot.projectInsights, 'PROJECT report must include projectInsights');
     assert.ok(personalScoped.snapshot.personalInsights, 'PERSONAL report must include personalInsights');
 
-    // Verify live binary exports (.xlsx, .csv, .pdf) on Analytics (:3004)
     const liveXlsxRes = await fetch(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV1._id}/export?format=xlsx`,
       { headers: { Authorization: `Bearer ${token}` } },
@@ -644,7 +612,6 @@ async function run() {
       '%PDF-1.3',
     );
 
-    // Invalid date range & empty filtered range checks
     const invalidDateRes = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports`,
       {
@@ -684,7 +651,6 @@ async function run() {
     );
     assert.equal(emptyRangeRes.status, 422);
 
-    // 3. Edit draft comment -> revision 1 -> 2, stale revision -> 409
     const patchOk = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV1._id}`,
       {
@@ -707,7 +673,6 @@ async function run() {
     );
     assert.equal(patchStale.status, 409);
 
-    // 4. Refresh DRAFT snapshot -> stale revision 409, valid revision 2 -> 3, version stays 1
     const refreshStale = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV1._id}/refresh`,
       {
@@ -733,10 +698,6 @@ async function run() {
     assert.ok(refreshOk.body.data.lastRefreshedAt);
     createdDrafts.set(projectV1._id, 3);
 
-    // 5. Create v2 and v3 (chain v1 <- v2 <- v3):
-    //    - Source v1 and middle source v2 CANNOT be deleted (409 exact Vietnamese message)
-    //    - Source v1 remains 100% immutable when v2 is created
-    //    - Leaf v3 rejects stale revision (409), deletes cleanly with current revision (200), and v3 is never reused!
     const v1BeforeCreateV2 = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV1._id}`,
       { headers: authHeaders },
@@ -758,7 +719,6 @@ async function run() {
     assert.equal(projectV2.version, 2);
     assert.equal(projectV2.previousReportId, projectV1._id);
 
-    // Verify source v1 was NOT mutated at all (revision, updatedAt, ownerComment unchanged)
     const v1AfterCreateV2 = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV1._id}`,
       { headers: authHeaders },
@@ -791,7 +751,6 @@ async function run() {
     assert.equal(projectV3.version, 3);
     assert.equal(projectV3.previousReportId, projectV2._id);
 
-    // Deleting source v1 or middle source v2 MUST return 409 with exact Vietnamese message!
     const delSourceV1Blocked = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV1._id}?revision=${createdDrafts.get(projectV1._id)}`,
       { method: 'DELETE', headers: authHeaders },
@@ -812,14 +771,12 @@ async function run() {
       'Bản này là nguồn của phiên bản khác nên không thể xóa.',
     );
 
-    // Stale revision on leaf draft v3 MUST fail with 409
     const delLeafStale = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV3._id}?revision=99`,
       { method: 'DELETE', headers: authHeaders },
     );
     assert.equal(delLeafStale.status, 409);
 
-    // Delete leaf draft v3 -> succeeds (200), latestVersion stays 3, next version created MUST be v4!
     const delLatestV3 = await requestJson(
       `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV3._id}?revision=${projectV3.revision}`,
       { method: 'DELETE', headers: authHeaders },
@@ -852,8 +809,6 @@ async function run() {
     assert.equal(projectV4.version, 4);
     assert.equal(projectV4.previousReportId, projectV2._id);
 
-    // Concurrent POST /v4/versions + DELETE /v4 on the SAME leaf draft against live MongoDB:
-    // Mutual exclusion guarantees NO child ever points to a deleted parent!
     const [concCreateFromV4, concDelSameV4] = await Promise.all([
       requestJson(
         `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV4._id}/versions`,
@@ -884,7 +839,6 @@ async function run() {
       createdDrafts.delete(projectV4._id);
     }
 
-    // Concurrent 2x createVersion from v2 -> distinct monotonic versions!
     const [concCreateA, concCreateB] = await Promise.all([
       requestJson(
         `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${projectV2._id}/versions`,
@@ -901,10 +855,8 @@ async function run() {
     createdDrafts.set(concCreateB.body.data._id, concCreateB.body.data.revision);
     assert.notEqual(concCreateA.body.data.version, concCreateB.body.data.version);
 
-    // 6. Verify real MongoDB legacy migration & repository rules in isolated temporary collections
     await verifyLiveMongoLegacyMigration();
   } finally {
-    // Delete created drafts in reverse creation order (leaves before source parents!)
     for (const [id, revision] of [...createdDrafts.entries()].reverse()) {
       const del = await requestJson(
         `${ANALYTICS_URL}/analytics/projects/demo-analytics/reports/${id}?revision=${revision}`,
@@ -913,7 +865,6 @@ async function run() {
       assert.equal(del.status, 200, `Cleanup failed for ${id}: ${JSON.stringify(del.body)}`);
     }
 
-    // Clean up ONLY the report_series counter docs created for smoke test series when 0 reports remain in those series
     if (createdSeriesIds.size > 0) {
       const cleanConn = await mongoose.createConnection(MONGO_URI, {
         serverSelectionTimeoutMS: 5000,

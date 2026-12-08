@@ -1,4 +1,3 @@
-// Mục 63 (dấu vết thời gian & minh chứng), 64 (nhận xét theo thành viên), 65 (chốt), 67 (công bố).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
@@ -53,7 +52,6 @@ function baseReport(overrides = {}) {
   };
 }
 
-/** Model giả lập findOne/findOneAndUpdate đủ cho ReportsRepository (lọc theo _id, projectId, status, revision). */
 function fakeModel(store) {
   const matches = (doc, f) => Object.entries(f).every(([k, v]) => String(doc[k]) === String(v));
   return {
@@ -105,7 +103,6 @@ test('65: Owner finalizes a DRAFT atomically with audit; wrong status, stale rev
   assert.equal(doc.auditEvents.at(-1).action, 'FINALIZE');
   assert.deepEqual(doc.auditEvents.at(-1).changes, { fromStatus: 'DRAFT', toStatus: 'FINALIZED' });
   await assert.rejects(() => svc.finalize('p', reportId, 2, owner), (e) => e.status === 409);
-  // Đã chốt thì khóa chỉnh sửa nội dung và nhận xét thành viên.
   await assert.rejects(() => svc.upsertMemberComment('p', reportId, 'm-a', 2, 'x', owner), (e) => e.status === 409);
   await assert.rejects(() => svc.finalize('p', 'not-an-id', 1, owner), (e) => e.status === 404);
 });
@@ -113,7 +110,7 @@ test('65: Owner finalizes a DRAFT atomically with audit; wrong status, stale rev
 test('67: publish requires FINALIZED first, then members read the published project report per permission', async () => {
   const { store, owner: svc, member } = setup();
   await assert.rejects(() => svc.publish('p', reportId, 1, owner), (e) => e.status === 409 && /chốt/.test(e.message));
-  await assert.rejects(() => member.detail('p', reportId, memberA), (e) => e.status === 404); // nháp: thành viên không thấy
+  await assert.rejects(() => member.detail('p', reportId, memberA), (e) => e.status === 404);
 
   await svc.upsertMemberComment('p', reportId, 'm-a', 1, '  Làm tốt phần API  ', owner);
   await svc.upsertMemberComment('p', reportId, 'm-b', 2, 'Cần đẩy nhanh UI', owner);
@@ -127,8 +124,8 @@ test('67: publish requires FINALIZED first, then members read the published proj
   await assert.rejects(() => svc.publish('p', reportId, 5, owner), (e) => e.status === 409);
 
   const viewA = await member.detail('p', reportId, memberA);
-  assert.equal(viewA.snapshot, undefined); // bản công khai không lộ chi tiết task
-  assert.equal(viewA.memberComments, undefined); // không lộ nhận xét người khác
+  assert.equal(viewA.snapshot, undefined);
+  assert.equal(viewA.memberComments, undefined);
   assert.equal(viewA.myMemberComment.content, 'Làm tốt phần API');
   assert.ok(viewA.publishedAt);
   const viewB = await member.detail('p', reportId, memberB);
@@ -222,7 +219,7 @@ test('exports show member and project names captured in the snapshot instead of 
   const text = xlsxText(new ReportsExportService().generateExportFile({ report, format: 'xlsx', canReadAllDetails: true }).buffer);
   assert.match(text, /Dự án quản lý công việc/);
   assert.match(text, /Nguyễn Văn A/);
-  assert.match(text, /m-b/); // chưa có tên thì vẫn hiện mã
+  assert.match(text, /m-b/);
 });
 
 test('63/64/65/67: schema stores trace, member comments and lifecycle timestamps; exports include them with redaction', () => {
@@ -251,7 +248,7 @@ test('63/64/65/67: schema stores trace, member comments and lifecycle timestamps
   const csv = xlsxText(exporter.generateExportFile({ report, format: 'xlsx', canReadAllDetails: true }).buffer);
   assert.doesNotMatch(csv, /Giờ ghi nhận|bấm giờ/i);
   assert.match(csv, /Minh chứng \(duyệt\/tổng\)/);
-  assert.match(csv, /1\/2/); // t1: 1 đã duyệt / 2 minh chứng
+  assert.match(csv, /1\/2/);
   assert.match(csv, /Làm tốt phần API/);
   assert.match(csv, /Thời điểm công bố/);
 
@@ -283,19 +280,17 @@ test('share: Owner grants/revokes viewers on a PERSONAL report; shared viewers r
   await assert.rejects(() => svc.shareReport('p', reportId, 1, ['  '], owner), (e) => e.status === 400);
 
   const res = await svc.shareReport('p', reportId, 1, ['m-b', ' m-b ', 'm-a'], owner);
-  assert.deepEqual(res.viewerGrants, ['m-b']); // bỏ trùng và bỏ chính người được đánh giá
+  assert.deepEqual(res.viewerGrants, ['m-b']);
   assert.equal(res.revision, 2);
   const audit = store.get(reportId).auditEvents.at(-1);
   assert.equal(audit.action, 'SHARE');
   assert.deepEqual(audit.changes.viewerIds, ['m-b']);
 
-  // Bản nháp: người được chia sẻ vẫn chưa xem được.
   await assert.rejects(() => viewer.detail('p', reportId, viewerB), (e) => e.status === 404);
   store.get(reportId).status = 'PUBLISHED';
   assert.equal((await viewer.detail('p', reportId, viewerB)).subjectUserId, 'm-a');
   await assert.rejects(() => viewer.detail('p', reportId, viewerC), (e) => e.status === 404);
 
-  // Chia sẻ áp dụng cả khi đã công bố (không đổi nội dung); danh sách rỗng = thu hồi.
   await svc.shareReport('p', reportId, 2, [], owner);
   await assert.rejects(() => viewer.detail('p', reportId, viewerB), (e) => e.status === 404);
 

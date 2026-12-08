@@ -1,6 +1,5 @@
 const { inflateRawSync } = require('node:zlib');
 
-/** Ghép toàn bộ chữ trong các file XML của một tệp .xlsx (dùng để kiểm tra nội dung trong test). */
 function xlsxText(buffer) {
   const parts = [];
   let offset = 0;

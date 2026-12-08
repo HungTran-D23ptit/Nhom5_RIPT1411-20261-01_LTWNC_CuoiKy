@@ -109,12 +109,6 @@ export class RequirementEvidenceService {
     }));
   }
 
-  /**
-   * Gỡ một liên kết yêu cầu - task - minh chứng.
-   * Owner gỡ được mọi liên kết; Member chỉ gỡ liên kết do mình tạo.
-   * Yêu cầu đã nghiệm thu thì không gỡ (giữ căn cứ nghiệm thu).
-   * Nếu minh chứng không còn liên kết nào khác với yêu cầu này thì bỏ requirementId khỏi minh chứng.
-   */
   async unlinkRequirementEvidence(
     projectId: string,
     requirementId: string,

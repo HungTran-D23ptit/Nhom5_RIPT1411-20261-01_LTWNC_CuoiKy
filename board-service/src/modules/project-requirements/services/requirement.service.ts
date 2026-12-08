@@ -59,7 +59,6 @@ export class RequirementService {
         });
         return toRequirementResponse(created.toObject(), { evidenceLinkCount: 0, linkedTaskCount: 0 });
       } catch (error) {
-        // Mã trùng (dữ liệu cũ tạo tay): lấy số tiếp theo.
         if ((error as { code?: number }).code !== 11000) throw error;
       }
     }
@@ -142,7 +141,6 @@ export class RequirementService {
     return counter?.seq ?? 1;
   }
 
-  /** Đếm liên kết minh chứng (do phần requirements-evidence tạo) để theo dõi mức đáp ứng. */
   private async linkStats(projectId: string, requirementIds: string[]): Promise<Map<string, LinkStats>> {
     const result = new Map<string, LinkStats>();
     if (!requirementIds.length) return result;

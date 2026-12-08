@@ -3,7 +3,6 @@ import { ProjectAccessContext } from '../../../common/access/project-access.type
 import { WorkTask } from '../../work-shared/work-task.repository';
 import { canUpdateTasks, isManager } from '../../work-shared/work-policy';
 
-/** Owner hoặc người phụ trách task được báo blocker. */
 export function assertCanReportBlocker(task: WorkTask, access: ProjectAccessContext): void {
   if (!canUpdateTasks(access)) throw new ForbiddenException('Bạn không có quyền cập nhật công việc trong dự án này');
   if (!isManager(access) && !task.assigneeIds.includes(access.userId)) {
@@ -11,7 +10,6 @@ export function assertCanReportBlocker(task: WorkTask, access: ProjectAccessCont
   }
 }
 
-/** Owner, người báo blocker hoặc người phụ trách task được đánh dấu đã giải quyết. */
 export function assertCanResolveBlocker(
   task: WorkTask,
   blocker: { createdBy: string },

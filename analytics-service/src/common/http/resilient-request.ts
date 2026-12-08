@@ -1,7 +1,6 @@
 import { isAxiosError } from 'axios';
 import { setTimeout } from 'node:timers/promises';
 
-// Retry the idempotent workspace lookup once on transient failures.
 export async function withRetry<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();

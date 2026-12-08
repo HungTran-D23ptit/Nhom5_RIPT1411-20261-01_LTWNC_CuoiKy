@@ -11,7 +11,6 @@ test('workspace dynamic permissions map to report permissions without relying on
   const reviewer = mapWorkspacePermissions('MEMBER', ['report.read.member']);
   assert.deepEqual([...reviewer].sort(), ['report.export', 'report.read.member']);
 
-  // Owner tích "Quản lý & công bố báo cáo" cho vai trò bất kỳ => toàn quyền Báo cáo như Owner.
   const manager = mapWorkspacePermissions('MEMBER', ['report.manage']);
   for (const p of ['report.create', 'report.read.all', 'report.read.draft', 'report.update', 'report.delete', 'report.finalize', 'report.publish', 'report.share', 'report.export']) {
     assert.ok(manager.includes(p), p);
@@ -48,7 +47,6 @@ test('read-all does not automatically permit unpublished reports',()=>{
  assert.equal(canReadReport({permissions:['report.read.all']},'u',{type:'PROJECT',status:'DRAFT'}),false);
  assert.equal(canReadReport({permissions:['report.read.all','report.read.draft']},'u',{type:'PROJECT',status:'DRAFT'}),true);
 });
-
 
 test('permission codes determine access independently of role names', () => {
   for (const role of ['Owner', 'Member', 'Viewer', 'custom-role']) {

@@ -302,7 +302,7 @@ export class ProjectInvitationsService {
     fallbackRole: 'MEMBER' | 'VIEWER',
   ): Promise<string> {
     const fallbackLabel =
-      fallbackRole === 'VIEWER' ? 'Người xem (Viewer)' : 'Thành viên (Member)';
+      fallbackRole === 'VIEWER' ? 'Người xem' : 'Thành viên';
     try {
       const resolved = await this.projectRoles.resolveRoleForAssignment(
         projectId,

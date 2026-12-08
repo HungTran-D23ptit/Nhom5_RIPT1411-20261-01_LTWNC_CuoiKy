@@ -5,10 +5,6 @@ import { ActivityEventPayload } from '../../common/interfaces/activity-event.int
 import { ActivityPublisherService } from '../../common/services/activity-publisher.service';
 import { WorkTask, WorkTaskRepository } from './work-task.repository';
 
-/**
- * Task vừa Done có thể gỡ chặn các task phụ thuộc vào nó (mục 42).
- * Trả về các task phụ thuộc mà MỌI tiền đề còn tồn tại đều đã Done (coi `completedTaskId` là Done).
- */
 export function findUnblockedDependents(completedTaskId: string, projectTasks: WorkTask[]): WorkTask[] {
   const byId = new Map(projectTasks.map((task) => [task.id, task]));
   return projectTasks.filter((task) => {
@@ -16,7 +12,6 @@ export function findUnblockedDependents(completedTaskId: string, projectTasks: W
     return task.dependsOnTaskIds.every((id) => {
       if (id === completedTaskId) return true;
       const prereq = byId.get(id);
-      // Tiền đề đã xóa/mất không còn chặn (được báo riêng ở mục 43).
       return !prereq || prereq.deleted || prereq.status === 'DONE';
     });
   });
@@ -31,7 +26,6 @@ export class TaskUnblockNotifier {
     private readonly publisher: ActivityPublisherService,
   ) {}
 
-  /** Không bao giờ ném lỗi: thông báo là phụ, không được làm hỏng thao tác duyệt. */
   async notifyUnblocked(projectId: string, completedTaskId: string, access: ProjectAccessContext): Promise<number> {
     try {
       const projectTasks = await this.tasks.listProject(projectId);

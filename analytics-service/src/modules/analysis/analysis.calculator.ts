@@ -26,7 +26,6 @@ export interface ApprovedTaskSubmission {
   approvedAt?: string;
 }
 
-/** Mục 63: số minh chứng còn hiệu lực và đã duyệt gắn với công việc (bấm giờ — mục 40 — nhóm đã bỏ). */
 export interface TaskChecklistItem {
   title: string;
   done: boolean;
@@ -192,10 +191,8 @@ export interface SnapshotDataQuality {
   missingApprovedAtCount: number;
   excludedByMissingBasisCount: number;
   excludedByMissingBasisTaskIds: string[];
-  /** Board-only: task bị loại khi chuyển đổi nguồn (nhiều người phụ trách, thiếu hạn...). */
   sourceExcludedCount?: number;
   sourceExcludedTasks?: { taskId: string; reason: string }[];
-  /** Board-only: nguồn chưa lưu lịch sử hạn theo lần nộp, hạn áp dụng = hạn hiện tại của task. */
   dueHistoryUnavailable?: boolean;
   traceUnavailable?: boolean;
 }
@@ -245,7 +242,6 @@ export function resolveVietnamDateRangeBounds(
   const [fromYear, fromMonth, fromDay] = fromDate.split('-').map(Number);
   const [toYear, toMonth, toDay] = toDate.split('-').map(Number);
 
-  // Asia/Ho_Chi_Minh is fixed UTC+07:00; [00:00:00.000+07:00 of fromDate, 00:00:00.000+07:00 of toDate + 1 day)
   const startInclusiveMs = Date.UTC(fromYear, fromMonth - 1, fromDay) - VN_UTC_OFFSET_MS;
   const endExclusiveMs = Date.UTC(toYear, toMonth - 1, toDay + 1) - VN_UTC_OFFSET_MS;
 
@@ -457,17 +453,6 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
   return normalized;
 }
 
-/**
- * Resolve the timestamp used for DATE_RANGE filtering without fabricating missing timestamps:
- * - CREATED_AT: task.createdAt (expected on every active task).
- * - SUBMITTED_AT:
- *   - DONE tasks use approvedSubmission.submittedAt (the approved submission).
- *   - IN_REVIEW tasks use currentSubmission.submittedAt (the pending submission under review).
- *   - BACKLOG / TODO / IN_PROGRESS tasks are not currently submitted and never match SUBMITTED_AT.
- * - APPROVED_AT:
- *   - DONE tasks use approvedSubmission.approvedAt (explicit Owner approval timestamp, never inferred from submittedAt).
- *   - Non-DONE tasks are unapproved and never match APPROVED_AT.
- */
 function resolveTaskBasisTimestamp(
   task: AnalysisTask,
   dateBasis: DateBasis,
@@ -484,7 +469,6 @@ function resolveTaskBasisTimestamp(
     }
     return { timestamp: undefined, expectedForStatus: false };
   }
-  // APPROVED_AT
   if (task.status === 'DONE') {
     return { timestamp: task.approvedSubmission?.approvedAt, expectedForStatus: true };
   }

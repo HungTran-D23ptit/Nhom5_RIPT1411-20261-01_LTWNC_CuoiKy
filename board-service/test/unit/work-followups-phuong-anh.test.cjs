@@ -15,7 +15,6 @@ function task(id, extra = {}) {
   return { id, title: id, status: 'TODO', assigneeIds: ['member-1'], dueDate: null, dependsOnTaskIds: [], deleted: false, ...extra };
 }
 
-// ---------- (1) yêu cầu đã xóa mềm ----------
 function resourceService(record) {
   const updates = [];
   const collection = () => ({
@@ -25,7 +24,6 @@ function resourceService(record) {
         return { matchedCount: record && !record.deletedAt && filter.deletedAt === null ? 1 : 0 };
       },
     });
-  // Giả lập lọc `deletedAt: null` của Mongo (Đạt chuyển bộ lọc xóa mềm vào truy vấn).
   const connection = {
     db: {
       collection: () => {
@@ -53,7 +51,6 @@ test('soft-deleted requirements are treated as not in the project, and cannot be
   assert.equal(await resourceService({ acceptance: null }).service.isRequirementAccepted('p1', 'r1'), false);
 });
 
-// ---------- (2) gỡ liên kết minh chứng ----------
 function unlinkHarness({ link, accepted = false, otherLinksRemain = false }) {
   const evidence = { requirementIds: ['r1', 'r2'], saved: 0, async save() { this.saved += 1; } };
   const calls = { deleted: [] };
@@ -104,7 +101,6 @@ test('unlink guards: member only own links, never after acceptance, 404 when mis
   );
 });
 
-// ---------- (3) thông báo gỡ chặn ----------
 test('findUnblockedDependents only returns dependents whose remaining prerequisites are all done', () => {
   const tasks = [
     task('done-now', { status: 'REVIEW' }),
@@ -143,8 +139,6 @@ test('notifier never throws', async () => {
 });
 
 function reviewHarness(notifier) {
-  // Sau khi ghép develop: việc duyệt chạy trong TaskStore.transaction (phần của Đạt, có test riêng).
-  // Ở đây chỉ kiểm tra móc mục 42: gửi thông báo gỡ chặn SAU khi transaction duyệt thành công.
   const store = { transaction: async () => ({ id: 'res-1', status: TaskResultStatus.APPROVED }) };
   const service = new TaskResultReviewService(
     {},
@@ -166,6 +160,5 @@ test('approving a task result triggers unblock notifications; requesting changes
 
   await reviewHarness(notifier).review('p1', 'task-1', 'res-1', { decision: TaskResultDecision.CHANGES_REQUESTED, reason: 'Fix' }, owner);
   assert.equal(calls.length, 1);
-  // Vẫn chạy được khi không có notifier (tương thích test cũ).
   await assert.doesNotReject(reviewHarness(undefined).review('p1', 'task-1', 'res-1', { decision: TaskResultDecision.APPROVED }, owner));
 });

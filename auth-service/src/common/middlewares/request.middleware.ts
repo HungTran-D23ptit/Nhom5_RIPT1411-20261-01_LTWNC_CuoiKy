@@ -11,10 +11,8 @@ export class RequestMiddleware implements NestMiddleware {
         const startTime = Date.now();
         const requestId = this.generateRequestId();
 
-        // Add request ID to request object for tracing
         request['requestId'] = requestId;
 
-        // Set request ID header
         response.setHeader('X-Request-ID', requestId);
 
         this.logger.log(`→ ${method} ${originalUrl} - ${ip} ${userAgent} [${requestId}]`);

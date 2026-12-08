@@ -150,7 +150,6 @@ export class TaskStore implements OnModuleInit {
       return await this.connection.getClient().withSession((session) =>
         session.withTransaction(
           async () => {
-            // Acquire the project lock before reading dependencies, results or external references.
             await this.locks.updateOne(
               { _id: lockId },
               { $inc: { revision: 1 } },
@@ -278,14 +277,12 @@ export class TaskStore implements OnModuleInit {
     actorId: string,
     session: ClientSession,
   ): Promise<void> {
-    // The label catalog uses a canonical project ID. Older tasks can store a hex ID as a string.
     const scope: Filter<TaskRecord> = {
       projectId: projectIdFilter(projectId),
       deletedAt: null,
     };
     const now = new Date();
     while (true) {
-      // MongoDB 7 rejects the timed getMore sent by the driver inside this transaction.
       const tasks = await this.tasks.find(
         { ...scope, labelIds: labelId },
         {

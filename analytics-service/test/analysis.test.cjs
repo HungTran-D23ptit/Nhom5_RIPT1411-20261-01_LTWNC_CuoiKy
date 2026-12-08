@@ -175,10 +175,8 @@ test('SUBMITTED_AT and APPROVED_AT never infer missing timestamps and report mis
     personalSubmittedFilter.tasks.map((t) => t.id),
     ['done-no-approved-at', 'review-with-current'],
   );
-  // IN_PROGRESS is legitimately unsubmitted (not missing metadata), while IN_REVIEW without currentSubmission is flagged.
   assert.deepEqual(personalSubmittedFilter.dataQuality.excludedByMissingBasisTaskIds, ['review-missing-current']);
 });
-
 
 test('one minute overdue is not rounded up to a tenth of a day', () => {
   const { calculateProjectInsights } = require('../dist/modules/analysis/analysis.calculator');

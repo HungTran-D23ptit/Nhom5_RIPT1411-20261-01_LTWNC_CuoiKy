@@ -29,7 +29,6 @@ function task(overrides = {}) {
   };
 }
 
-// ---------- work-shared ----------
 test('toWorkTask merges assigneeId/assigneeIds, normalizes status and keeps deleted flag', () => {
   const t = toWorkTask({ _id: 'x', status: 'completed', assigneeId: 'a', assigneeIds: ['a', 'b'], dueDate: '2026-12-01T00:00:00Z', deletedAt: new Date() });
   assert.deepEqual(t.assigneeIds, ['a', 'b']);
@@ -40,7 +39,6 @@ test('toWorkTask merges assigneeId/assigneeIds, normalizes status and keeps dele
   assert.equal(normalizeTaskStatus('In Review'), 'REVIEW');
 });
 
-// ---------- 41–43 dependencies ----------
 test('prerequisites must exist in project, not be self, and must not create a cycle', () => {
   const tasks = [
     task({ id: 'a', dependsOnTaskIds: ['b'] }),
@@ -96,7 +94,6 @@ test('dependency issues detect missing/deleted prerequisites, started-while-bloc
   ]);
 });
 
-// ---------- quyền "Cập nhật công việc" (task.update) cho 41–45 ----------
 test('task.update permission gates dependencies, blockers and extension requests; Owner always allowed', () => {
   const { canUpdateTasks } = require('../../dist/modules/work-shared/work-policy');
   const withUpdate = { ...member, permissions: ['task.read', 'task.update'] };
@@ -117,11 +114,9 @@ test('task.update permission gates dependencies, blockers and extension requests
   const now = new Date('2026-12-01T00:00:00Z');
   const later = new Date('2026-12-20T00:00:00Z');
   assert.throws(() => extRules.assertCanRequestExtension(task(), withoutUpdate, later, now), ForbiddenException);
-  // vẫn phải là người phụ trách task: có quyền nhưng không được giao thì không xin gia hạn hộ
   assert.throws(() => extRules.assertCanRequestExtension(task(), { ...other, permissions: ['task.update'] }, later, now), ForbiddenException);
 });
 
-// ---------- 44 blockers ----------
 test('blockers: Owner or assignee reports; Owner, reporter or assignee resolves', () => {
   assert.doesNotThrow(() => blockerRules.assertCanReportBlocker(task(), member));
   assert.doesNotThrow(() => blockerRules.assertCanReportBlocker(task(), owner));
@@ -131,7 +126,6 @@ test('blockers: Owner or assignee reports; Owner, reporter or assignee resolves'
   assert.throws(() => blockerRules.assertCanResolveBlocker(task(), { createdBy: 'owner-1' }, other), ForbiddenException);
 });
 
-// ---------- 45 extensions ----------
 test('extension request: assignee only, task not done, new date in future and after current due date', () => {
   const now = new Date('2026-12-01T00:00:00Z');
   const later = new Date('2026-12-10T00:00:00Z');
@@ -196,7 +190,6 @@ test('approving an extension moves the task due date with history, guarded by th
   assert.equal(calls.dueChanges[0].expected.toISOString(), '2026-12-05T10:00:00.000Z');
   assert.equal(calls.dueChanges[0].entry.newDueDate.toISOString(), '2026-12-10T10:00:00.000Z');
   assert.equal(calls.dueChanges[0].entry.extensionRequestId, 'r1');
-  // second decision on the same request is refused
   await assert.rejects(service.decide('p1', 't1', 'r1', { decision: ExtensionDecision.APPROVED }, owner), ConflictException);
   assert.equal(request.status, ExtensionStatus.APPROVED);
 });
@@ -218,7 +211,6 @@ test('rejecting an extension never touches the task due date', async () => {
   assert.equal(calls.dueChanges.length, 0);
 });
 
-// ---------- 46 requirements ----------
 test('requirement codes, edit lock after acceptance, and delete guard on linked evidence', () => {
   assert.equal(reqRules.formatRequirementCode(1), 'REQ-001');
   assert.equal(reqRules.formatRequirementCode(1234), 'REQ-1234');

@@ -3,7 +3,6 @@ import { ProjectAccessContext } from '../../../common/access/project-access.type
 import { WorkTask } from '../../work-shared/work-task.repository';
 import { canUpdateTasks, isManager } from '../../work-shared/work-policy';
 
-/** Cần quyền "Cập nhật công việc"; Owner sửa mọi task, người khác chỉ task mình phụ trách. */
 export function assertCanEditDependencies(task: WorkTask, access: ProjectAccessContext): void {
   if (!canUpdateTasks(access)) {
     throw new ForbiddenException('Bạn không có quyền cập nhật công việc trong dự án này');
@@ -13,11 +12,6 @@ export function assertCanEditDependencies(task: WorkTask, access: ProjectAccessC
   }
 }
 
-/**
- * Kiểm tra danh sách tiền đề mới cho `taskId`:
- * - không tự phụ thuộc chính nó; mọi tiền đề phải tồn tại trong dự án và chưa bị xóa;
- * - không tạo vòng phụ thuộc (A -> B -> ... -> A).
- */
 export function validatePrerequisites(taskId: string, prerequisiteIds: string[], projectTasks: WorkTask[]): void {
   if (prerequisiteIds.includes(taskId)) {
     throw new BadRequestException('A task cannot depend on itself');
@@ -36,10 +30,6 @@ export function validatePrerequisites(taskId: string, prerequisiteIds: string[],
   }
 }
 
-/**
- * Tìm đường đi từ một tiền đề mới quay về `taskId` theo cạnh "phụ thuộc vào".
- * Nếu có, thêm cạnh taskId -> prerequisite sẽ tạo vòng. Trả về vòng (để báo lỗi) hoặc null.
- */
 export function findCycleThrough(
   taskId: string,
   prerequisiteIds: string[],
@@ -75,13 +65,6 @@ export interface DependencyIssue {
   message: string;
 }
 
-/**
- * Rà soát phụ thuộc toàn dự án (mục 43):
- * - tiền đề không tồn tại / đã bị xóa;
- * - vòng phụ thuộc có sẵn trong dữ liệu;
- * - task đã bắt đầu (IN_PROGRESS) trong khi tiền đề chưa Done;
- * - tiền đề bị mở lại (không còn Done) trong khi task phụ thuộc đã nộp/hoàn thành (REVIEW/DONE).
- */
 export function findDependencyIssues(projectTasks: WorkTask[]): DependencyIssue[] {
   const byId = new Map(projectTasks.map((task) => [task.id, task]));
   const issues: DependencyIssue[] = [];

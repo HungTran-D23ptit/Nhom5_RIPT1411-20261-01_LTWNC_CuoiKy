@@ -31,7 +31,6 @@ export function buildDependencyView(task: WorkTask, projectTasks: WorkTask[]): T
     if (prereq.deleted) return { taskId: id, title: prereq.title, status: prereq.status, state: 'DELETED' };
     return { taskId: id, title: prereq.title, status: prereq.status, state: prereq.status === 'DONE' ? 'DONE' : 'PENDING' };
   });
-  // Chỉ tiền đề còn tồn tại mà chưa Done mới chặn; tiền đề đã xóa/mất được báo ở mục rà soát (43).
   const blockingTaskIds = prerequisites.filter((p) => p.state === 'PENDING').map((p) => p.taskId);
   const dependents = projectTasks
     .filter((t) => !t.deleted && t.dependsOnTaskIds.includes(task.id))
@@ -69,7 +68,6 @@ export class TaskDependencyService {
     return buildDependencyView(updated, projectTasks.map((t) => (t.id === task.id ? updated : t)));
   }
 
-  /** Mục 42: các task đang bị chặn bởi tiền đề chưa Done. */
   async blocked(projectId: string): Promise<TaskDependencyView[]> {
     const projectTasks = await this.tasks.listProject(projectId);
     return projectTasks
@@ -78,7 +76,6 @@ export class TaskDependencyService {
       .filter((view) => view.blocked);
   }
 
-  /** Mục 43: phụ thuộc không hợp lệ và ảnh hưởng khi tiền đề bị xóa/mở lại. */
   async issues(projectId: string): Promise<{ items: DependencyIssue[]; total: number }> {
     const items = findDependencyIssues(await this.tasks.listProject(projectId));
     return { items, total: items.length };

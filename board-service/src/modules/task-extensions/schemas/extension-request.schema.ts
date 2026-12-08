@@ -15,7 +15,6 @@ export enum ExtensionDecision {
 
 export type ExtensionRequestDocument = HydratedDocument<ExtensionRequestEntity>;
 
-/** Yêu cầu gia hạn task (mục 45). Hạn chỉ đổi khi Owner duyệt; lịch sử hạn lưu ở task.dueDateHistory. */
 @Schema({ collection: 'task_extension_requests', timestamps: true })
 export class ExtensionRequestEntity {
   @Prop({ required: true, index: true, immutable: true })
@@ -27,7 +26,6 @@ export class ExtensionRequestEntity {
   @Prop({ required: true, immutable: true })
   requestedBy!: string;
 
-  /** Hạn của task tại thời điểm xin (dùng kiểm tra lạc quan khi duyệt). */
   @Prop({ type: Date, default: null, immutable: true })
   currentDueDate!: Date | null;
 

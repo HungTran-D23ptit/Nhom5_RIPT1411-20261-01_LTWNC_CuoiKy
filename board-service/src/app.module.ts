@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CommonModule } from './common/common.module';
+import { BoardRealtimeModule } from './modules/realtime/board-realtime.module';
 import { CommentsModule } from './modules/comments/comments.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { LabelsModule } from './modules/labels/labels.module';
@@ -24,6 +25,7 @@ import { AppService } from './app.service';
       { serverSelectionTimeoutMS: 1500 },
     ),
     CommonModule,
+    BoardRealtimeModule,
     TasksModule,
     LabelsModule,
     CommentsModule,

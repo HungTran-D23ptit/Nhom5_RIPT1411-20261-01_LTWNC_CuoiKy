@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -51,7 +52,7 @@ export interface ResolvedMemberRole {
 }
 
 @Injectable()
-export class ProjectRolesService {
+export class ProjectRolesService implements OnModuleInit {
   constructor(
     @InjectModel(ProjectRoleEntity.name)
     private readonly roleModel: Model<ProjectRoleDocument>,
@@ -65,6 +66,33 @@ export class ProjectRolesService {
     private readonly permissionModel: Model<ProjectPermissionDocument>,
     private readonly authClient: AuthClientService,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    try {
+      await Promise.all([
+        this.roleModel
+          .updateMany(
+            { code: 'owner', name: 'Chủ dự án (Owner)' },
+            { $set: { name: 'Chủ dự án' } },
+          )
+          .exec(),
+        this.roleModel
+          .updateMany(
+            { code: 'member', name: 'Thành viên (Member)' },
+            { $set: { name: 'Thành viên' } },
+          )
+          .exec(),
+        this.roleModel
+          .updateMany(
+            { code: 'viewer', name: 'Người xem (Viewer)' },
+            { $set: { name: 'Người xem' } },
+          )
+          .exec(),
+      ]);
+    } catch {
+      return;
+    }
+  }
 
   async getPermissionCatalog(authorization: string | undefined) {
     await this.authClient.verifyBearerToken(authorization);
@@ -117,7 +145,7 @@ export class ProjectRolesService {
     }> = [
       {
         code: 'owner',
-        name: 'Chủ dự án (Owner)',
+        name: 'Chủ dự án',
         description: 'Toàn quyền quản lý dự án, vai trò, thành viên và phê duyệt',
         baseRole: 'OWNER',
         permissions: [...DEFAULT_OWNER_PERMISSIONS],
@@ -126,7 +154,7 @@ export class ProjectRolesService {
       },
       {
         code: 'member',
-        name: 'Thành viên (Member)',
+        name: 'Thành viên',
         description: 'Thực hiện công việc, nộp minh chứng và kết quả công việc',
         baseRole: 'MEMBER',
         permissions: [...DEFAULT_MEMBER_PERMISSIONS],
@@ -135,7 +163,7 @@ export class ProjectRolesService {
       },
       {
         code: 'viewer',
-        name: 'Người xem (Viewer)',
+        name: 'Người xem',
         description: 'Chỉ xem thông tin dự án, công việc, tài liệu và báo cáo',
         baseRole: 'VIEWER',
         permissions: [...DEFAULT_VIEWER_PERMISSIONS],
@@ -144,9 +172,15 @@ export class ProjectRolesService {
       },
     ];
 
+    const legacyNames: Record<string, string> = {
+      owner: 'Chủ dự án (Owner)',
+      member: 'Thành viên (Member)',
+      viewer: 'Người xem (Viewer)',
+    };
+
     const results = await Promise.all(
-      defaults.map((item) =>
-        this.roleModel
+      defaults.map(async (item) => {
+        const doc = await this.roleModel
           .findOneAndUpdate(
             { projectId, code: item.code },
             {
@@ -159,8 +193,21 @@ export class ProjectRolesService {
             { upsert: true, new: true },
           )
           .lean()
-          .exec(),
-      ),
+          .exec();
+
+        if (doc && doc.name === legacyNames[item.code]) {
+          const updated = await this.roleModel
+            .findByIdAndUpdate(
+              doc._id,
+              { $set: { name: item.name } },
+              { new: true },
+            )
+            .lean()
+            .exec();
+          return updated || doc;
+        }
+        return doc;
+      }),
     );
 
     return {
@@ -225,7 +272,7 @@ export class ProjectRolesService {
       return {
         role: 'OWNER',
         projectRoleId: ownerDoc?._id ? ownerDoc._id.toString() : null,
-        roleName: ownerDoc?.name || 'Chủ dự án (Owner)',
+        roleName: ownerDoc?.name || 'Chủ dự án',
         roleCode: 'owner',
         permissions: [...DEFAULT_OWNER_PERMISSIONS],
       };
@@ -275,7 +322,7 @@ export class ProjectRolesService {
     return {
       role: baseRole,
       projectRoleId: null,
-      roleName: baseRole === 'VIEWER' ? 'Người xem (Viewer)' : 'Thành viên (Member)',
+      roleName: baseRole === 'VIEWER' ? 'Người xem' : 'Thành viên',
       roleCode: baseRole.toLowerCase(),
       permissions: getDefaultPermissionsForBaseRole(baseRole),
     };
@@ -322,7 +369,7 @@ export class ProjectRolesService {
 
     if (options?.requireOpenProject && project.status === 'CLOSED') {
       throw new ConflictException(
-        'Dự án đang ở trạng thái chỉ đọc (CLOSED), vui lòng mở lại trước khi chỉnh sửa',
+        'Dự án đang ở trạng thái chỉ đọc, vui lòng mở lại trước khi chỉnh sửa',
       );
     }
 
@@ -460,7 +507,7 @@ export class ProjectRolesService {
     }
     if (roleDoc.isProtected) {
       throw new ConflictException(
-        'Không thể chỉnh sửa vai trò Chủ dự án (Owner) mặc định',
+        'Không thể chỉnh sửa vai trò Chủ dự án mặc định',
       );
     }
 
@@ -570,6 +617,7 @@ export class ProjectRolesService {
       PROJECT_PERMISSION.ACTIVITY_READ,
       PROJECT_PERMISSION.ANALYTICS_READ,
       PROJECT_PERMISSION.REPORT_READ,
+      PROJECT_PERMISSION.REPORT_READ_MEMBER,
     ]);
     return permissions.some((p) => !readOnly.has(p));
   }

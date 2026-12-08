@@ -133,23 +133,19 @@ test('DashboardModule integrates with CommonModule (AuthenticationGuard + Projec
     await app.listen(0, '127.0.0.1');
     const baseUrl = await app.getUrl();
 
-    // 1. Missing token -> 401
     const unauth = await fetch(`${baseUrl}/analytics/projects/project-ok/dashboard`);
     assert.equal(unauth.status, 401);
 
-    // 2. Spoofed x-user-id mismatching verified Bearer identity -> 401
     const spoofed = await fetch(`${baseUrl}/analytics/projects/project-ok/dashboard`, {
       headers: { Authorization: 'Bearer member-token', 'x-user-id': 'other-user' },
     });
     assert.equal(spoofed.status, 401);
 
-    // 3. Non-member project -> 403
     const forbidden = await fetch(`${baseUrl}/analytics/projects/project-forbidden/dashboard`, {
       headers: { Authorization: 'Bearer member-token', 'x-user-id': 'user-1' },
     });
     assert.equal(forbidden.status, 403);
 
-    // 4. Valid Gateway request (matching x-user-id) AND direct Bearer request (no x-user-id) -> 200 envelope
     for (const headers of [
       { Authorization: 'Bearer member-token', 'x-user-id': 'user-1' },
       { Authorization: 'Bearer member-token' },

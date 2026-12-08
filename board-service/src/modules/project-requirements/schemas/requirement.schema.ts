@@ -6,17 +6,11 @@ export type RequirementPriority = (typeof REQUIREMENT_PRIORITIES)[number];
 
 export type RequirementDocument = HydratedDocument<RequirementEntity>;
 
-/**
- * Yêu cầu dự án (mục 46). Collection `requirements` dùng chung với phần minh chứng
- * (requirements-evidence: liên kết minh chứng + nghiệm thu ghi vào `acceptance`).
- * Module này KHÔNG ghi `acceptance`; xóa là xóa mềm (`deletedAt`) như object-lookup đang đọc.
- */
 @Schema({ collection: 'requirements', timestamps: true })
 export class RequirementEntity {
   @Prop({ required: true, index: true, immutable: true })
   projectId!: string;
 
-  /** Mã hiển thị theo dự án: REQ-001, REQ-002… (không tái sử dụng sau khi xóa). */
   @Prop({ required: true, immutable: true })
   code!: string;
 
@@ -29,7 +23,6 @@ export class RequirementEntity {
   @Prop({ type: String, enum: REQUIREMENT_PRIORITIES, default: 'NONE' })
   priority!: RequirementPriority;
 
-  /** Do phần nghiệm thu (requirements-evidence) ghi; module này chỉ đọc. */
   @Prop({ type: MongooseSchema.Types.Mixed, default: null })
   acceptance!: { status?: string; comment?: string; acceptedBy?: string; acceptedAt?: Date } | null;
 

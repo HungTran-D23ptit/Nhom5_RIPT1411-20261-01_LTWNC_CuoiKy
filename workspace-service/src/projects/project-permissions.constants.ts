@@ -32,6 +32,7 @@ export const PROJECT_PERMISSION = {
   ACTIVITY_READ: 'activity.read',
   ANALYTICS_READ: 'analytics.read',
   REPORT_READ: 'report.read',
+  REPORT_READ_MEMBER: 'report.read.member',
   REPORT_MANAGE: 'report.manage',
 } as const;
 
@@ -231,6 +232,11 @@ export const PROJECT_PERMISSION_GROUPS: ProjectPermissionGroup[] = [
         code: PROJECT_PERMISSION.REPORT_READ,
         name: 'Xem & xuất báo cáo',
         description: 'Xem báo cáo đã công bố/được chia sẻ và xuất file',
+      },
+      {
+        code: PROJECT_PERMISSION.REPORT_READ_MEMBER,
+        name: 'Xem báo cáo cá nhân thành viên khác',
+        description: 'Xem và xuất báo cáo cá nhân đã công bố của mọi thành viên trong dự án',
       },
       {
         code: PROJECT_PERMISSION.REPORT_MANAGE,

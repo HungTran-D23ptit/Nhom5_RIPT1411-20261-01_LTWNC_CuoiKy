@@ -7,22 +7,12 @@ import { idFilter, idToString, projectIdFilter } from '../../../common/utils/id-
 const QUERY_TIMEOUT_MS = 1500;
 const INACTIVE_EVIDENCE_STATUSES = new Set(['WITHDRAWN', 'REPLACED']);
 
-/** Dữ liệu thô cho snapshot Báo cáo (analytics-service tự chuẩn hóa và tính toán). */
 export interface ReportSourcePayload {
   tasks: Document[];
   results: Document[];
   evidences: Document[];
 }
 
-/**
- * Nguồn dữ liệu cho Báo cáo (Assessment 60–76) qua API nội bộ, thay cho việc analytics đọc thẳng Work DB.
- * Chỉ đọc; trả đúng các trường snapshot cần:
- * - tasks: trạng thái, hạn, lịch sử gia hạn (mục 45), người phụ trách, ngày tạo, mức ưu tiên, mô tả, checklist;
- *   kèm `linkedRequirements` [{ code, title }]: yêu cầu dự án (mục 46) gắn qua minh chứng còn hiệu lực
- *   (`requirement_evidence_links`) hoặc gắn thẳng trên task; bỏ yêu cầu đã xóa.
- * - task_results: lần nộp PENDING/APPROVED và thời điểm duyệt.
- * - evidences: trạng thái minh chứng theo task (mục 63 — truy vết minh chứng).
- */
 @Injectable()
 export class ReportSourceService {
   constructor(@InjectConnection() private readonly connection: Connection) {}
@@ -74,7 +64,6 @@ export class ReportSourceService {
           maxTimeMS: QUERY_TIMEOUT_MS,
         })
         .toArray(),
-      // Liên kết yêu cầu – task – minh chứng (tạo khi nộp minh chứng có chọn yêu cầu).
       db
         .collection('requirement_evidence_links')
         .find({ projectId: project, taskId: taskFilter } as Filter<Document>, {
@@ -90,7 +79,6 @@ export class ReportSourceService {
         .map((evidence) => idToString(evidence._id)),
     );
 
-    // Yêu cầu của từng task = yêu cầu gắn thẳng trên task (nếu có) + yêu cầu qua minh chứng còn hiệu lực.
     const requirementIdsByTask = new Map<string, string[]>();
     const addRequirement = (taskId: string, requirementId: unknown) => {
       if (!requirementId) return;

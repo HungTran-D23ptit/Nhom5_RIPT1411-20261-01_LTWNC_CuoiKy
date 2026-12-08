@@ -16,22 +16,18 @@ async function bootstrap() {
     const logger = app.get(Logger);
     const expressApp = app.getHttpAdapter().getInstance();
 
-    // Basic configuration
     const appName = configService.getOrThrow<string>('app.name');
     const env = configService.getOrThrow<string>('app.env');
     const port = configService.getOrThrow<number>('app.http.port');
     const host = configService.getOrThrow<string>('app.http.host');
 
-    // CORS
     app.enableCors({
         origin: configService.get<string[]>('app.cors.origins', ['http://localhost:3000']),
         credentials: true,
     });
 
-    // Security
     app.use(helmet({ contentSecurityPolicy: env === 'production' ? undefined : false }));
 
-    // Validation
     app.useGlobalPipes(
         new ValidationPipe({
             transform: true,
@@ -40,7 +36,6 @@ async function bootstrap() {
         }),
     );
 
-    // API versioning
     if (configService.get<boolean>('app.versioning.enable')) {
         app.enableVersioning({
             type: VersioningType.URI,
@@ -49,7 +44,6 @@ async function bootstrap() {
         });
     }
 
-    // Basic health check
     expressApp.get('/', (_req: Request, res: Response) => {
         res.json({
             status: 'ok',
@@ -62,12 +56,10 @@ async function bootstrap() {
         res.json({ status: 'healthy', timestamp: new Date().toISOString() });
     });
 
-    // Swagger for development
     if (env !== 'production') {
         setupSwagger(app);
     }
 
-    // Graceful shutdown
     app.enableShutdownHooks();
 
     process.on('SIGTERM', () => {
@@ -80,7 +72,6 @@ async function bootstrap() {
         app.close();
     });
 
-    // Start server
     await app.listen(port, host);
 
     logger.log(`🚀 ${appName} started at http://${host}:${port}`);

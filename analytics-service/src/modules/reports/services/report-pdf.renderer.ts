@@ -3,12 +3,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isStatusColumn, toneOf } from './report-xlsx.renderer';
 
-/**
- * Trình dựng PDF dạng báo cáo (A4 dọc): khối tiêu đề, bảng thông tin, thẻ chỉ số,
- * biểu đồ (thanh ngang, thanh xếp chồng) có số "Hình n" + chú thích, bảng có kẻ khung,
- * tự sang trang và lặp lại dòng tiêu đề cột, chân trang "Trang x/y".
- */
-
 const FONT_DIR = join(__dirname, '../../../assets/fonts');
 let fontCache: { regular: string; bold: string } | null = null;
 function fonts() {
@@ -55,7 +49,6 @@ export interface TableColumn {
 
 export interface TableRow {
   cells: (string | number | null | undefined)[];
-  /** Dòng chú thích thêm, trải hết bề rộng bảng (ví dụ yêu cầu/ghi chú của task). */
   detail?: string;
 }
 
@@ -85,7 +78,6 @@ export class PdfReport {
     this.drawFooter();
   }
 
-  /** Chân trang vẽ NGAY khi tạo trang (trước nội dung) để thứ tự chữ khi trích xuất không chen vào giữa đoạn văn. */
   private drawFooter() {
     const page = this.doc.getNumberOfPages();
     this.doc.setDrawColor(PALETTE.line);
@@ -102,7 +94,6 @@ export class PdfReport {
     this.drawFooter();
   }
 
-  // ---------- primitives ----------
   private font(size: number, bold = false, color: string = PALETTE.text) {
     this.doc.setFont('NotoSans', bold ? 'bold' : 'normal');
     this.doc.setFontSize(size);
@@ -121,8 +112,6 @@ export class PdfReport {
     this.y += h;
   }
 
-  // ---------- blocks ----------
-  /** Khối tiêu đề trang đầu: dải màu, loại báo cáo, tên báo cáo, dòng mô tả (thành viên/kỳ báo cáo). */
   cover(kicker: string, title: string, subtitleLines: string[]) {
     const d = this.doc;
     d.setFillColor(PALETTE.primary);
@@ -151,7 +140,6 @@ export class PdfReport {
   }
 
   section(title: string) {
-    // Giữ tiêu đề mục đi cùng nội dung đầu tiên (không để tiêu đề "mồ côi" cuối trang).
     this.ensure(120);
     this.sectionNo += 1;
     this.y += 6;
@@ -171,7 +159,6 @@ export class PdfReport {
     this.font(size, false, opts.color ?? PALETTE.text);
     const lines = this.split(text, CONTENT_W - pad * 2);
     if (opts.box) {
-      // Giữ trọn hộp trên một trang nếu vừa; nếu dài hơn một trang thì vẽ theo từng đoạn vừa trang.
       const fullH = lines.length * lh + pad * 2;
       if (fullH <= BOTTOM - M && this.y + fullH > BOTTOM) this.newPage();
       let i = 0;
@@ -199,7 +186,6 @@ export class PdfReport {
     this.y += 2;
   }
 
-  /** Bảng 2 cột nhãn - giá trị (thông tin chung). */
   infoGrid(pairs: [string, string][]) {
     const colW = CONTENT_W / 2;
     const labelW = 108;
@@ -230,7 +216,6 @@ export class PdfReport {
     this.y += 12;
   }
 
-  /** Hàng thẻ chỉ số: nhãn nhỏ, số lớn, mô tả. */
   kpis(cards: { label: string; value: string; hint?: string; color?: string }[]) {
     const gap = 8;
     const w = (CONTENT_W - gap * (cards.length - 1)) / cards.length;
@@ -273,7 +258,6 @@ export class PdfReport {
     this.y += 12;
   }
 
-  /** Biểu đồ thanh ngang có trục chia, giá trị ở đầu thanh, chú thích Hình n. */
   barChart(title: string, caption: string, items: ChartItem[], opts: { unit?: string; max?: number } = {}) {
     const labelW = 150;
     const rowH = 20;
@@ -286,7 +270,6 @@ export class PdfReport {
     const step = niceStep(rawMax);
     const max = Math.ceil(rawMax / step) * step;
     const x0 = M + labelW;
-    // lưới + nhãn trục
     this.doc.setLineWidth(0.5);
     for (let v = 0; v <= max + 1e-9; v += step) {
       const x = x0 + (v / max) * chartW;
@@ -312,7 +295,6 @@ export class PdfReport {
     this.caption(caption, 'Hình');
   }
 
-  /** Thanh 100% xếp chồng (cơ cấu) + chú giải màu kèm số lượng và tỷ lệ. */
   stackedBar(title: string, caption: string, items: ChartItem[]) {
     const total = items.reduce((s, i) => s + i.value, 0);
     this.ensure(110);
@@ -333,7 +315,6 @@ export class PdfReport {
       }
       x += w;
     });
-    // chú giải
     let ly = top + h + 16;
     let lx = M;
     items.forEach((item) => {
@@ -354,7 +335,6 @@ export class PdfReport {
     this.caption(caption, 'Hình');
   }
 
-  /** Biểu đồ thanh xếp chồng theo từng đối tượng (ví dụ từng thành viên). */
   groupedStacked(title: string, caption: string, series: { label: string; color: string }[], rows: { label: string; values: number[] }[]) {
     const labelW = 150;
     const rowH = 22;
@@ -411,7 +391,6 @@ export class PdfReport {
     this.caption(caption, 'Hình');
   }
 
-  /** Bảng có khung, dòng tiêu đề nền xanh, kẻ sọc, tự sang trang (lặp tiêu đề), dòng chi tiết tùy chọn. */
   table(caption: string, columns: TableColumn[], rows: TableRow[]) {
     const totalWeight = columns.reduce((s, c) => s + c.weight, 0);
     const widths = columns.map((c) => (c.weight / totalWeight) * CONTENT_W);
@@ -466,7 +445,6 @@ export class PdfReport {
         cellLines[i]!.forEach((l, n) => this.doc.text(l, tx, this.y + pad + fs + n * lh - 1, { align }));
         x += widths[i]!;
       });
-      // khung ô
       this.doc.setDrawColor(PALETTE.border);
       this.doc.setLineWidth(0.5);
       x = M;
@@ -493,7 +471,6 @@ export class PdfReport {
     this.caption(caption, 'Bảng');
   }
 
-  /** Khối ký tên cuối báo cáo. */
   signature(dateText: string, roleLabel: string, nameLabel: string) {
     this.ensure(90);
     this.y += 10;

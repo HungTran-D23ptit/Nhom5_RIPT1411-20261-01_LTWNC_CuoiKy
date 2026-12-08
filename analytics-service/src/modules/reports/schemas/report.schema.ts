@@ -71,7 +71,6 @@ export const ApprovedSubmissionSnapshotSchema = SchemaFactory.createForClass(
   ApprovedSubmissionSnapshot,
 );
 
-/** Mục 63: dấu vết minh chứng của công việc, chụp tại thời điểm tạo/làm mới báo cáo. */
 @Schema({ _id: false })
 export class SnapshotTaskTrace {
   @Prop({ required: true, min: 0 })
@@ -336,7 +335,6 @@ export class ReportAuditEvent {
 
 export const ReportAuditEventSchema = SchemaFactory.createForClass(ReportAuditEvent);
 
-/** Mục 64: nhận xét của Owner cho từng thành viên trong báo cáo dự án. */
 @Schema({ _id: false })
 export class ReportMemberComment {
   @Prop({ required: true })

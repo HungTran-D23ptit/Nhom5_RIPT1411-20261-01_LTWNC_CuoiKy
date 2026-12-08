@@ -60,7 +60,6 @@ test('mapWorkTasks maps Board tasks + task_results without inventing timestamps'
     { multi: 'MULTIPLE_ASSIGNEES', nobody: 'UNASSIGNED', 'no-due': 'MISSING_DUE_DATE', weird: 'UNSUPPORTED_STATUS' },
   );
 
-  // Mapped tasks pass the strict validator and the late approved attempt scores 8 (30h late).
   const validated = validateSourceTasks(mapped);
   const overview = calculateOverview(validated);
   assert.equal(overview.total, 4);
@@ -94,13 +93,10 @@ test('submission due date is the one in effect at submission time (dueDateHistor
     ],
   );
   const byId = Object.fromEntries(tasks.map((t) => [t.id, t]));
-  // Gia hạn được duyệt (04/12) trước khi nộp (08/12): áp dụng hạn mới 10/12 -> đúng hạn.
   assert.equal(byId['ext-before'].approvedSubmission.dueAt, extended.toISOString());
-  // Gia hạn duyệt sau khi nộp (09/12): lần nộp 08/12 vẫn theo hạn cũ 05/12 -> trễ.
   assert.equal(byId['ext-after'].approvedSubmission.dueAt, original.toISOString());
   assert.equal(byId['ext-after'].dueAt, extended.toISOString(), 'current task due date stays the latest');
   assert.equal(byId['no-history'].approvedSubmission.dueAt, original.toISOString());
-  // Nộp 03/12 trước khi gia hạn: tính theo hạn cũ.
   assert.equal(byId.pending.currentSubmission.dueAt, original.toISOString());
 
   const overview = calculateOverview(validateSourceTasks(tasks));

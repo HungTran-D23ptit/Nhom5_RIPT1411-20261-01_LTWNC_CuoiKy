@@ -1,9 +1,6 @@
 name: Deploy
 
 on:
-  # Deployment to AWS is disabled; re-enable by uncommenting the push trigger below
-  # push:
-  #   branches: [main]
   workflow_dispatch:
     inputs:
       environment:
@@ -27,7 +24,7 @@ jobs:
     environment: ${{ github.event.inputs.environment || 'production' }}
 
     permissions:
-      id-token: write # OIDC token for AWS auth
+      id-token: write
       contents: read
 
     steps:

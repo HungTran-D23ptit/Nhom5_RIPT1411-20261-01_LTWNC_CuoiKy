@@ -94,7 +94,6 @@ export class TaskExtensionService {
     const decidedAt = new Date();
     const status = dto.decision === ExtensionDecision.APPROVED ? ExtensionStatus.APPROVED : ExtensionStatus.REJECTED;
 
-    // Khóa yêu cầu trước (PENDING -> quyết định) để hai Owner bấm cùng lúc không cùng đổi hạn.
     const decided = await this.requests
       .findOneAndUpdate(
         { _id: request._id, status: ExtensionStatus.PENDING },
@@ -115,7 +114,6 @@ export class TaskExtensionService {
       extensionRequestId: String(request._id),
     });
     if (!changed) {
-      // Hạn đã bị đổi (hoặc task bị xóa) sau khi xin: không ghi đè, hủy yêu cầu cũ.
       await this.requests.updateOne(
         { _id: request._id, status: ExtensionStatus.APPROVED },
         { $set: { status: ExtensionStatus.CANCELLED, decisionReason: DUE_DATE_CHANGED_REASON } },

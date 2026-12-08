@@ -25,11 +25,9 @@ interface InternalTasksResponse {
   data?: WorkProjectTask[];
 }
 
-/** Dữ liệu thô cho snapshot Báo cáo từ `GET /internal/projects/:projectId/report-source`. */
 export interface WorkReportSource {
   tasks: Record<string, unknown>[];
   results: Record<string, unknown>[];
-  /** `null` khi board không trả phần minh chứng (snapshot đánh dấu traceUnavailable). */
   evidences: Record<string, unknown>[] | null;
 }
 

@@ -16,9 +16,7 @@ export class AuthenticationGuard implements CanActivate {
     delete request.user;
     const match = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '');
     if (!match) throw new UnauthorizedException('A Bearer access token is required');
-    // Identity headers and caller-supplied userId never establish identity.
     const verified = await this.auth.verify(match[1]);
-    // Giữ token để hỏi quyền dự án ở workspace; không liệt kê (enumerable: false) để không bao giờ bị trả về trong JSON.
     request.user = Object.defineProperty({ ...verified }, 'authorization', {
       value: `Bearer ${match[1]}`,
       enumerable: false,

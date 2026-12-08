@@ -110,10 +110,6 @@ export class WorkspaceClient {
     return { role, permissions };
   }
 
-  /**
-   * Tên hiển thị của thành viên dự án (`GET /projects/:id/members`), dùng để ghi vào snapshot báo cáo.
-   * Chỉ để hiển thị: lỗi hay thiếu tên thì trả `{}` và giao diện/file xuất dùng mã người dùng.
-   */
   async getProjectMemberNames(projectId: string, authorization: string): Promise<Record<string, string>> {
     const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members`;
     try {
@@ -144,7 +140,6 @@ export class WorkspaceClient {
     }
   }
 
-  /** Tên dự án (`GET /projects/:id`) để in trên báo cáo; lỗi thì trả `undefined` (dùng mã dự án). */
   async getProjectName(projectId: string, authorization: string): Promise<string | undefined> {
     const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}`;
     try {

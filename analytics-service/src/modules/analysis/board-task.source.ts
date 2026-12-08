@@ -1,23 +1,6 @@
 import type { AnalysisTask, TaskPriority, TaskStatus, TaskTrace } from './analysis.calculator';
 import { TASK_PRIORITIES } from './analysis.calculator';
 
-/**
- * Adapter đọc dữ liệu thật của Board (Work DB `ptit_groupwork_work`) theo contract hiện có:
- * - `tasks`: { _id, projectId, title?, status?, priority?, dueDate?, dueDateHistory?, createdAt?, assigneeId?, assigneeIds?, cancelled?, deletedAt? }
- *   (board-service `TaskReferenceService` chuẩn hóa status thiếu thành `TODO`, nộp chuyển `REVIEW`, duyệt chuyển `DONE`).
- * - `task_results`: { taskId, projectId, attempt, submittedBy, status: PENDING | APPROVED | CHANGES_REQUESTED, review?: { reviewedAt }, createdAt }.
- *
- * Quy tắc đã chốt cho phân hệ Analytics:
- * - Mỗi task chỉ có MỘT người phụ trách. Task có nhiều hơn 1 người (hợp `assigneeId` + `assigneeIds`) hoặc chưa gán
- *   bị loại khỏi snapshot và ghi vào `dataQuality.sourceExcludedTasks` (không tự chọn người hộ).
- * - Hạn áp dụng của một lần nộp = hạn có hiệu lực TẠI THỜI ĐIỂM NỘP, dựng lại từ `dueDateHistory`
- *   (chốt với phần Task 30/11: sau khi tạo, hạn chỉ đổi qua luồng gia hạn đã duyệt và luôn ghi lịch sử).
- *   Gia hạn được duyệt SAU lúc nộp không áp dụng cho lần nộp đó. Task không có lịch sử = hạn chưa từng đổi.
- *   `dueHistoryUnavailable` luôn `false` với nguồn Board (giữ trường để tương thích snapshot cũ).
- * - Không suy diễn mốc thiếu: DONE không có lần nộp APPROVED thì không có `approvedSubmission`; `approvedAt` chỉ lấy từ
- *   `review.reviewedAt` tường minh.
- */
-
 export const SOURCE_EXCLUSION_REASONS = [
   'MULTIPLE_ASSIGNEES',
   'UNASSIGNED',
@@ -36,7 +19,6 @@ export interface SourceDataQuality {
   sourceExcludedCount: number;
   sourceExcludedTasks: SourceExcludedTask[];
   dueHistoryUnavailable: boolean;
-  /** `true` khi không đọc được minh chứng (mục 63) — snapshot vẫn tạo, chỉ thiếu dấu vết. */
   traceUnavailable?: boolean;
 }
 
@@ -58,7 +40,6 @@ export interface WorkTaskRecord {
   cancelled?: unknown;
   description?: unknown;
   checklistItems?: unknown;
-  /** Yêu cầu dự án liên kết (board đã tra sẵn mã + tên). */
   linkedRequirements?: unknown;
 }
 
@@ -102,16 +83,13 @@ export interface WorkTaskResultRecord {
   review?: { reviewedAt?: unknown } | null;
 }
 
-/** `evidences` (phần minh chứng của Phương Anh). */
 export interface WorkEvidenceRecord {
   taskId?: unknown;
   status?: unknown;
 }
 
-/** Minh chứng đã rút lại hoặc bị thay thế không còn hiệu lực nên không tính. */
 const ACTIVE_EVIDENCE_STATUSES = new Set(['SUBMITTED', 'NEEDS_SUPPLEMENT', 'APPROVED']);
 
-/** Mục 63: gom số minh chứng còn hiệu lực / đã duyệt theo từng task. */
 export function buildTaskTraces(evidences: readonly WorkEvidenceRecord[]): Map<string, TaskTrace> {
   const traces = new Map<string, TaskTrace>();
   const get = (taskId: string): TaskTrace => {
@@ -170,7 +148,6 @@ function toIso(value: unknown): string | undefined {
 }
 
 function normalizeStatus(value: unknown): TaskStatus | null {
-  // Board coi status thiếu là TODO (TaskReferenceService.normalizeStatus).
   if (value === undefined || value === null || value === '') return 'TODO';
   if (typeof value !== 'string') return null;
   return STATUS_MAP[value.trim().toUpperCase().replace(/[\s-]+/g, '_')] ?? null;
@@ -228,10 +205,6 @@ function parseDueHistory(value: unknown): DueChange[] {
   return changes.sort((a, b) => a.changedAtMs - b.changedAtMs);
 }
 
-/**
- * Hạn có hiệu lực tại `atIso`: bắt đầu từ hạn ban đầu (previousDueDate của lần đổi đầu tiên),
- * áp dụng lần lượt các lần đổi có `changedAt <= atIso`.
- */
 export function effectiveDueAt(currentDueAt: string, history: DueChange[], atIso: string): string {
   if (!history.length) return currentDueAt;
   const atMs = Date.parse(atIso);
@@ -246,7 +219,6 @@ export function effectiveDueAt(currentDueAt: string, history: DueChange[], atIso
 export function mapWorkTasks(
   rawTasks: readonly WorkTaskRecord[],
   rawResults: readonly WorkTaskResultRecord[],
-  /** Map dấu vết (mục 63); `null` = không đọc được (đánh dấu `traceUnavailable`); bỏ trống = không gắn dấu vết. */
   traces?: ReadonlyMap<string, TaskTrace> | null,
 ): TaskSourceResult {
   const resultsByTask = new Map<string, WorkTaskResultRecord[]>();

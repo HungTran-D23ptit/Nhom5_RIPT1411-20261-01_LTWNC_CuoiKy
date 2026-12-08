@@ -14,7 +14,6 @@ export class AuthClient {
     const base = this.config.getOrThrow<string>('AUTH_SERVICE_URL').replace(/\/$/, '');
     const timeout = this.config.getOrThrow<number>('AUTH_TIMEOUT_MS');
 
-    // Read-only verification: at most one retry for transport/temporary server errors.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeout);
@@ -36,7 +35,6 @@ export class AuthClient {
         }
 
         const body: unknown = await response.json();
-        // Auth's ResponseInterceptor returns { statusCode, message, timestamp, data }.
         if (!isRecord(body) || !isRecord(body.data)) {
           throw new ServiceUnavailableException('Invalid authentication service response');
         }

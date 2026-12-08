@@ -12,7 +12,6 @@ function parseTimeToSeconds(timeString: string, defaultValue: string): number {
 }
 
 export default registerAs('auth', (): IAuthConfig => {
-    // Validate required secrets
     const accessTokenSecret = process.env.ACCESS_TOKEN_SECRET_KEY;
     const refreshTokenSecret = process.env.REFRESH_TOKEN_SECRET_KEY;
 

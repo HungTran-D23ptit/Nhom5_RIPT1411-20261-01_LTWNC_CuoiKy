@@ -94,14 +94,6 @@ function compareChronological(a: LegacyReportHeader, b: LegacyReportHeader): num
   return toDocIdString(a._id).localeCompare(toDocIdString(b._id));
 }
 
-/**
- * Attempts to construct a strictly monotonic, collision-free positive integer version map
- * on a forest `orderedDocs` while pinning every entry in `keptVersions`.
- *
- * Uses backward upper-bound (deadline) propagation + forward Earliest-Deadline-First (EDF)
- * topological scheduling. Returns `null` if and only if `keptVersions` cannot coexist with
- * valid positive integer versions for all ancestors, siblings, and descendants.
- */
 function tryAssignWithKeptVersions(
   orderedDocs: readonly LegacyReportHeader[],
   orderIndexById: ReadonlyMap<string, number>,
@@ -196,15 +188,6 @@ function tryAssignWithKeptVersions(
   return assigned;
 }
 
-/**
- * Deterministically assigns positive integer versions within a single `(projectId, seriesId)` group:
- * 1. Fixed-point fast path: if all docs already have distinct positive integer versions and every
- *    in-series parent satisfies `version(parent) < version(child)`, keep all versions unchanged (including gaps).
- * 2. Maximal valid preservation: greedily test keeping existing integer versions in topological +
- *    chronological order; keep a version iff a complete valid assignment exists for the entire series.
- * 3. Forced conflict renumbering: any missing, duplicate, or ancestor-squeezed version (such as an
- *    unversioned parent whose child had `version=1`) receives the smallest unused integer `> version(parent)`.
- */
 function assignSeriesVersions(
   orderedDocs: readonly LegacyReportHeader[],
   rawParentInSeries: ReadonlyMap<string, string>,
@@ -214,7 +197,6 @@ function assignSeriesVersions(
     orderIndexById.set(toDocIdString(doc._id), idx);
   });
 
-  // Enforce strict DAG edges consistent with topological order (guards against corrupt legacy cycles).
   const parentInSeries = new Map<string, string>();
   const childrenInSeries = new Map<string, string[]>();
   for (const doc of orderedDocs) {
@@ -232,7 +214,6 @@ function assignSeriesVersions(
     }
   }
 
-  // 1. Fixed-point check: if every version is already valid, unique, and strictly monotonic along edges, keep as-is.
   const existingMap = new Map<string, number>();
   const seenExisting = new Set<number>();
   let allAlreadyValid = true;
@@ -256,7 +237,6 @@ function assignSeriesVersions(
     return existingMap;
   }
 
-  // 2. Greedily retain existing valid versions in topological/chronological priority order when feasible.
   const keptVersions = new Map<string, number>();
   const keptValues = new Set<number>();
 
@@ -290,10 +270,6 @@ function assignSeriesVersions(
   )!;
 }
 
-/**
- * Pure, deterministic, idempotent planner for backfilling legacy report documents.
- * Converges in a single pass (`planLegacyReportMigration(apply(H)).reportPatches.length === 0`).
- */
 export function planLegacyReportMigration(
   rawHeaders: readonly LegacyReportHeader[],
 ): LegacyReportMigrationPlan {
@@ -317,7 +293,6 @@ export function planLegacyReportMigration(
       docById.set(toDocIdString(doc._id), doc);
     }
 
-    // Build undirected adjacency across previousReportId links unless two docs already declare different explicit seriesIds.
     const neighbors = new Map<string, Set<string>>();
     for (const doc of projectDocs) {
       neighbors.set(toDocIdString(doc._id), new Set());
@@ -338,7 +313,6 @@ export function planLegacyReportMigration(
       neighbors.get(prevId)!.add(id);
     }
 
-    // Assign seriesId per connected lineage component for documents missing seriesId.
     const resolvedSeriesById = new Map<string, string>();
     const visited = new Set<string>();
 
@@ -383,7 +357,6 @@ export function planLegacyReportMigration(
       }
     }
 
-    // Group documents by resolved seriesId within this project.
     const bySeries = new Map<string, LegacyReportHeader[]>();
     for (const doc of sortedProjectDocs) {
       const seriesId = resolvedSeriesById.get(toDocIdString(doc._id))!;
@@ -417,7 +390,6 @@ export function planLegacyReportMigration(
         }
       }
 
-      // Deterministic Kahn topological order (tie-breaking chronologically).
       const orderedDocs: LegacyReportHeader[] = [];
       const ready = seriesDocs
         .filter((d) => inDegree.get(toDocIdString(d._id)) === 0)
@@ -504,12 +476,6 @@ export function planLegacyReportMigration(
   return { reportPatches, seriesHighWaterMarks };
 }
 
-/**
- * Orders report migration `updateOne` operations so an ALREADY-EXISTING unique index
- * `{ projectId: 1, seriesId: 1, version: 1 }` never experiences an intermediate `E11000`
- * duplicate-key collision (vacating occupied slots before moving into them, and breaking
- * closed permutation cycles via a temporary disjoint high version number).
- */
 export function buildCollisionFreeReportBulkOps(
   headers: readonly LegacyReportHeader[],
   reportPatches: readonly PlannedReportMigrationPatch[],
@@ -577,7 +543,6 @@ export function buildCollisionFreeReportBulkOps(
     }
   }
 
-  // Track how many uncompleted moving entries currently sit on each index slot.
   const slotOccupantCount = new Map<string, number>();
   for (const entry of moving) {
     slotOccupantCount.set(
@@ -618,7 +583,6 @@ export function buildCollisionFreeReportBulkOps(
     }
 
     if (!progressed && remaining > 0) {
-      // Closed swap cycle (e.g. parent 2->1 and child 1->2): move one entry to a guaranteed-free temp version first.
       const cycleEntry = moving.find((e) => !e.completed)!;
       nextTempVersion += 1;
       const tempSet: Record<string, unknown> = {
@@ -662,10 +626,6 @@ export class ReportsMigrationService implements OnModuleInit {
     await this.migrateAndSyncIndexes();
   }
 
-  /**
-   * Idempotently migrates legacy report documents safely (both before AND after the unique
-   * `{ projectId: 1, seriesId: 1, version: 1 }` index exists) and syncs durable series counters.
-   */
   async migrateAndSyncIndexes(): Promise<MigrationExecutionResult> {
     await this.seriesModel.createIndexes();
 
@@ -760,7 +720,6 @@ export class ReportsMigrationService implements OnModuleInit {
       await this.reconcileSeriesLocksOnStartup(headers);
     }
 
-    // If an older non-unique index with the same name exists, drop it before creating the unique index.
     try {
       const existingIndexes = await this.reportModel.collection.indexes();
       const existingSeriesIdx = existingIndexes.find(
@@ -770,7 +729,6 @@ export class ReportsMigrationService implements OnModuleInit {
         await this.reportModel.collection.dropIndex('projectId_1_seriesId_1_version_1');
       }
     } catch {
-      // Collection may not exist yet in a fresh database; createIndexes() below will create it cleanly.
     }
 
     await this.reportModel.createIndexes();
@@ -782,17 +740,6 @@ export class ReportsMigrationService implements OnModuleInit {
     };
   }
 
-  /**
-   * Reconciles leftover `ReportSeries` locks (`activeLinks`, `pendingDeletes`, `deletedReportIds`)
-   * on service startup against the actual persisted documents in `reports`:
-   *  - Note: persisted parent->child links in `reports` were ALREADY pushed into `activeLinks`
-   *    above (`linkSyncOps`) BEFORE any uncommitted `childReportId: null` reservation is removed,
-   *    so a child report inserted right before a crash keeps its parent continuously protected.
-   *  - Abandoned `childReportId: null` reservations where no child report was saved are removed.
-   *  - Leftover `pendingDeletes` entries check `reports`: if the report still exists, the pending
-   *    delete lock is released; if the report was already deleted, it is promoted to `deletedReportIds`.
-   *  - Stale `deletedReportIds` markers whose report document still exists in `reports` are cleared.
-   */
   private async reconcileSeriesLocksOnStartup(headers: LegacyReportHeader[]): Promise<void> {
     const existingReportIdsByProject = new Map<string, Set<string>>();
     for (const h of headers) {

@@ -324,7 +324,6 @@ test('refresh DRAFT updates snapshot atomically, increments revision without cha
   };
   const service = new ReportsService(repo, access, { tasks: async () => currentTasks });
 
-  // Source changes BEFORE refresh: existing stored snapshot must remain untouched!
   currentTasks = [
     { id: 't1', assigneeId: 'u1', status: 'DONE', dueAt: '2026-11-25T10:00:00Z' },
     { id: 't2', assigneeId: 'u2', status: 'IN_PROGRESS', dueAt: '2026-11-26T10:00:00Z' },
@@ -332,11 +331,9 @@ test('refresh DRAFT updates snapshot atomically, increments revision without cha
   const beforeRefresh = await service.detail('p', reportId, user);
   assert.equal(beforeRefresh.snapshot.tasks.length, 1);
 
-  // Stale revision fails with 409 without changing stored snapshot
   await assert.rejects(() => service.refresh('p', reportId, { revision: 99 }, user), (e) => e.status === 409);
   assert.equal(store.get(reportId).snapshot.tasks.length, 1);
 
-  // Source failure during refresh preserves old snapshot and aiStatus
   const brokenSourceService = new ReportsService(repo, access, {
     tasks: async () => {
       throw new Error('upstream down');
@@ -346,7 +343,6 @@ test('refresh DRAFT updates snapshot atomically, increments revision without cha
   assert.equal(store.get(reportId).snapshot.tasks.length, 1);
   assert.equal(store.get(reportId).aiStatus, 'SUCCEEDED');
 
-  // Valid refresh updates snapshot, increments revision 1->2, keeps version=1, resets aiStatus to PENDING
   const refreshed = await service.refresh('p', reportId, { revision: 1 }, user);
   assert.equal(refreshed.version, 1);
   assert.equal(refreshed.revision, 2);
@@ -355,7 +351,6 @@ test('refresh DRAFT updates snapshot atomically, increments revision without cha
   assert.equal(refreshed.auditEvents[0].action, 'REFRESH_SNAPSHOT');
   assert.equal(refreshed.auditEvents[0].changes.invalidatedAiStatus, 'SUCCEEDED');
 
-  // Non-DRAFT report cannot be refreshed
   store.get(reportId).status = 'FINALIZED';
   await assert.rejects(() => service.refresh('p', reportId, { revision: 2 }, user), (e) => e.status === 409);
 });
@@ -451,7 +446,6 @@ test('createVersion creates separate DRAFT v2 without mutating v1, strips viewer
   assert.deepEqual(v2.viewerGrants, []);
   assert.equal(v2.snapshot.tasks.length, 2);
 
-  // v1 remains untouched!
   const storedV1 = docs.get(reportId);
   assert.equal(storedV1.status, 'PUBLISHED');
   assert.equal(storedV1.revision, 3);
@@ -459,26 +453,22 @@ test('createVersion creates separate DRAFT v2 without mutating v1, strips viewer
   assert.deepEqual(storedV1.viewerGrants, ['viewer-1']);
   assert.equal(storedV1.aiStatus, 'SUCCEEDED');
 
-  // Stale expectedLatestVersion fails with 409
   await assert.rejects(
     () => ownerService.createVersion('p', reportId, { expectedLatestVersion: 1 }, { id: 'owner-1', accountRole: 'USER' }),
     (e) => e.status === 409,
   );
 
-  // Cross-project isolation: accessing reportId under wrong project returns 404
   await assert.rejects(
     () => ownerService.listVersions('other-project', reportId, { id: 'owner-1', accountRole: 'USER' }),
     (e) => e.status === 404,
   );
 
-  // Owner sees both v2 (DRAFT) and v1 (PUBLISHED)
   const ownerHistory = await ownerService.listVersions('p', reportId, { id: 'owner-1', accountRole: 'USER' });
   assert.deepEqual(
     ownerHistory.items.map((i) => i.version),
     [2, 1],
   );
 
-  // Viewer granted ONLY on v1 sees ONLY v1 in version history (draft v2 is hidden!)
   const viewerService = new ReportsService(
     repo,
     { resolve: async () => ({ mode: 'integrated', permissions: ['report.read.shared'] }) },
@@ -631,7 +621,6 @@ test('repository queries enforce projectId + DRAFT + revision atomically and blo
   });
   assert.equal(refreshed.aiStatus, 'PENDING');
 
-  // Referenced draft cannot be deleted (throws 409 with exact Vietnamese message before findOneAndDelete)
   childLookupResult = { _id: secondReportId, status: 'DRAFT' };
   await assert.rejects(
     () =>
@@ -644,7 +633,6 @@ test('repository queries enforce projectId + DRAFT + revision atomically and blo
   );
   assert.equal(capturedDeleteFilter, null);
 
-  // Leaf draft (no referencing child) deletes cleanly
   childLookupResult = null;
   const deleted = await repo.deleteDraftByRevision({
     reportId,
@@ -1025,7 +1013,6 @@ test('cannot delete any source draft referenced via previousReportId across DRAF
   };
   const service = new ReportsService(repo, access, source);
 
-  // Create v1 (DRAFT) -> edit draft only increments revision, never version!
   const v1 = await service.create('p', { type: 'PROJECT', title: 'Series Draft' }, user);
   const frozenV1BeforeChild = new Date('2026-11-25T09:00:00.000Z');
   await service.update('p', String(v1._id), { revision: 1, ownerComment: 'Draft note' }, user);
@@ -1034,7 +1021,6 @@ test('cannot delete any source draft referenced via previousReportId across DRAF
   assert.equal(v1Edited.version, 1);
   assert.equal(v1Edited.revision, 2);
 
-  // Create child v2 (DRAFT) from v1 -> v1 stays 100% immutable (revision, updatedAt, comment untouched)!
   const v2 = await service.createVersion('p', String(v1._id), { expectedLatestVersion: 1 }, user);
   assert.equal(v2.version, 2);
   assert.equal(v2.previousReportId, String(v1._id));
@@ -1042,40 +1028,34 @@ test('cannot delete any source draft referenced via previousReportId across DRAF
   assert.equal(reports.get(String(v1._id)).updatedAt, frozenV1BeforeChild);
   assert.equal(reports.get(String(v1._id)).ownerComment, 'Draft note');
 
-  // 1. Child v2 is DRAFT -> deleting source v1 MUST fail with 409 and exact Vietnamese message!
   await assert.rejects(
     () => service.remove('p', String(v1._id), 2, user),
     (e) => e.status === 409 && e.message === REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
   );
   assert.equal(reports.has(String(v1._id)), true);
 
-  // 2. Child v2 is FINALIZED -> deleting source v1 MUST STILL fail with 409 and exact message!
   reports.get(String(v2._id)).status = 'FINALIZED';
   await assert.rejects(
     () => service.remove('p', String(v1._id), 2, user),
     (e) => e.status === 409 && e.message === REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
   );
 
-  // 3. Child v2 is PUBLISHED -> deleting source v1 MUST STILL fail with 409 and exact message!
   reports.get(String(v2._id)).status = 'PUBLISHED';
   await assert.rejects(
     () => service.remove('p', String(v1._id), 2, user),
     (e) => e.status === 409 && e.message === REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
   );
 
-  // Create leaf draft v3 from PUBLISHED v2 -> v3 has no children so only v3 can be deleted
   const v3 = await service.createVersion('p', String(v2._id), { expectedLatestVersion: 2 }, user);
   assert.equal(v3.version, 3);
   assert.equal(v3.previousReportId, String(v2._id));
 
-  // Stale revision on leaf draft v3 fails with 409 without deleting v3
   await assert.rejects(
     () => service.remove('p', String(v3._id), 99, user),
     (e) => e.status === 409,
   );
   assert.equal(reports.has(String(v3._id)), true);
 
-  // Valid delete on leaf draft v3 succeeds, durable counter keeps 3 so next version is v4!
   await service.remove('p', String(v3._id), 1, user);
   assert.equal(reports.has(String(v3._id)), false);
 
@@ -1090,7 +1070,6 @@ test('cannot delete any source draft referenced via previousReportId across DRAF
   assert.equal(v4.version, 4);
   assert.equal(v4.previousReportId, String(v2._id));
 
-  // Separate series s2: if leaf v2_s2 (DRAFT) is deleted, parent v1_s2 (DRAFT) has no remaining child and CAN be deleted!
   const s2v1 = await service.create('p', { type: 'PROJECT', title: 'Series 2' }, user);
   const s2v2 = await service.createVersion('p', String(s2v1._id), { expectedLatestVersion: 1 }, user);
   await assert.rejects(
@@ -1130,7 +1109,6 @@ test('concurrent createVersion and delete on the same source draft never produce
 
   const v1 = await service.create('p', { type: 'PROJECT', title: 'Concurrent Series' }, user);
 
-  // 1. Concurrent createVersion without expectedLatestVersion allocates distinct monotonic versions 2, 3, 4
   const concurrentCreated = await Promise.all([
     service.createVersion('p', String(v1._id), {}, user),
     service.createVersion('p', String(v1._id), {}, user),
@@ -1141,7 +1119,6 @@ test('concurrent createVersion and delete on the same source draft never produce
     [2, 3, 4],
   );
 
-  // 2. Concurrent createVersion WITH same expectedLatestVersion: 4 -> exactly 1 succeeds (v5), 2 fail with 409
   const settledExpected = await Promise.allSettled([
     service.createVersion('p', String(v1._id), { expectedLatestVersion: 4 }, user),
     service.createVersion('p', String(v1._id), { expectedLatestVersion: 4 }, user),
@@ -1154,10 +1131,8 @@ test('concurrent createVersion and delete on the same source draft never produce
   assert.equal(rejected.length, 2);
   assert.ok(rejected.every((r) => r.reason.status === 409));
 
-  const leafA = fulfilled[0].value; // v5 (currently leaf)
+  const leafA = fulfilled[0].value;
 
-  // 3. Race Direction A: createVersion(leafA) reserves parent in ReportSeries BEFORE reportModel.create inserts v6;
-  // while reportModel.create is paused in flight, remove(leafA) runs concurrently -> remove(leafA) MUST fail with 409!
   let releaseCreate;
   let notifyInCreate;
   const enteredCreate = new Promise((r) => {
@@ -1188,9 +1163,6 @@ test('concurrent createVersion and delete on the same source draft never produce
   assert.equal(v6.previousReportId, String(leafA._id));
   assert.equal(reports.has(String(leafA._id)), true);
 
-  // 4. Race Direction B: createVersion(v6) reads baseReport=v6 and pauses in snapshot capture;
-  // remove(v6) acquires deletedReportIds lock and pauses right BEFORE reportModel.findOneAndDelete(v6) removes v6!
-  // Even BEFORE v6 is physically removed from reports, createVersion(v6) MUST be blocked by deletedReportIds (409)!
   let releaseSnapshot;
   let notifySnapshot;
   const enteredSnapshot = new Promise((r) => {
@@ -1221,7 +1193,6 @@ test('concurrent createVersion and delete on the same source draft never produce
   const deletingV6 = service.remove('p', String(v6._id), 1, user);
   await enteredBeforePhysicalDelete;
 
-  // Release createVersion while v6 is STILL physically in reports map, but locked in ReportSeries.deletedReportIds!
   snapshotBarrier = null;
   releaseSnapshot();
 
@@ -1236,7 +1207,6 @@ test('concurrent createVersion and delete on the same source draft never produce
   assert.equal(delV6Res.deleted, true);
   assert.equal(reports.has(String(v6._id)), false);
 
-  // Verify ZERO report in the entire store points to deleted v6!
   for (const doc of reports.values()) {
     assert.notEqual(doc.previousReportId, String(v6._id));
   }
@@ -1258,7 +1228,6 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
 
   const preservedTimestamp = new Date('2026-11-20T08:00:00.000Z');
   const rawDocs = [
-    // Chained legacy reports missing seriesId & version (with ObjectId previousReportId on mid!)
     {
       _id: rootId,
       projectId: 'demo-analytics',
@@ -1276,7 +1245,7 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
     {
       _id: midId,
       projectId: 'demo-analytics',
-      previousReportId: rootId, // BSON ObjectId legacy reference
+      previousReportId: rootId,
       type: 'PROJECT',
       title: 'Legacy Chain v2',
       status: 'PUBLISHED',
@@ -1301,7 +1270,6 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
       createdAt: new Date('2026-11-22T08:00:00.000Z'),
       updatedAt: preservedTimestamp,
     },
-    // Two standalone legacy reports in the SAME project missing seriesId & version (would collide on null/null if unique index ran first!)
     {
       _id: standaloneAId,
       projectId: 'demo-analytics',
@@ -1328,7 +1296,6 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
       createdAt: new Date('2026-11-24T08:00:00.000Z'),
       updatedAt: preservedTimestamp,
     },
-    // Pre-index duplicate (projectId, seriesId, version: 1)
     {
       _id: dupAId,
       projectId: 'demo-analytics',
@@ -1360,7 +1327,6 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
   ];
 
   const seriesStore = new Map([
-    // Pre-existing higher water mark (e.g. v4, v5 were deleted earlier) must NOT be lowered by migration!
     [`demo-analytics::${standaloneAId.toHexString()}`, { projectId: 'demo-analytics', seriesId: standaloneAId.toHexString(), lastVersion: 5 }],
   ]);
 
@@ -1403,7 +1369,6 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
     },
     createIndexes: async () => {
       callOrder.push('reports.createIndexes');
-      // Verify unique { projectId, seriesId, version } invariant across ALL docs at the moment createIndexes runs!
       const seenKeys = new Set();
       for (const d of rawDocs) {
         assert.equal(typeof d.seriesId, 'string');
@@ -1456,7 +1421,6 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
 
   const migration = new ReportsMigrationService(fakeReportModel, fakeSeriesModel);
 
-  // Run 1: migrates legacy docs BEFORE building unique index
   const firstRun = await migration.migrateAndSyncIndexes();
   assert.equal(firstRun.scannedReportsCount, 7);
   assert.equal(firstRun.modifiedReportsCount, 6);
@@ -1468,7 +1432,6 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
     'reports.createIndexes',
   ]);
 
-  // Verify full history of chained legacy reports
   const migratedRoot = rawDocs.find((d) => d._id === rootId);
   const migratedMid = rawDocs.find((d) => d._id === midId);
   const migratedLeaf = rawDocs.find((d) => d._id === leafId);
@@ -1480,23 +1443,19 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
   assert.equal(migratedMid.previousReportId, rootId.toHexString());
   assert.equal(migratedLeaf.previousReportId, midId.toHexString());
   assert.equal(migratedRoot.snapshot.scope, 'ALL');
-  // Business fields & timestamps are 100% preserved
   assert.equal(migratedRoot.ownerComment, 'Root comment preserved');
   assert.equal(migratedRoot.updatedAt, preservedTimestamp);
   assert.equal(migratedRoot.auditEvents.length, 1);
   assert.equal(rawDocs.length, 7);
 
-  // Verify pre-index duplicates resolved without data loss
   const migratedDupA = rawDocs.find((d) => d._id === dupAId);
   const migratedDupB = rawDocs.find((d) => d._id === dupBId);
   assert.deepEqual([migratedDupA.version, migratedDupB.version], [1, 2]);
 
-  // Verify series high-water marks (including never lowering existing higher water mark 5)
   assert.equal(seriesStore.get(`demo-analytics::${rootId.toHexString()}`).lastVersion, 3);
   assert.equal(seriesStore.get(`demo-analytics::${standaloneAId.toHexString()}`).lastVersion, 5);
   assert.equal(seriesStore.get('demo-analytics::dup-series').lastVersion, 2);
 
-  // Run 2: strictly idempotent (zero report documents modified!)
   const secondRun = await migration.migrateAndSyncIndexes();
   assert.equal(secondRun.scannedReportsCount, 7);
   assert.equal(secondRun.modifiedReportsCount, 0);
@@ -1504,7 +1463,6 @@ test('ReportsMigrationService idempotently backfills legacy reports before uniqu
 });
 
 test('planLegacyReportMigration regression: parent missing version + child version=1, partial multi-level chains, gaps, duplicates, and live unique index collision-free bulkWrite', async () => {
-  // 1. Codex reproduction: parent missing version, child has version=1 in same projectId & seriesId
   const codexDocs = [
     {
       _id: '6748e1a2b3c4d5e6f7a8c001',
@@ -1525,7 +1483,6 @@ test('planLegacyReportMigration regression: parent missing version + child versi
     },
   ];
 
-  // Simulate live MongoDB with UNIQUE index { projectId, seriesId, version } ALREADY active!
   const applyOpsWithActiveUniqueIndex = (docs, patches) => {
     const ops = buildCollisionFreeReportBulkOps(docs, patches);
     const assertUniqueIndexInvariant = (stepLabel) => {
@@ -1555,11 +1512,9 @@ test('planLegacyReportMigration regression: parent missing version + child versi
   assert.equal(codexDocs[0].version, 1, 'Parent must get version=1');
   assert.equal(codexDocs[1].version, 2, 'Child must be renumbered to version=2 (> parent)');
 
-  // Run 2 on Codex scenario MUST produce 0 patches!
   const codexPlan2 = planLegacyReportMigration(codexDocs);
   assert.equal(codexPlan2.reportPatches.length, 0);
 
-  // 2. Parent missing version, child has valid version >= 2 (gap preserved!)
   const preservedChildDocs = [
     {
       _id: '6748e1a2b3c4d5e6f7a8c011',
@@ -1588,7 +1543,6 @@ test('planLegacyReportMigration regression: parent missing version + child versi
   );
   assert.equal(planLegacyReportMigration(preservedChildDocs).reportPatches.length, 0);
 
-  // 3. Multi-level partially converted chain + duplicate + version gap + inverted swap on live unique index
   const multiChainDocs = [
     {
       _id: 'm1',
@@ -1602,7 +1556,7 @@ test('planLegacyReportMigration regression: parent missing version + child versi
       _id: 'm2',
       projectId: 'p1',
       seriesId: 's-multi',
-      version: 1, // Squeezed by unversioned parent m1 -> forced to renumber
+      version: 1,
       previousReportId: 'm1',
       createdAt: '2026-11-20T02:00:00Z',
       snapshot: { scope: 'ALL' },
@@ -1619,7 +1573,7 @@ test('planLegacyReportMigration regression: parent missing version + child versi
       _id: 'm4',
       projectId: 'p1',
       seriesId: 's-multi',
-      version: 6, // Valid version with gap -> MUST BE PRESERVED!
+      version: 6,
       previousReportId: 'm3',
       createdAt: '2026-11-20T04:00:00Z',
       snapshot: { scope: 'ALL' },
@@ -1628,7 +1582,7 @@ test('planLegacyReportMigration regression: parent missing version + child versi
       _id: 'm5',
       projectId: 'p1',
       seriesId: 's-multi',
-      version: 6, // Duplicate of m4 -> renumbered to 7
+      version: 6,
       previousReportId: 'm4',
       createdAt: '2026-11-20T05:00:00Z',
       snapshot: { scope: 'ALL' },
@@ -1644,7 +1598,6 @@ test('planLegacyReportMigration regression: parent missing version + child versi
   );
   assert.equal(planLegacyReportMigration(multiChainDocs).reportPatches.length, 0);
 
-  // 4. Inverted existing versions (parent had v2, child had v1): planner preserves parent's valid v2 and renumbers child to v3 (only 1 doc modified), and direct swap patches also execute without E11000 on an active unique index!
   const invertedDocs = [
     {
       _id: 'inv-parent',
@@ -1674,7 +1627,6 @@ test('planLegacyReportMigration regression: parent missing version + child versi
   );
   assert.equal(planLegacyReportMigration(invertedDocs).reportPatches.length, 0);
 
-  // Direct 2<->1 closed swap cycle on an active unique index also executes without E11000
   const swapDocs = [
     {
       _id: 'swap-parent',
@@ -1702,7 +1654,6 @@ test('planLegacyReportMigration regression: parent missing version + child versi
     [1, 2],
   );
 
-  // 5. Series with existing version gaps (v1 -> v3 -> v7) emits 0 patches on first run
   const gappedDocs = [
     { _id: 'g1', projectId: 'p1', seriesId: 's-gap', version: 1, previousReportId: null, snapshot: { scope: 'ALL' } },
     { _id: 'g2', projectId: 'p1', seriesId: 's-gap', version: 3, previousReportId: 'g1', snapshot: { scope: 'ALL' } },
@@ -1729,7 +1680,6 @@ test('FINALIZED and PUBLISHED reports are strictly immutable and ancestor drafts
   };
   const service = new ReportsService(repo, access, source);
 
-  // Build chain: v1 (DRAFT) <- v2 (FINALIZED) <- v3 (DRAFT) <- v4 (PUBLISHED) <- v5 (DRAFT)
   const v1 = await service.create('p', { type: 'PROJECT', title: 'Immutable Check' }, user);
   const v2 = await service.createVersion('p', String(v1._id), { expectedLatestVersion: 1 }, user);
   const v3 = await service.createVersion('p', String(v2._id), { expectedLatestVersion: 2 }, user);
@@ -1749,7 +1699,6 @@ test('FINALIZED and PUBLISHED reports are strictly immutable and ancestor drafts
   reports.get(String(v4._id)).ownerComment = 'Locked published comment';
   reports.get(String(v4._id)).updatedAt = frozenV4Time;
 
-  // 1. FINALIZED & PUBLISHED reject update, refresh, and delete with 409 without mutating anything
   for (const locked of [v2, v4]) {
     const id = String(locked._id);
     await assert.rejects(() => service.update('p', id, { revision: 1, ownerComment: 'Mutate' }, user), (e) => e.status === 409);
@@ -1761,8 +1710,6 @@ test('FINALIZED and PUBLISHED reports are strictly immutable and ancestor drafts
   assert.equal(reports.get(String(v4._id)).ownerComment, 'Locked published comment');
   assert.equal(reports.get(String(v4._id)).updatedAt, frozenV4Time);
 
-  // 2. Deleting ancestor DRAFT v1 (referenced by FINALIZED v2) or middle DRAFT v3 (referenced by PUBLISHED v4)
-  // MUST fail with 409 and exact message; v1, v2, v3, v4 remain 100% intact and immutable!
   await assert.rejects(
     () => service.remove('p', String(v1._id), 1, user),
     (e) => e.status === 409 && e.message === REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
@@ -1778,7 +1725,6 @@ test('FINALIZED and PUBLISHED reports are strictly immutable and ancestor drafts
   assert.equal(reports.get(String(v4._id)).previousReportId, String(v3._id));
   assert.equal(reports.get(String(v4._id)).updatedAt, frozenV4Time);
 
-  // Leaf DRAFT v5 CAN be deleted cleanly, and creating v6 from PUBLISHED v4 does not mutate v4!
   await service.remove('p', String(v5._id), 1, user);
   assert.equal(reports.has(String(v5._id)), false);
 
@@ -1882,8 +1828,6 @@ test('delete lock recovery (Codex reproduction): findOneAndDelete mid-step error
   };
   const service = new ReportsService(repo, access, source);
 
-  // 1. Codex reproduction: findOneAndDelete throws BEFORE deleting document -> report still exists,
-  // lock is reconciled & released, and immediate retry of remove() succeeds!
   const v1 = await service.create('p', { type: 'PROJECT', title: 'Delete Mid-Step Error' }, user);
   const v1Id = String(v1._id);
 
@@ -1900,19 +1844,16 @@ test('delete lock recovery (Codex reproduction): findOneAndDelete mid-step error
     (e) => e.message.includes('Transient MongoDB write error'),
   );
 
-  // Report still exists in `reports`, and neither `deletedReportIds` nor `pendingDeletes` retains a stuck marker!
   assert.equal(reports.has(v1Id), true);
   const seriesAfterErr = series.get(`p::${v1.seriesId}`);
   assert.deepEqual(seriesAfterErr.deletedReportIds, []);
   assert.deepEqual(seriesAfterErr.pendingDeletes, []);
 
-  // Immediate retry of remove() succeeds!
   const retryDel = await service.remove('p', v1Id, 1, user);
   assert.equal(retryDel.deleted, true);
   assert.equal(reports.has(v1Id), false);
   assert.deepEqual(series.get(`p::${v1.seriesId}`).deletedReportIds, [v1Id]);
 
-  // 2. Same mid-step findOneAndDelete error on a second report -> createVersion() on that surviving report ALSO succeeds!
   const b1 = await service.create('p', { type: 'PROJECT', title: 'Surviving Source After Delete Error' }, user);
   const b1Id = String(b1._id);
   failDeleteOnce = true;
@@ -1926,16 +1867,12 @@ test('delete lock recovery (Codex reproduction): findOneAndDelete mid-step error
   assert.equal(b2.version, 2);
   assert.equal(b2.previousReportId, b1Id);
 
-  // 3. Pre-existing legacy stuck `deletedReportIds` marker on a physically existing leaf draft:
-  // Reconciles against `reports` and heals both createVersion and remove retries!
   const b2Id = String(b2._id);
   series.get(`p::${b1.seriesId}`).deletedReportIds.push(b2Id);
   const delHealedLeaf = await service.remove('p', b2Id, 1, user);
   assert.equal(delHealedLeaf.deleted, true);
   assert.equal(reports.has(b2Id), false);
 
-  // 4. Ambiguous network timeout AFTER MongoDB physically removed the document in findOneAndDelete:
-  // Reconciliation verifies document is ABSENT from `reports` and finalizes `deletedReportIds` (never falsely unlocks!).
   const c1 = await service.create('p', { type: 'PROJECT', title: 'Ambiguous Timeout Delete' }, user);
   const c1Id = String(c1._id);
   hooks.afterReportFindOneAndDeleteRemoved = async () => {
@@ -1983,8 +1920,6 @@ test('complete MongoDB outage & service restart recovery for delete locks: never
   const d1 = await service.create('p', { type: 'PROJECT', title: 'Outage Recovery Draft' }, user);
   const d1Id = String(d1._id);
 
-  // Simulate complete Mongo outage right after `pendingDeletes` lock is acquired:
-  // BOTH findOneAndDelete AND the reconciliation findOne inside `catch` fail!
   let mongoDown = false;
   hooks.beforeReportFindOneAndDelete = async () => {
     mongoDown = true;
@@ -2001,7 +1936,6 @@ test('complete MongoDB outage & service restart recovery for delete locks: never
     (e) => e.message.includes('MongoServerSelectionError'),
   );
 
-  // Mongo reconnects 1 second later (t + 1s < 10s lease), while `pendingDeletes` still holds the lock:
   mongoDown = false;
   hooks.beforeReportFindOneAndDelete = null;
   hooks.onReportFindOne = null;
@@ -2009,8 +1943,6 @@ test('complete MongoDB outage & service restart recovery for delete locks: never
 
   assert.equal(series.get(`p::${d1.seriesId}`).pendingDeletes.length, 1);
 
-  // SAFETY PROOF ("không gỡ khóa mù làm mất bảo vệ race"):
-  // While the lease is STILL ACTIVE (1s < 10s), neither createVersion nor another remove may blindly strip it!
   await assert.rejects(
     () => service.createVersion('p', d1Id, {}, user),
     (e) => e.status === 409,
@@ -2021,7 +1953,6 @@ test('complete MongoDB outage & service restart recovery for delete locks: never
   );
   assert.equal(series.get(`p::${d1.seriesId}`).pendingDeletes.length, 1);
 
-  // Case A: Lease expires (t + 11s >= 10s) -> retry reconciles actual `reports` state, releases expired lock, and deletes d1!
   fakeNow += 10_000;
   const delAfterLease = await service.remove('p', d1Id, 1, user);
   assert.equal(delAfterLease.deleted, true);
@@ -2029,13 +1960,10 @@ test('complete MongoDB outage & service restart recovery for delete locks: never
   assert.deepEqual(series.get(`p::${d1.seriesId}`).pendingDeletes, []);
   assert.deepEqual(series.get(`p::${d1.seriesId}`).deletedReportIds, [d1Id]);
 
-  // Case B: Process crashes/restarts BEFORE lease expires (at t + 1s):
-  // Startup `ReportsMigrationService.migrateAndSyncIndexes()` reconciles both surviving and already-deleted pendingDeletes!
   const rRoot = await service.create('p', { type: 'PROJECT', title: 'Restart Root' }, user);
   const rLeaf = await service.createVersion('p', String(rRoot._id), { expectedLatestVersion: 1 }, user);
   const rSurviving = await service.create('p', { type: 'PROJECT', title: 'Restart Surviving' }, user);
 
-  // Simulate crash 1: rSurviving crashed BEFORE physical delete (report still in `reports`, unexpired pendingDeletes)
   series.get(`p::${rSurviving.seriesId}`).pendingDeletes.push({
     lockId: 'crash-lock-surviving',
     reportId: String(rSurviving._id),
@@ -2043,7 +1971,6 @@ test('complete MongoDB outage & service restart recovery for delete locks: never
     expiresAt: new Date(fakeNow + 10_000),
   });
 
-  // Simulate crash 2: rLeaf crashed AFTER physical delete from `reports` (report gone, pendingDeletes + child activeLink left behind!)
   reports.delete(String(rLeaf._id));
   series.get(`p::${rRoot.seriesId}`).pendingDeletes.push({
     lockId: 'crash-lock-deleted-leaf',
@@ -2052,17 +1979,14 @@ test('complete MongoDB outage & service restart recovery for delete locks: never
     expiresAt: new Date(fakeNow + 10_000),
   });
 
-  // Reboot service 1s later (well before 10s lease expires) -> `ReportsMigrationService` reconciles actual DB state!
   fakeNow += 1_000;
   const migrationOnBoot = new ReportsMigrationService(reportModel, seriesModel);
   await migrationOnBoot.migrateAndSyncIndexes();
 
-  // rSurviving's stale pendingDelete was cleared -> immediate delete succeeds!
   assert.deepEqual(series.get(`p::${rSurviving.seriesId}`).pendingDeletes, []);
   const delAfterBoot = await service.remove('p', String(rSurviving._id), 1, user);
   assert.equal(delAfterBoot.deleted, true);
 
-  // rLeaf's completed delete was promoted to deletedReportIds AND its child activeLink was cleaned -> rRoot can now be deleted!
   assert.deepEqual(series.get(`p::${rRoot.seriesId}`).pendingDeletes, []);
   assert.deepEqual(series.get(`p::${rRoot.seriesId}`).deletedReportIds, [String(rLeaf._id)]);
   assert.deepEqual(series.get(`p::${rRoot.seriesId}`).activeLinks, []);
@@ -2098,8 +2022,6 @@ test('abandoned createVersion reservation recovery: mid-step create error, crash
   const serviceA = new ReportsService(repoPodA, access, source);
   const serviceB = new ReportsService(repoPodB, access, source);
 
-  // 1. Mid-step error BEFORE child report is inserted:
-  // Reservation is reconciled & released, durable `lastVersion` stays monotonic (not reused), and parent can be deleted!
   const p1 = await serviceA.create('p', { type: 'PROJECT', title: 'Reservation Error Parent' }, user);
   const p1Id = String(p1._id);
 
@@ -2117,19 +2039,15 @@ test('abandoned createVersion reservation recovery: mid-step create error, crash
   );
   hooks.beforeReportCreate = null;
 
-  // Reservation must be cleaned up immediately after verifying child v2 does NOT exist in `reports`
   assert.deepEqual(series.get(`p::${p1.seriesId}`).activeLinks, []);
   assert.equal(series.get(`p::${p1.seriesId}`).lastVersion, 2, 'Allocated v2 must not be reused');
 
-  // Retrying createVersion gets v3; deleting leaf v3 then deleting p1 both succeed cleanly!
   const v3 = await serviceA.createVersion('p', p1Id, { expectedLatestVersion: 2 }, user);
   assert.equal(v3.version, 3);
   await serviceA.remove('p', String(v3._id), 1, user);
   const delP1 = await serviceA.remove('p', p1Id, 1, user);
   assert.equal(delP1.deleted, true);
 
-  // 2. Ambiguous timeout AFTER child report WAS inserted into `reports`:
-  // Reconciliation finds persisted child and commits `childReportId` instead of pulling -> parent delete STILL blocked with 409!
   const p2 = await serviceA.create('p', { type: 'PROJECT', title: 'Ambiguous Create Timeout Parent' }, user);
   const p2Id = String(p2._id);
 
@@ -2145,17 +2063,14 @@ test('abandoned createVersion reservation recovery: mid-step create error, crash
   );
   hooks.afterReportCreateInsert = null;
 
-  // Because child WAS saved in `reports`, reconciliation committed the link -> parent p2 CANNOT be deleted!
   await assert.rejects(
     () => serviceA.remove('p', p2Id, 1, user),
     (e) => e.status === 409 && e.message === REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
   );
 
-  // 3. Multi-instance live race protection + abandoned reservation recovery (lease expiry & restart):
   const p3 = await serviceA.create('p', { type: 'PROJECT', title: 'Crash Reservation Parent' }, user);
   const p3Id = String(p3._id);
 
-  // Pod A allocates reservation in `ReportSeries` (simulating process crash/pause before `create()` runs)
   const alloc = await repoPodA.allocateNextVersionInSeries({
     projectId: 'p',
     seriesId: p3.seriesId,
@@ -2166,8 +2081,6 @@ test('abandoned createVersion reservation recovery: mid-step create error, crash
   assert.equal(alloc.version, 2);
   assert.ok(alloc.reservationLinkId);
 
-  // SAFETY PROOF: 2 seconds later (< 10s lease), DIFFERENT pod `serviceB` tries to delete p3 ->
-  // MUST NOT steal Pod A's unexpired reservation, MUST block with 409 exact message!
   fakeNow += 2_000;
   await assert.rejects(
     () => serviceB.remove('p', p3Id, 1, user),
@@ -2175,15 +2088,11 @@ test('abandoned createVersion reservation recovery: mid-step create error, crash
   );
   assert.equal(series.get(`p::${p3.seriesId}`).activeLinks.length, 1);
 
-  // Advance clock past lease expiry (t + 11s >= 10s) -> Pod B retries delete ->
-  // reconciles against `reports`, sees no child was created, clears abandoned reservation, and deletes p3!
   fakeNow += 9_000;
   const delP3AfterExpiry = await serviceB.remove('p', p3Id, 1, user);
   assert.equal(delP3AfterExpiry.deleted, true);
   assert.equal(reports.has(p3Id), false);
 
-  // If zombie Pod A later wakes up and attempts `repoPodA.create(..., alloc.reservationLinkId)` after p3 was deleted,
-  // it MUST fail with 409 and MUST NOT insert an orphan child pointing to deleted p3!
   await assert.rejects(
     () =>
       repoPodA.create(
@@ -2205,7 +2114,6 @@ test('abandoned createVersion reservation recovery: mid-step create error, crash
     assert.notEqual(doc.previousReportId, p3Id);
   }
 
-  // 4. Service restart recovery (before lease expires) for BOTH crash-before-insert AND crash-after-insert:
   const pBeforeInsert = await serviceA.create('p', { type: 'PROJECT', title: 'Restart Before Insert' }, user);
   const pAfterInsert = await serviceA.create('p', { type: 'PROJECT', title: 'Restart After Insert' }, user);
 
@@ -2222,7 +2130,6 @@ test('abandoned createVersion reservation recovery: mid-step create error, crash
     floorVersion: 1,
     parentReportId: String(pAfterInsert._id),
   });
-  // Simulate child physically inserted into `reports` right before process crash (so `childReportId` stayed `null` in `activeLinks`)
   const crashedChild = await reportModel.create({
     projectId: 'p',
     seriesId: pAfterInsert.seriesId,
@@ -2235,17 +2142,14 @@ test('abandoned createVersion reservation recovery: mid-step create error, crash
   });
   assert.equal(series.get(`p::${pAfterInsert.seriesId}`).activeLinks[0].childReportId, null);
 
-  // Restart service 1s later (`ReportsMigrationService.migrateAndSyncIndexes()`)
   fakeNow += 1_000;
   const rebootMigration = new ReportsMigrationService(reportModel, seriesModel);
   await rebootMigration.migrateAndSyncIndexes();
 
-  // pBeforeInsert (no child in `reports`): abandoned reservation cleared -> pBeforeInsert deletes cleanly!
   assert.deepEqual(series.get(`p::${pBeforeInsert.seriesId}`).activeLinks, []);
   const delBeforeInsert = await serviceB.remove('p', String(pBeforeInsert._id), 1, user);
   assert.equal(delBeforeInsert.deleted, true);
 
-  // pAfterInsert (child WAS in `reports`): reservation promoted to persisted link -> pAfterInsert STILL blocked with 409!
   assert.deepEqual(
     series.get(`p::${pAfterInsert.seriesId}`).activeLinks.map((l) => ({
       parentReportId: l.parentReportId,
@@ -2263,7 +2167,6 @@ test('abandoned createVersion reservation recovery: mid-step create error, crash
     (e) => e.status === 409 && e.message === REFERENCED_REPORT_DELETE_CONFLICT_MESSAGE,
   );
 });
-
 
 test('recovery does not remove a reservation renewed after its snapshot was read', async () => {
   const now = Date.now();
@@ -2336,7 +2239,7 @@ test('PROJECT and PERSONAL reports compute separated deep insights and export va
       createdAt: '2026-11-21T02:00:00Z',
       dueAt: '2026-11-25T10:00:00Z',
       approvedSubmission: {
-        submittedAt: '2026-11-26T16:00:00Z', // +30h -> 8/10
+        submittedAt: '2026-11-26T16:00:00Z',
         dueAt: '2026-11-25T10:00:00Z',
         approvedAt: '2026-11-26T18:00:00Z',
       },
@@ -2363,7 +2266,7 @@ test('PROJECT and PERSONAL reports compute separated deep insights and export va
       assigneeId: 'mem-2',
       status: 'IN_PROGRESS',
       createdAt: '2026-11-20T00:00:00Z',
-      dueAt: '2020-01-01T00:00:00Z', // overdue unsubmitted
+      dueAt: '2020-01-01T00:00:00Z',
     },
     {
       id: 't-due-soon',
@@ -2374,13 +2277,12 @@ test('PROJECT and PERSONAL reports compute separated deep insights and export va
       assigneeId: 'mem-2',
       status: 'TODO',
       createdAt: '2026-11-25T00:00:00Z',
-      dueAt: dueSoonIso, // expiring within 72h window
+      dueAt: dueSoonIso,
     },
   ];
 
   const service = new ReportsService(repo, access, { tasks: async () => richTasks });
 
-  // 1. PROJECT report creates projectInsights (and omits personalInsights)
   const proj = await service.create('p', { type: 'PROJECT', title: 'Báo cáo tổng thể đợt 1' }, user);
   assert.ok(proj.snapshot.projectInsights);
   assert.equal(proj.snapshot.personalInsights, undefined);
@@ -2410,7 +2312,6 @@ test('PROJECT and PERSONAL reports compute separated deep insights and export va
   assert.ok(proj.snapshot.projectInsights.urgentTasks[1].remainingHours > 0);
   assert.equal(proj.snapshot.projectInsights.memberBreakdown.length, 2);
 
-  // 2. PERSONAL report creates personalInsights (and omits projectInsights)
   const pers = await service.create(
     'p',
     { type: 'PERSONAL', subjectUserId: 'mem-2', title: 'Đóng góp cá nhân mem-2' },
@@ -2436,7 +2337,6 @@ test('PROJECT and PERSONAL reports compute separated deep insights and export va
     'Cần bổ sung minh chứng test lỗi giữa bước.',
   );
 
-  // 3. Export XLSX, CSV, PDF with full permissions
   const readStreamable = async (sf) => {
     const chunks = [];
     for await (const chunk of sf.getStream()) {
@@ -2484,8 +2384,6 @@ test('PROJECT and PERSONAL reports compute separated deep insights and export va
   const extracted = (await pdfText(longPdf)).replace(/\s+/g, ' ');
   assert.ok(extracted.includes(longComment.replace(/\s+/g, ' ')), 'Entire long Unicode comment must survive PDF export');
 
-  // 4. Permission redaction on PUBLISHED PROJECT report for reader WITHOUT report.read.all:
-  // Both detail() and exportReport(xlsx/csv/pdf) MUST strip urgentTasks, memberBreakdown & task trace!
   await reportModel.findOneAndUpdate({ _id: String(proj._id) }, { $set: { status: 'PUBLISHED' } }).lean();
   currentPerms = publicReaderPerms;
 
@@ -2512,18 +2410,15 @@ test('PROJECT and PERSONAL reports compute separated deep insights and export va
   assert.equal(publicText.includes('mem-1'), false, 'Public PROJECT PDF must NOT leak member IDs');
   assert.equal(publicText.includes('REQ-A'), false);
 
-  // 5. Member with only report.read.own + report.export CANNOT export another member's PERSONAL report (404)
   await reportModel.findOneAndUpdate({ _id: String(pers._id) }, { $set: { status: 'PUBLISHED' } }).lean();
   currentPerms = ownReaderPerms;
   await assert.rejects(
     () => service.exportReport('p', String(pers._id), 'xlsx', { id: 'other-user', accountRole: 'USER' }),
     (e) => e.status === 404,
   );
-  // Own PERSONAL report succeeds!
   const ownExport = await service.exportReport('p', String(pers._id), 'xlsx', { id: 'mem-2', accountRole: 'USER' });
   assert.equal((await readStreamable(ownExport)).subarray(0, 2).toString('ascii'), 'PK');
 
-  // Missing report.export permission -> 403!
   currentPerms = ['report.read.all', 'report.read.draft'];
   await assert.rejects(
     () => service.exportReport('p', String(proj._id), 'pdf', user),

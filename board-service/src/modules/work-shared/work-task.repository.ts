@@ -5,13 +5,6 @@ import { Connection } from 'mongoose';
 import { idFilter, idToString } from '../../common/utils/id-filter';
 import { TaskStore } from '../tasks/task-store.service';
 
-/**
- * Đọc/ghi tối thiểu trên collection `tasks` (Work DB) cho các tính năng 40–46.
- * Không định nghĩa lại schema task (thuộc phần Task của nhóm) — chỉ đọc các trường
- * chung và chỉ ghi `dependsOnTaskIds`, `dueDate`, `dueDateHistory`.
- * Mọi thao tác GHI đi qua `TaskStore` của phần Task (Đạt): chạy trong transaction có khóa dự án,
- * tăng `version` của task (chống ghi đè đồng thời) và ghi `task_history`.
- */
 export interface TaskRecord extends Document {
   _id: string | ObjectId;
   projectId?: string | ObjectId;
@@ -131,7 +124,6 @@ export class WorkTaskRepository {
     return task;
   }
 
-  /** Tất cả task của dự án (kể cả đã xóa mềm, có cờ `deleted`). */
   async listProject(projectId: string): Promise<WorkTask[]> {
     const records = await this.tasks()
       .find({ projectId: idFilter(projectId) } as Filter<TaskRecord>, {
@@ -155,7 +147,6 @@ export class WorkTaskRepository {
     return records.map(toWorkTask);
   }
 
-  /** Mục 41–43: ghi danh sách task tiền đề (qua TaskStore: tăng version + lịch sử `UPDATED`). */
   async setDependencies(
     projectId: string,
     taskId: string,
@@ -174,10 +165,6 @@ export class WorkTaskRepository {
     });
   }
 
-  /**
-   * Đổi hạn có kiểm tra lạc quan: chỉ cập nhật khi hạn hiện tại vẫn đúng như lúc yêu cầu.
-   * Trả `false` nếu hạn đã bị người khác đổi (hoặc task đã xóa).
-   */
   async changeDueDate(
     projectId: string,
     taskId: string,
@@ -190,7 +177,6 @@ export class WorkTaskRepository {
       const current = task.dueDate instanceof Date ? task.dueDate.getTime() : null;
       const expected = expectedDueDate ? expectedDueDate.getTime() : null;
       if (current !== expected) return false;
-      // Đổi hạn qua TaskStore (tăng version + ghi task_history `UPDATED` kèm lý do gia hạn).
       const updated = await store.change(
         projectId,
         task,
@@ -204,7 +190,6 @@ export class WorkTaskRepository {
         },
         session,
       );
-      // Lịch sử hạn dùng cho báo cáo (hạn có hiệu lực tại lúc nộp) — cùng transaction.
       await store.tasks.updateOne(
         { _id: updated._id },
         { $push: { dueDateHistory: entry } } as never,

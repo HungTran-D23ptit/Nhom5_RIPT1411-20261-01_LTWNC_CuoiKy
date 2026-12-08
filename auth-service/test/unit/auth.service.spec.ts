@@ -386,7 +386,6 @@ describe('AuthService', () => {
             const incompleteUser = {
                 id: 'new-user-123',
                 email: 'newuser@example.com',
-                // Missing role
             };
 
             jest.spyOn(userAuthService, 'getUserProfileByEmail').mockResolvedValue(null);

@@ -2,7 +2,6 @@ import { ForbiddenException, Injectable, Optional, UnauthorizedException } from 
 import { AuthenticatedUser } from '../auth/auth.types';
 import { WorkspaceClient } from '../clients/workspace.client';
 
-/** Quyền nội bộ của Báo cáo (chi tiết hơn danh mục quyền của workspace). */
 export const ANALYTICS_PERMISSIONS = [
   'analytics.view',
   'report.create',
@@ -27,17 +26,6 @@ export interface PermissionContext {
   mode: 'integrated';
 }
 
-/**
- * Mã quyền động của workspace (Owner tích cho từng vai trò trong "Cài đặt dự án → Vai trò dự án").
- * Chốt với nhóm 12/2026:
- * - report.manage      "Quản lý & công bố báo cáo": toàn quyền như Owner (mọi báo cáo kể cả nháp,
- *                        tạo/làm mới/sửa/xóa nháp, chốt, công bố dự án & cá nhân, chia sẻ, xuất file).
- * - report.read        "Xem & xuất báo cáo": báo cáo dự án đã công bố + báo cáo cá nhân của chính mình
- *                        + báo cáo cá nhân được chia sẻ cho mình; xuất file những báo cáo đó.
- * - report.read.member "Xem báo cáo cá nhân của thành viên khác": xem/xuất báo cáo cá nhân đã công bố
- *                        của mọi thành viên (chỉ xem).
- * - analytics.read     "Xem thống kê & phân tích".
- */
 export const WORKSPACE_PERMISSION = {
   REPORT_MANAGE: 'report.manage',
   REPORT_READ: 'report.read',
@@ -68,7 +56,6 @@ const READ_GRANTS: readonly AnalyticsPermission[] = [
 ];
 const READ_MEMBER_GRANTS: readonly AnalyticsPermission[] = ['report.read.member', 'report.export'];
 
-/** Đổi quyền workspace sang quyền nội bộ của Báo cáo. Owner (vai trò được bảo vệ) có toàn quyền. */
 export function mapWorkspacePermissions(
   role: string,
   workspacePermissions: readonly string[],
@@ -95,7 +82,6 @@ export class AnalyticsPermissionsService {
     if (!user.authorization) throw new UnauthorizedException('A Bearer access token is required');
     if (!this.workspace) throw new ForbiddenException('Project membership cannot be verified');
 
-    // Một request có thể hỏi quyền nhiều lần; giữ kết quả rất ngắn để không gọi workspace lặp lại.
     const key = `${user.id}\u0000${projectId}\u0000${user.authorization}`;
     const now = Date.now();
     const hit = this.cache.get(key);

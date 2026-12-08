@@ -19,11 +19,6 @@ const { RequirementController } = require('../../dist/modules/project-requiremen
 const { RequirementService } = require('../../dist/modules/project-requirements/services/requirement.service');
 const { RequirementEntity } = require('../../dist/modules/project-requirements/schemas/requirement.schema');
 
-/**
- * Khởi động thật các controller 40–46 với Nest + ValidationPipe như main.ts,
- * thay Mongo bằng bộ nhớ giả, để kiểm tra DI, route, validate DTO và luồng HTTP.
- */
-/** Dùng guard thật (ProjectMembershipGuard + @ProjectRoles); chỉ giả WorkspaceClient trả vai trò. */
 async function startApp(state) {
   const tasks = new Map(state.tasks.map((t) => [t.id, t]));
   const repo = {
@@ -73,7 +68,6 @@ async function startApp(state) {
       {
         provide: WorkspaceClient,
         useValue: {
-          // Guard sau khi ghép develop gọi getProjectMembership (trả userId + role + projectStatus).
           getProjectMembership: async () => ({ userId: state.access.userId, role: state.access.role, roleName: state.access.role, permissions: [], projectStatus: 'ACTIVE' }),
           getProjectRole: async () => state.access.role,
         },

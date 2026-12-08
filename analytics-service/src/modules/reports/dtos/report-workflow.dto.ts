@@ -1,7 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsInt, IsString, MaxLength, Min } from 'class-validator';
 
-/** Body cho chốt (mục 65) và công bố (mục 67): revision hiện tại để chống ghi đè đồng thời. */
 export class ReportRevisionDto {
   @ApiProperty({ minimum: 1, example: 3, description: 'Expected current report revision for optimistic concurrency' })
   @IsInt()
@@ -9,7 +8,6 @@ export class ReportRevisionDto {
   revision!: number;
 }
 
-/** Body cho nhận xét theo thành viên (mục 64). Nội dung rỗng = xóa nhận xét của thành viên đó. */
 export class MemberCommentDto extends ReportRevisionDto {
   @ApiProperty({ maxLength: 4000, example: 'Hoàn thành tốt phần API, cần chủ động báo tiến độ sớm hơn.' })
   @IsString()
@@ -17,7 +15,6 @@ export class MemberCommentDto extends ReportRevisionDto {
   content!: string;
 }
 
-/** Body chia sẻ báo cáo cá nhân: danh sách đầy đủ người được xem (rỗng = thu hồi hết). */
 export class ShareReportDto extends ReportRevisionDto {
   @ApiProperty({ type: [String], maxItems: 50, example: ['user-2', 'user-3'] })
   @IsArray()

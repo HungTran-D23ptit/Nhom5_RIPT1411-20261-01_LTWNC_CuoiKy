@@ -1,4 +1,3 @@
-// Mục 41–43 & 45 ghi task qua TaskStore của phần Task (transaction + version + task_history).
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { WorkTaskRepository } = require('../../dist/modules/work-shared/work-task.repository');

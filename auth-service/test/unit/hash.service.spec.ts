@@ -3,7 +3,6 @@ import * as bcrypt from 'bcrypt';
 import { Logger } from '@nestjs/common';
 import { HashService } from 'src/common/services/hash.service';
 
-// Mock bcrypt
 jest.mock('bcrypt');
 
 describe('HashService', () => {

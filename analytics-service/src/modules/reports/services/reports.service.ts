@@ -222,7 +222,6 @@ export class ReportsService {
     };
   }
 
-  /** Tên dự án và tên thành viên để hiển thị; không lấy được thì bỏ qua (giao diện dùng mã). */
   private async loadDisplayNames(
     projectId: string,
     authorization?: string,
@@ -477,7 +476,6 @@ export class ReportsService {
     const seriesId = baseReport.seriesId || String(baseReport._id);
     const baseFloorVersion = baseReport.version || 1;
 
-    // Pre-check stale expectedLatestVersion before reading source to fail fast, then re-verify atomically on allocation.
     if (dto?.expectedLatestVersion !== undefined) {
       const currentLatest = Math.max(
         baseFloorVersion,
@@ -658,7 +656,6 @@ export class ReportsService {
     return { id: result._id, revision: result.revision };
   }
 
-  /** Mục 65: chốt báo cáo nháp (DRAFT -> FINALIZED). Sau khi chốt, nội dung bị khóa. */
   async finalize(
     rawProjectId: string,
     reportId: string,
@@ -692,7 +689,6 @@ export class ReportsService {
     };
   }
 
-  /** Mục 67: công bố báo cáo đã chốt (FINALIZED -> PUBLISHED) cho thành viên xem theo quyền. */
   async publish(
     rawProjectId: string,
     reportId: string,
@@ -730,10 +726,6 @@ export class ReportsService {
     };
   }
 
-  /**
-   * Mục 64: Owner ghi/sửa/xóa nhận xét cho một thành viên trong báo cáo dự án (chỉ khi còn nháp).
-   * Nội dung rỗng = xóa nhận xét. Lịch sử thay đổi nằm trong auditEvents (MEMBER_COMMENT).
-   */
   async upsertMemberComment(
     rawProjectId: string,
     reportId: string,
@@ -785,13 +777,6 @@ export class ReportsService {
     return { id: updated._id, revision: updated.revision, memberComments: updated.memberComments ?? next };
   }
 
-  /**
-   * Chia sẻ báo cáo CÁ NHÂN cho thành viên khác xem (quyền `report.share`).
-   * Thay toàn bộ danh sách; rỗng = thu hồi hết. Người được chia sẻ cần thêm quyền
-   * `report.read.shared` và chỉ xem được khi báo cáo đã công bố (theo `canReadReport`).
-   * Người ngoài dự án không gọi được API nào của dự án (guard thành viên), nên chia sẻ không mở
-   * quyền cho người ngoài.
-   */
   async shareReport(
     rawProjectId: string,
     reportId: string,
@@ -811,7 +796,6 @@ export class ReportsService {
     if (viewerIds.some((id) => !id || id.length > 120)) {
       throw new BadRequestException('Invalid viewerIds');
     }
-    // Người được đánh giá đã tự xem báo cáo của mình (report.read.own), không cần cấp thêm.
     const grants = viewerIds.filter((id) => id !== report.subjectUserId);
     const updated = await this.repository.setViewerGrantsByRevision({
       reportId,

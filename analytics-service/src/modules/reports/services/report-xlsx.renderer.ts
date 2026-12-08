@@ -1,12 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
 
-/**
- * Bộ ghi XLSX có định dạng "báo cáo": tiêu đề gộp ô, khối mục tô màu, bảng có viền,
- * dòng tiêu đề cột in đậm nền xanh, cột STT, kẻ sọc xen kẽ, tô màu trạng thái,
- * cố định dòng tiêu đề, in ngang vừa 1 trang bề rộng, chân trang có số trang.
- * Không dùng thư viện ngoài (OpenXML viết tay + ZIP deflate của Node).
- */
-
 export type CellValue = string | number | null | undefined;
 export type RowKind = 'title' | 'subtitle' | 'section' | 'header' | 'data' | 'total' | 'note';
 
@@ -20,7 +13,6 @@ export interface WorksheetSpec {
   rows: WorksheetRow[];
 }
 
-// ---------- Phân loại màu trạng thái (dùng chung cho XLSX và PDF) ----------
 export type Tone = 'good' | 'bad' | 'warn' | null;
 
 const STATUS_COLUMN = /trạng thái|tình trạng|phân loại hạn|mức độ đúng hạn|mức ưu tiên/i;
@@ -37,8 +29,6 @@ export function toneOf(text: string): Tone {
   return null;
 }
 
-// ---------- Styles ----------
-// cellXfs index
 const S = {
   default: 0,
   title: 1,
@@ -130,7 +120,6 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-// ---------- Helpers ----------
 export function escapeXml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -138,7 +127,6 @@ export function escapeXml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;')
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 }
 
@@ -231,11 +219,6 @@ function safeSheetName(name: string, idx: number): string {
 
 const LONG_TEXT_HEADER = /tên công việc|yêu cầu|ghi chú|giải thích|quy tắc|giá trị|nội dung/i;
 
-/**
- * Ước lượng số dòng khi chữ tự xuống dòng trong ô rộng `widthChars` (đơn vị bề rộng cột Excel).
- * Một số trình xem (Google Sheets, Excel web, LibreOffice) không tự giãn chiều cao dòng,
- * nên luôn ghi chiều cao dòng cụ thể để chữ không bị che.
- */
 function estimateLines(text: string, widthChars: number, bold = false): number {
   const capacity = Math.max(4, Math.floor(widthChars * (bold ? 0.95 : 1.05)) - 1);
   return text.split(/\n/).reduce((total, paragraph) => {
@@ -292,7 +275,6 @@ function layoutSheet(sheet: WorksheetSpec): SheetLayout {
   return { colCount, widths, headerRowIdx };
 }
 
-/** Tạo file XLSX nhiều trang tính có định dạng báo cáo. `docTitle` hiện ở chân trang in. */
 export function buildStyledXlsx(sheets: WorksheetSpec[], docTitle: string): Buffer {
   const entries: Array<{ path: string; data: Buffer }> = [];
   const definedNames: string[] = [];
@@ -374,7 +356,6 @@ export function buildStyledXlsx(sheets: WorksheetSpec[], docTitle: string): Buff
       })
       .join('');
 
-    // Bảng danh sách duy nhất: cố định dòng tiêu đề cột và lặp lại khi in.
     const singleTable = headerRowIdx.length === 1;
     const freezeRow = singleTable ? headerRowIdx[0]! + 1 : 0;
     const pane = freezeRow

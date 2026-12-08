@@ -8,7 +8,6 @@ export enum BlockerStatus {
 
 export type TaskBlockerDocument = HydratedDocument<TaskBlockerEntity>;
 
-/** Blocker ghi nhận thủ công trên task (mục 44). */
 @Schema({ collection: 'task_blockers', timestamps: true })
 export class TaskBlockerEntity {
   @Prop({ required: true, index: true, immutable: true })

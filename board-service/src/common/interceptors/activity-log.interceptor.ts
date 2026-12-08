@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NestInterceptor,
+  Optional,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
@@ -17,6 +18,7 @@ import {
 } from '../decorators/log-activity.decorator';
 import { ActivityEventPayload } from '../interfaces/activity-event.interface';
 import { ActivityPublisherService } from '../services/activity-publisher.service';
+import { BoardRealtimeGateway } from '../../modules/realtime/board-realtime.gateway';
 
 @Injectable()
 export class ActivityLogInterceptor implements NestInterceptor {
@@ -25,6 +27,7 @@ export class ActivityLogInterceptor implements NestInterceptor {
   constructor(
     private readonly reflector: Reflector,
     private readonly publisher: ActivityPublisherService,
+    @Optional() private readonly realtime?: BoardRealtimeGateway,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -43,6 +46,17 @@ export class ActivityLogInterceptor implements NestInterceptor {
         const event = this.buildEvent(definition, request, response);
         if (event) {
           void this.publisher.publish(event);
+          this.realtime?.emitBoardChanged(event.projectId, {
+            eventId: event.eventId,
+            projectId: event.projectId,
+            actorId: event.actorId,
+            actorName: event.actorName,
+            action: event.action,
+            entityType: event.entityType,
+            entityId: event.entityId,
+            summary: event.summary,
+            occurredAt: event.occurredAt,
+          });
         }
       }),
     );

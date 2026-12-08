@@ -152,8 +152,6 @@ export class TaskResultReviewService {
       return { ...this.recordService.toResponse(reviewed), task: toKanbanCard(updatedTask) };
     });
     if (approved) {
-      // Mục 42: sau khi duyệt xong (ngoài transaction), báo người phụ trách các task vừa được gỡ chặn.
-      // Lỗi gửi thông báo không làm hỏng thao tác duyệt.
       await this.unblockNotifier?.notifyUnblocked(projectId, taskId, access);
     }
     return response;

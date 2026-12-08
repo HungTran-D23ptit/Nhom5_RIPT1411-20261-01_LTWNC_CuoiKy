@@ -39,6 +39,8 @@ function translateErrorMessage(msg: string): string {
     'Workspace rejected the access token': 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn',
     'A bearer access token is required': 'Vui lòng đăng nhập để tiếp tục',
     'Authenticated user information is required': 'Vui lòng đăng nhập để tiếp tục',
+    'Authenticated user is missing': 'Vui lòng đăng nhập để tiếp tục',
+    'from must be earlier than or equal to to': 'Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc',
     'Internal service token is invalid': 'Mã xác thực nội bộ không hợp lệ',
     'Project ID is required': 'Thiếu mã dự án',
     'Gateway user ID does not match the authenticated Workspace user':

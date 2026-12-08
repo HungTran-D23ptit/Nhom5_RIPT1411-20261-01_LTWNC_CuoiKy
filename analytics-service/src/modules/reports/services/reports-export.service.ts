@@ -21,13 +21,12 @@ export interface GeneratedReportFile {
   filename: string;
 }
 
-
 const STATUS_LABELS_VI: Record<TaskStatus, string> = {
-  BACKLOG: 'Chờ lên lịch (Backlog)',
-  TODO: 'Cần làm (To Do)',
+  BACKLOG: 'Chờ lên lịch',
+  TODO: 'Cần làm',
   IN_PROGRESS: 'Đang thực hiện',
   IN_REVIEW: 'Đã nộp · Chờ duyệt',
-  DONE: 'Đã được duyệt (Done)',
+  DONE: 'Đã được duyệt',
 };
 
 const TIMELINESS_LABELS_VI: Record<TimelinessLabel, string> = {
@@ -97,8 +96,6 @@ function formatScopeText(report: ReportRecord): string {
   return 'Toàn bộ công việc tại thời điểm chụp';
 }
 
-// Tên thành viên của báo cáo đang xuất (snapshot.memberNames). Xuất file chạy đồng bộ trọn trong
-// generateExportFile nên đặt tạm ở đây là an toàn và đỡ phải truyền tên qua mọi hàm dựng bảng.
 let activeMemberNames: Record<string, string> = {};
 
 function memberLabel(id?: string | null): string {
@@ -124,7 +121,6 @@ function ymdToVn(ymd: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : ymd;
 }
 
-/** "Từ ngày 01/11/2026 đến ngày 30/11/2026" hoặc "Toàn bộ công việc tính đến 30/11/2026 18:00". */
 function formatPeriod(report: ReportRecord): string {
   const snap = report.snapshot;
   if (snap.scope === 'DATE_RANGE' && snap.dateRange) {
@@ -139,7 +135,7 @@ function capitalize(text: string): string {
 }
 
 function dataSourceLabel(report: ReportRecord): string {
-  return report.snapshot.dataSource === 'BOARD' ? 'Dữ liệu công việc thật (Board)' : 'Bộ dữ liệu mẫu thử nghiệm';
+  return report.snapshot.dataSource === 'BOARD' ? 'Dữ liệu công việc thật' : 'Bộ dữ liệu mẫu thử nghiệm';
 }
 
 function vnDateLine(iso: string): string {
@@ -261,10 +257,6 @@ export class ReportsExportService {
       : `Báo cáo đóng góp cá nhân ${memberLabel(report.subjectUserId)} — ${report.title}`;
   }
 
-  // ======================================================================
-  // Dữ liệu dùng chung cho Excel/CSV/PDF
-  // ======================================================================
-
   private projectInsights(report: ReportRecord): ProjectReportInsights {
     return report.snapshot.projectInsights ?? calculateProjectInsights(report.snapshot.tasks, this.refMs(report));
   }
@@ -304,12 +296,12 @@ export class ReportsExportService {
     const s = insights.summary;
     return [
       ['Tổng công việc hiệu lực', ov.total, 'Không tính công việc đã hủy'],
-      ['Đã được Owner duyệt (Done)', ov.done, 'Công việc hoàn tất nghiệm thu'],
+      ['Đã được Owner duyệt', ov.done, 'Công việc hoàn tất nghiệm thu'],
       ['Tỷ lệ hoàn thành (%)', ov.completionRate, 'Done / Tổng công việc hiệu lực'],
       ['Tỷ lệ nộp đúng hạn (%)', s.onTimeRateAmongScored ?? '—', 'Nộp đúng hạn / Tổng việc đã duyệt có mốc nộp (khác với tỷ lệ hoàn thành)'],
-      ['Đang thực hiện (In Progress)', s.inProgressOnlyCount, 'Đang triển khai, chưa nộp duyệt'],
-      ['Đã nộp · Chờ duyệt (In Review)', s.awaitingReviewCount, 'Không tính là quá hạn chưa nộp'],
-      ['Chưa bắt đầu (Backlog + To Do)', s.notStartedCount, 'Chưa chuyển sang đang làm'],
+      ['Đang thực hiện', s.inProgressOnlyCount, 'Đang triển khai, chưa nộp duyệt'],
+      ['Đã nộp · Chờ duyệt', s.awaitingReviewCount, 'Không tính là quá hạn chưa nộp'],
+      ['Chưa bắt đầu', s.notStartedCount, 'Chưa chuyển sang đang làm'],
       ['Hoàn thành đúng hạn', s.approvedOnTimeCount, 'Nộp trước hoặc đúng hạn áp dụng'],
       ['Hoàn thành nhưng nộp trễ', s.approvedLateCount, 'Đã Done nhưng mốc nộp vượt hạn'],
       ['Đang quá hạn chưa nộp', s.overdueUnsubmittedCount, 'Chưa nộp và đã quá hạn tại lúc chụp'],
@@ -322,7 +314,6 @@ export class ReportsExportService {
     ];
   }
 
-  /** Mục 63: chỉ số dấu vết minh chứng (chỉ hiện khi snapshot có dữ liệu minh chứng). */
   private traceMetrics(tasks: readonly AnalysisTask[]): [string, CellValue, string][] {
     const total = sumTraces(tasks);
     if (!total.tracedTaskCount) return [];
@@ -337,14 +328,14 @@ export class ReportsExportService {
     const p = insights.punctuality;
     return [
       ['Tổng công việc được giao', ov.total, 'Công việc hiệu lực của thành viên'],
-      ['Đã được Owner duyệt (Done)', ov.done, 'Đã hoàn thành nghiệm thu'],
+      ['Đã được Owner duyệt', ov.done, 'Đã hoàn thành nghiệm thu'],
       ['Tỷ lệ hoàn thành cá nhân (%)', ov.completionRate, 'Done / Tổng việc được giao'],
       ['Tỷ lệ nộp đúng hạn (%)', p.onTimeRate ?? '—', 'Tính trên các việc đã duyệt có mốc nộp (khác với tỷ lệ hoàn thành)'],
       ['Điểm TB công việc đã duyệt (/10)', ov.approvedTaskAverage ?? 'Chưa đủ dữ liệu', 'Chưa phải điểm tổng kết cuối đợt (việc chưa duyệt không tính 0)'],
       ['Tổng công việc còn mở (chưa Done)', insights.openTasksCount, 'Chờ duyệt + Đang thực hiện + Chưa bắt đầu'],
-      ['Đang nộp · Chờ Owner duyệt (In Review)', insights.awaitingReviewCount, 'Đóng góp đã nộp đang chờ nghiệm thu'],
-      ['Đang thực hiện (In Progress)', insights.inProgressOnlyCount, 'Đang làm, chưa nộp'],
-      ['Chưa bắt đầu (Backlog + To Do)', insights.notStartedCount, 'Chưa bắt đầu triển khai'],
+      ['Đang nộp · Chờ Owner duyệt', insights.awaitingReviewCount, 'Đóng góp đã nộp đang chờ nghiệm thu'],
+      ['Đang thực hiện', insights.inProgressOnlyCount, 'Đang làm, chưa nộp'],
+      ['Chưa bắt đầu', insights.notStartedCount, 'Chưa bắt đầu triển khai'],
       ['Đang quá hạn chưa nộp', insights.overdueUnsubmittedCount, 'Chưa nộp và vượt hạn chót'],
       ['Đúng hạn (10 điểm)', p.onTimeCount, 'Nộp trước hoặc đúng hạn áp dụng'],
       ['Nộp trễ (0, 24] giờ (9 điểm)', p.lateUpTo24hCount, 'Trừ 1 điểm'],
@@ -368,7 +359,6 @@ export class ReportsExportService {
     return total.tracedTaskCount ? total : null;
   }
 
-  /** Mục 64: nhận xét theo thành viên, sắp theo thứ tự thành viên trong bảng phân bổ. */
   private memberCommentRows(report: ReportRecord, insights: ProjectReportInsights): { memberId: string; content: string; updatedAt?: Date }[] {
     const comments = report.memberComments ?? [];
     const order = insights.memberBreakdown.map((m) => m.assigneeId);
@@ -404,10 +394,6 @@ export class ReportsExportService {
       { cells: [] },
     ];
   }
-
-  // ======================================================================
-  // Excel / CSV
-  // ======================================================================
 
   private buildProjectSheets(report: ReportRecord, canReadAllDetails: boolean): WorksheetSpec[] {
     const refMs = this.refMs(report);
@@ -612,10 +598,6 @@ export class ReportsExportService {
     ];
   }
 
-  // ======================================================================
-  // PDF
-  // ======================================================================
-
   private traceDetail(ev: { requirements: string[]; note: string | null }, trace?: TaskTrace | null): string | undefined {
     const parts: string[] = [];
     if (trace) {
@@ -645,7 +627,7 @@ export class ReportsExportService {
     pdf.section('Chỉ số tổng hợp');
     pdf.kpis([
       { label: 'Tổng công việc', value: String(ov.total), hint: 'Không tính việc hủy' },
-      { label: 'Đã được duyệt (Done)', value: String(ov.done), color: PALETTE.green },
+      { label: 'Đã được duyệt', value: String(ov.done), color: PALETTE.green },
       { label: 'Tỷ lệ hoàn thành', value: `${ov.completionRate}%`, hint: 'Done / Tổng việc' },
       { label: 'Tỷ lệ nộp đúng hạn', value: s.onTimeRateAmongScored === null ? '—' : `${s.onTimeRateAmongScored}%`, hint: 'Đúng hạn / Đã duyệt', color: PALETTE.green },
       { label: 'Cần xử lý ngay', value: String(s.urgentActionCount ?? s.overdueUnsubmittedCount), hint: 'Quá hạn + sắp đến hạn', color: PALETTE.red },
@@ -826,7 +808,7 @@ export class ReportsExportService {
     pdf.section('Chỉ số tổng hợp');
     pdf.kpis([
       { label: 'Việc được giao', value: String(ov.total) },
-      { label: 'Đã hoàn thành (Done)', value: String(ov.done), color: PALETTE.green },
+      { label: 'Đã hoàn thành', value: String(ov.done), color: PALETTE.green },
       { label: 'Tỷ lệ hoàn thành', value: `${ov.completionRate}%`, hint: 'Done / Được giao' },
       { label: 'Tỷ lệ nộp đúng hạn', value: p.onTimeRate === null ? '—' : `${p.onTimeRate}%`, hint: 'Đúng hạn / Đã duyệt', color: PALETTE.green },
       { label: 'Điểm TB việc đã duyệt', value: ov.approvedTaskAverage === null ? '—' : `${ov.approvedTaskAverage}/10`, hint: 'Chưa là điểm cuối đợt', color: PALETTE.amber },

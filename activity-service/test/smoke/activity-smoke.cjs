@@ -1,4 +1,3 @@
-// Run against a live docker-compose stack: node test/smoke/activity-smoke.cjs
 const token =
   process.env.INTERNAL_SERVICE_TOKEN || 'ptit_groupwork_internal_token_2026';
 const activityUrl = process.env.ACTIVITY_URL || 'http://localhost:3003';

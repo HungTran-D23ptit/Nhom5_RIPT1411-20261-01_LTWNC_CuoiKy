@@ -4,7 +4,6 @@ import { WorkTask } from '../../work-shared/work-task.repository';
 import { canUpdateTasks, isManager } from '../../work-shared/work-policy';
 import { ExtensionDecision, ExtensionStatus } from '../schemas/extension-request.schema';
 
-/** Cần quyền "Cập nhật công việc" và là người phụ trách task mới được xin gia hạn; task chưa Done; hạn mới phải ở tương lai và sau hạn hiện tại. */
 export function assertCanRequestExtension(
   task: WorkTask,
   access: ProjectAccessContext,
@@ -25,7 +24,6 @@ export function assertCanRequestExtension(
   }
 }
 
-/** Owner duyệt; không tự duyệt yêu cầu của chính mình; từ chối phải có lý do. */
 export function assertCanDecideExtension(
   request: { status: ExtensionStatus; requestedBy: string },
   access: ProjectAccessContext,

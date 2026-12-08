@@ -9,11 +9,6 @@ import { AnalysisTask, calculateOverview, validateSourceTasks } from './analysis
 import { buildTaskTraces, mapWorkTasks, SourceDataQuality, TaskSourceResult } from './board-task.source';
 import { WorkClient } from '../../common/clients/work.client';
 
-/**
- * Nguồn dữ liệu snapshot Báo cáo: gọi API nội bộ của board-service
- * (`GET /internal/projects/:projectId/report-source`, header `x-internal-token`),
- * không đọc thẳng database của service khác.
- */
 @Injectable()
 export class AnalysisSource {
   constructor(@Optional() private readonly work?: WorkClient) {}

@@ -38,6 +38,7 @@ import { FileStorageService } from './storage/file-storage.service';
   exports: [
     HttpModule,
     WorkspaceClient,
+    ActivityClient,
     ActivityPublisherService,
     ProjectMembershipGuard,
     InternalServiceGuard,

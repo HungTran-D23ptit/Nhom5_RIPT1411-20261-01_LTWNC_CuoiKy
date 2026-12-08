@@ -1,4 +1,3 @@
-// API nội bộ cấp dữ liệu snapshot cho Báo cáo (analytics-service gọi bằng x-internal-token).
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { ReportSourceService } = require('../../dist/modules/report-source/services/report-source.service');

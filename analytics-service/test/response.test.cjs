@@ -1,4 +1,3 @@
-// HTTP contract checks in an isolated Nest application; no MongoDB or extra packages.
 require('reflect-metadata');
 const assert = require('node:assert/strict');
 const { before, after, test } = require('node:test');
@@ -32,7 +31,6 @@ class ContractController {
   validate(body) { return body; }
 }
 Controller()(ContractController);
-// These fixtures isolate response formatting; authentication has its own HTTP tests.
 PublicRoute()(ContractController);
 for (const name of ['ok', 'empty', 'noContent', 'invalid', 'unauthorized', 'forbidden', 'conflict', 'unavailable', 'unexpected', 'explicitInternal', 'file']) {
   Get(name)(ContractController.prototype, name, Object.getOwnPropertyDescriptor(ContractController.prototype, name));
@@ -56,7 +54,6 @@ before(async () => {
 });
 after(async () => { if (app) await app.close(); });
 
-// Hợp đồng phản hồi chung do Hưng chuẩn hóa (12/2026): { status, success, message, data } và lỗi { status, success: false, message[, detail] }.
 test('200 preserves data and uses the shared success envelope', async () => {
   const response = await fetch(`${baseUrl}/ok`);
   const body = await response.json();

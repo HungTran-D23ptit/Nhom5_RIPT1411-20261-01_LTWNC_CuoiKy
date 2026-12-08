@@ -5,6 +5,21 @@ import { ActivityEventPayload } from '../interfaces/activity-event.interface';
 import { withRetry } from '../http/resilient-request';
 import { INTERNAL_TOKEN_HEADER, readInternalToken } from '../guards/internal-service.guard';
 
+export interface InternalNotificationPayload {
+  sourceEventId: string;
+  projectId: string;
+  recipientIds: string[];
+  type: string;
+  title: string;
+  body?: string;
+  actorId?: string;
+  target: {
+    type: 'TASK' | 'TASK_RESULT' | 'REQUIREMENT' | 'EVIDENCE' | 'DOCUMENT';
+    id: string;
+    taskId?: string | null;
+  };
+}
+
 @Injectable()
 export class ActivityClient {
   private readonly baseUrl = (
@@ -17,6 +32,17 @@ export class ActivityClient {
     await withRetry(() =>
       firstValueFrom(
         this.httpService.post(`${this.baseUrl}/internal/activities`, event, {
+          headers: { [INTERNAL_TOKEN_HEADER]: readInternalToken() },
+          timeout: 3000,
+        }),
+      ),
+    );
+  }
+
+  async sendNotification(payload: InternalNotificationPayload): Promise<void> {
+    await withRetry(() =>
+      firstValueFrom(
+        this.httpService.post(`${this.baseUrl}/internal/notifications`, payload, {
           headers: { [INTERNAL_TOKEN_HEADER]: readInternalToken() },
           timeout: 3000,
         }),

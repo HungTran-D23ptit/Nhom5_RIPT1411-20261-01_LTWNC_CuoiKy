@@ -52,7 +52,6 @@ before(async () => {
   await new Promise(resolve => upstream.listen(0, '127.0.0.1', resolve));
   process.env.AUTH_SERVICE_URL = `http://127.0.0.1:${upstream.address().port}`;
   process.env.AUTH_TIMEOUT_MS = '100';
-  // ConfigModule validates at module import, so configure fixture URL first.
   const { CommonModule } = require('../dist/common/common.module');
   class FixtureModule {}
   Module({ imports: [CommonModule], controllers: [PublicController] })(FixtureModule);

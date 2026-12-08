@@ -11,7 +11,7 @@ export const PublicRoute = (description?: string) => {
         decorators.push(
             ApiOperation({
                 summary: description,
-                security: [], // This removes the lock icon in Swagger for public routes
+                security: [],
             }),
         );
     }

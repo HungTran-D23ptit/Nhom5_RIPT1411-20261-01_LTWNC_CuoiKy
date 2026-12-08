@@ -4,6 +4,7 @@ import { KanbanController } from '../kanban/kanban.controller';
 import { KanbanService } from '../kanban/kanban.service';
 import { ChecklistController } from './checklist.controller';
 import { ChecklistService } from './checklist.service';
+import { DueSoonReminderService } from './due-soon-reminder.service';
 import { MyTasksController } from './my-tasks.controller';
 import { ProjectAlertsService } from './project-alerts.service';
 import { ProjectInsightsController } from './project-insights.controller';
@@ -23,6 +24,14 @@ import { TasksService } from './tasks.service';
     MyTasksController,
     ProjectInsightsController,
   ],
-  providers: [TasksService, ChecklistService, KanbanService, TaskQueryService, ProjectAlertsService, ProjectProgressService],
+  providers: [
+    TasksService,
+    ChecklistService,
+    KanbanService,
+    TaskQueryService,
+    ProjectAlertsService,
+    ProjectProgressService,
+    DueSoonReminderService,
+  ],
 })
 export class TasksModule {}

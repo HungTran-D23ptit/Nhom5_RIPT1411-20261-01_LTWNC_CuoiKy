@@ -229,7 +229,7 @@ export class ProjectsService {
     );
 
     if (project.status === 'CLOSED') {
-      throw new ConflictException('Dự án đã ở trạng thái đóng (CLOSED)');
+      throw new ConflictException('Dự án đã ở trạng thái đóng');
     }
 
     project.status = 'CLOSED';
@@ -247,7 +247,7 @@ export class ProjectsService {
     );
 
     if (project.status === 'ACTIVE') {
-      throw new ConflictException('Dự án đang ở trạng thái hoạt động (ACTIVE)');
+      throw new ConflictException('Dự án đang ở trạng thái hoạt động');
     }
 
     project.status = 'ACTIVE';

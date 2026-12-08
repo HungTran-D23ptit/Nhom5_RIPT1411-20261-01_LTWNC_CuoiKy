@@ -53,6 +53,12 @@ function translateValidatorMsg(msg: string): string {
     if (msg.includes('should not exist')) {
         return 'Yêu cầu chứa trường dữ liệu không được phép';
     }
+    if (msg === 'Session has been revoked') {
+        return 'Phiên đăng nhập đã bị thu hồi, vui lòng đăng nhập lại';
+    }
+    if (msg === 'Invalid token payload' || msg === 'Invalid token type' || msg === 'Invalid token structure') {
+        return 'Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại';
+    }
     if (msg === 'Unauthorized') {
         return 'Vui lòng đăng nhập để tiếp tục';
     }
@@ -103,8 +109,15 @@ export class ResponseExceptionFilter implements ExceptionFilter {
         } else if (exception instanceof HttpException) {
             const exceptionResponse = exception.getResponse() as any;
             if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
-                message = translateValidatorMsg(exceptionResponse.message || exception.message);
-                detail = exceptionResponse.detail || exceptionResponse.error;
+                const rawMessage = exceptionResponse.message;
+                if (Array.isArray(rawMessage)) {
+                    const translated = rawMessage.map(translateValidatorMsg);
+                    message = translated.join(', ');
+                    detail = translated;
+                } else {
+                    message = translateValidatorMsg(rawMessage || exception.message);
+                    detail = exceptionResponse.detail;
+                }
             } else {
                 message = translateValidatorMsg(exception.message);
             }

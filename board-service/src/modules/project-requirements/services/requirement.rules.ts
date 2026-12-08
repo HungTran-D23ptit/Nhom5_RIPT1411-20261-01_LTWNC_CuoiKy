@@ -8,7 +8,6 @@ export function isAccepted(acceptance: { status?: string } | null | undefined): 
   return typeof acceptance?.status === 'string' && acceptance.status.toUpperCase() === 'ACCEPTED';
 }
 
-/** Yêu cầu đã được nghiệm thu thì không sửa nội dung (tránh đổi nghĩa sau khi đã chấp nhận). */
 export function assertCanEditRequirement(requirement: { acceptance?: { status?: string } | null }, changes: object): void {
   if (!Object.keys(changes).length) throw new BadRequestException('Nothing to update');
   if (isAccepted(requirement.acceptance)) {
@@ -16,7 +15,6 @@ export function assertCanEditRequirement(requirement: { acceptance?: { status?: 
   }
 }
 
-/** Không xóa yêu cầu còn minh chứng liên kết: gỡ liên kết trước (DELETE .../evidence-links/:linkId). */
 export function assertCanDeleteRequirement(evidenceLinkCount: number): void {
   if (evidenceLinkCount > 0) {
     throw new ConflictException('Requirement still has linked evidence; remove the links first');

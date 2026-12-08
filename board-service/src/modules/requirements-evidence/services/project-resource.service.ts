@@ -29,7 +29,6 @@ export class ProjectResourceService {
     }
   }
 
-  /** Yêu cầu đã được nghiệm thu thì khóa gỡ liên kết minh chứng (dùng bởi requirement-evidence.service). */
   async isRequirementAccepted(
     projectId: string,
     requirementId: string,

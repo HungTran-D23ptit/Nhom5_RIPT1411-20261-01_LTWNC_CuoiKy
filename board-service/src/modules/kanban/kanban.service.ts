@@ -179,7 +179,6 @@ export class KanbanService {
 
       await this.kanban.ensureBoard(projectId, session);
       const placement = await this.kanban.place(projectId, board, column, task, anchor, session);
-      // Spacing the destination column can update the stored position of this card.
       const current = await this.tasks.get(projectId, taskId, session);
       const moved = await this.tasks.change(projectId, current, {
         action: 'KANBAN_MOVED',
@@ -240,7 +239,6 @@ export class KanbanService {
         return parts[2];
       }
     } catch {
-      // Treat malformed or out-of-scope cursors as invalid input.
     }
     throw new BadRequestException('Invalid cursor for this Kanban column');
   }

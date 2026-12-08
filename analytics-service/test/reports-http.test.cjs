@@ -20,7 +20,6 @@ const origUrl = process.env.AUTH_SERVICE_URL;
 const origDev = process.env.ANALYTICS_DEV_MODE;
 const origEnv = process.env.NODE_ENV;
 
-// Dữ liệu Board giả (dạng thô như API nội bộ /internal/projects/:id/report-source trả về).
 const BOARD_SOURCE = {
   tasks: [
     { _id: 'demo-task-1', title: 'Thiết kế schema báo cáo snapshot bất biến', status: 'DONE', priority: 'HIGH', assigneeId: 'demo-member-1', createdAt: '2026-11-20T02:00:00Z', dueDate: '2026-11-25T10:00:00Z' },
@@ -39,7 +38,6 @@ const origWorkspaceUrl = process.env.WORKSPACE_SERVICE_URL;
 const origBoardUrl = process.env.BOARD_SERVICE_URL;
 
 before(async () => {
-  // Một server giả đóng vai Auth (verify token), Workspace (members/me) và Board (report-source).
   authServer = createServer((req, res) => {
     const send = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -67,7 +65,6 @@ before(async () => {
   process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:1/reports-http-test';
   process.env.NODE_ENV = 'development';
 
-  // ConfigModule validates at CommonModule import; require dist modules after fixture env is set.
   const { CommonModule } = require('../dist/common/common.module');
   const { AnalysisModule } = require('../dist/modules/analysis/analysis.module');
   const { ReportsController } = require('../dist/modules/reports/controllers/reports.controller');
@@ -482,7 +479,6 @@ test('HTTP lifecycle: 401/403, create v1 -> patch -> refresh (409 on stale) -> c
     [2, 1],
   );
 
-  // Deleting v1 while v2 references it MUST fail with 409 and exact Vietnamese message
   const delV1Blocked = await fetch(
     `${baseUrl}/analytics/projects/demo-analytics/reports/${v1._id}?revision=3`,
     { method: 'DELETE', headers },
@@ -493,7 +489,6 @@ test('HTTP lifecycle: 401/403, create v1 -> patch -> refresh (409 on stale) -> c
     'Bản này là nguồn của phiên bản khác nên không thể xóa.',
   );
 
-  // Delete leaf v2 first (200), then v1 has no referencing version and deletes cleanly (200)
   const delV2 = await fetch(
     `${baseUrl}/analytics/projects/demo-analytics/reports/${v2._id}?revision=1`,
     { method: 'DELETE', headers },
@@ -526,7 +521,6 @@ test('HTTP source-deletion protection across DRAFT/FINALIZED/PUBLISHED children,
   assert.equal(v2Res.status, 201);
   const v2 = (await v2Res.json()).data;
 
-  // Test blocking source v1 deletion when child v2 is DRAFT, FINALIZED, and PUBLISHED
   for (const childStatus of ['DRAFT', 'FINALIZED', 'PUBLISHED']) {
     store.get(v2._id).status = childStatus;
     const blockedRes = await fetch(
@@ -539,7 +533,6 @@ test('HTTP source-deletion protection across DRAFT/FINALIZED/PUBLISHED children,
   }
   store.get(v2._id).status = 'DRAFT';
 
-  // Create leaf v3 from v2 -> v2 is now also a source and cannot be deleted
   const v3Res = await fetch(`${baseUrl}/analytics/projects/demo-analytics/reports/${v2._id}/versions`, {
     method: 'POST',
     headers,
@@ -558,14 +551,12 @@ test('HTTP source-deletion protection across DRAFT/FINALIZED/PUBLISHED children,
     'Bản này là nguồn của phiên bản khác nên không thể xóa.',
   );
 
-  // Stale revision on leaf v3 fails with 409
   const staleLeafDel = await fetch(
     `${baseUrl}/analytics/projects/demo-analytics/reports/${v3._id}?revision=99`,
     { method: 'DELETE', headers },
   );
   assert.equal(staleLeafDel.status, 409);
 
-  // Valid delete on leaf v3 succeeds; latestVersion remains 3, next version created from v2 is v4
   const delLeafV3 = await fetch(
     `${baseUrl}/analytics/projects/demo-analytics/reports/${v3._id}?revision=1`,
     { method: 'DELETE', headers },
@@ -595,7 +586,6 @@ test('HTTP source-deletion protection across DRAFT/FINALIZED/PUBLISHED children,
   assert.equal(v4.version, 4);
   assert.equal(v4.previousReportId, v2._id);
 
-  // Concurrent POST /v4/versions + DELETE /v4 -> never leaves a child pointing to a deleted report!
   const [concCreateRes, concDelRes] = await Promise.all([
     fetch(`${baseUrl}/analytics/projects/demo-analytics/reports/${v4._id}/versions`, {
       method: 'POST',
@@ -634,7 +624,6 @@ test('HTTP source-deletion protection across DRAFT/FINALIZED/PUBLISHED children,
     }
   }
 
-  // Cleanup leaves -> roots: v2 then v1
   for (const id of [v2._id, v1._id]) {
     const clean = await fetch(
       `${baseUrl}/analytics/projects/demo-analytics/reports/${id}?revision=1`,
@@ -657,14 +646,12 @@ test('HTTP export endpoint streams raw XLSX/CSV/PDF without JSON wrapper, expose
   const created = (await createRes.json()).data;
   assert.ok(created.snapshot.projectInsights);
 
-  // Invalid format -> 400 JSON error
   const badFmt = await fetch(
     `${baseUrl}/analytics/projects/demo-analytics/reports/${created._id}/export?format=docx`,
     { headers },
   );
   assert.equal(badFmt.status, 400);
 
-  // XLSX binary stream
   const xlsxRes = await fetch(
     `${baseUrl}/analytics/projects/demo-analytics/reports/${created._id}/export?format=xlsx`,
     { headers },
@@ -679,7 +666,6 @@ test('HTTP export endpoint streams raw XLSX/CSV/PDF without JSON wrapper, expose
   const xlsxBytes = Buffer.from(await xlsxRes.arrayBuffer());
   assert.equal(xlsxBytes.subarray(0, 4).toString('binary'), 'PK\x03\x04');
 
-  // PDF binary stream
   const pdfRes = await fetch(
     `${baseUrl}/analytics/projects/demo-analytics/reports/${created._id}/export?format=pdf`,
     { headers },
@@ -690,7 +676,6 @@ test('HTTP export endpoint streams raw XLSX/CSV/PDF without JSON wrapper, expose
   const pdfBytes = Buffer.from(await pdfRes.arrayBuffer());
   assert.match(pdfBytes.subarray(0, 8).toString('ascii'), /^%PDF-1\./);
 
-  // Cleanup
   const clean = await fetch(
     `${baseUrl}/analytics/projects/demo-analytics/reports/${created._id}?revision=1`,
     { method: 'DELETE', headers },

@@ -78,10 +78,6 @@ export class ReportsRepository {
     return latest?.version ?? 0;
   }
 
-  /**
-   * Ensures the durable series document exists with `lastVersion >= floorVersion`
-   * and initialized `activeLinks`, `pendingDeletes`, and `deletedReportIds` arrays.
-   */
   async ensureSeriesFloor(projectId: string, seriesId: string, floorVersion: number): Promise<void> {
     if (!this.seriesModel) return;
     const normalizedFloor = Math.max(1, floorVersion);
@@ -116,11 +112,6 @@ export class ReportsRepository {
     }
   }
 
-  /**
-   * Idempotently ensures every existing report in `(projectId, seriesId)` with a non-null
-   * `previousReportId` (whether DRAFT, FINALIZED, or PUBLISHED) is registered in
-   * `ReportSeries.activeLinks` so single-document lock checks cover legacy/seeded reports too.
-   */
   private async syncPersistedSeriesLinks(projectId: string, seriesId: string): Promise<void> {
     if (!this.seriesModel || typeof this.reportModel.find !== 'function') return;
     const existingInSeries = await this.reportModel
@@ -154,22 +145,6 @@ export class ReportsRepository {
     }
   }
 
-  /**
-   * Reconciles `ReportSeries` lock metadata (`activeLinks`, `pendingDeletes`, `deletedReportIds`)
-   * against the actual persisted documents in `reports`.
-   *
-   * Safety guarantees ("không gỡ khóa mù làm mất bảo vệ race"):
-   *  1. Unexpired in-flight `pendingDeletes` locks and `activeLinks(childReportId: null)`
-   *     reservations are NEVER stripped during normal runtime requests (`forceReclaimUncommitted = false`).
-   *  2. Persisted parent->child links in `reports` are synced into `activeLinks` BEFORE any
-   *     expired/restarted `childReportId: null` reservation is removed, so a child inserted right
-   *     before a crash/timeout keeps its parent continuously protected.
-   *  3. Expired/restarted `pendingDeletes` locks check `reports` first: if the report still exists,
-   *     only that `lockId` is released; if the report was already deleted, it is promoted to
-   *     `deletedReportIds` and any child link is cleaned up.
-   *  4. Stale `deletedReportIds` markers where the report still physically exists in `reports`
-   *     (and has no active `pendingDeletes` lock) are removed safely.
-   */
   async reconcileSeriesLocks(
     projectId: string,
     seriesId: string,
@@ -216,7 +191,6 @@ export class ReportsRepository {
       return null;
     };
 
-    // Step 1: Promote/sync all persisted child links from `reports` FIRST so parents are never left unprotected.
     for (const doc of existingInSeries) {
       if (!doc.previousReportId) continue;
       const childId = String(doc._id);
@@ -240,7 +214,6 @@ export class ReportsRepository {
       );
     }
 
-    // Step 2: Reconcile `activeLinks` (expired/restarted uncommitted reservations & stale deleted-child links).
     for (const link of seriesDoc.activeLinks ?? []) {
       if (link.childReportId === null || link.childReportId === undefined) {
         if (isLeaseExpired(link.expiresAt, nowEpoch, forceReclaim)) {
@@ -263,7 +236,6 @@ export class ReportsRepository {
       }
     }
 
-    // Step 3: Reconcile `pendingDeletes` against actual report presence in `reports`.
     const activePendingReportIds = new Set<string>();
     for (const pending of seriesDoc.pendingDeletes ?? []) {
       if (!isLeaseExpired(pending.expiresAt, nowEpoch, forceReclaim)) {
@@ -291,7 +263,6 @@ export class ReportsRepository {
       }
     }
 
-    // Step 4: Heal any stale `deletedReportIds` marker whose report document still physically exists in `reports`.
     for (const deletedId of seriesDoc.deletedReportIds ?? []) {
       if (activePendingReportIds.has(deletedId)) continue;
       const reportStillExists = await doesReportExist(deletedId);
@@ -308,21 +279,10 @@ export class ReportsRepository {
     }
   }
 
-  /**
-   * Reconciles uncommitted reservations and pending delete locks across a series after a
-   * single-instance process restart, verifying actual state in `reports` before releasing or promoting.
-   */
   async reconcileSeriesAfterRestart(projectId: string, seriesId: string): Promise<void> {
     await this.reconcileSeriesLocks(projectId, seriesId, { forceReclaimUncommitted: true });
   }
 
-  /**
-   * Atomically allocates the next monotonic version number AND registers a lease-bounded
-   * in-flight `previousReportId` reservation on the single `ReportSeries` document so:
-   *  1. If `parentReportId` was already deleted (or is actively mid-delete), allocation is rejected (`409`).
-   *  2. Once allocated, any concurrent `deleteDraftByRevision(parentReportId)` is blocked (`409`)
-   *     before it can delete the source report, without mutating `baseReport` in `reports`.
-   */
   async allocateNextVersionInSeries(params: {
     projectId: string;
     seriesId: string;
@@ -417,7 +377,6 @@ export class ReportsRepository {
 
     let allocated = await tryAllocate();
     if (!allocated) {
-      // Reconcile expired/restarted/stale markers against actual `reports` state without touching live locks.
       await this.reconcileSeriesLocks(params.projectId, params.seriesId);
       await assertParentExistsInReports();
       allocated = await tryAllocate();
@@ -495,7 +454,6 @@ export class ReportsRepository {
         { $pull: { activeLinks: { linkId: reservationLinkId, childReportId: null } } },
       );
     } catch {
-      // MongoDB is unreachable right now; keep lease-bounded reservation in place until recovery.
     }
   }
 
@@ -562,7 +520,6 @@ export class ReportsRepository {
             });
           }
         } catch {
-          // Ignore secondary cleanup error if MongoDB is temporarily unavailable.
         }
       }
       throw error;
@@ -650,7 +607,6 @@ export class ReportsRepository {
         if (commitError instanceof ConflictException) {
           throw commitError;
         }
-        // Child document is already durably saved in `reports`; never $pull `reservationLinkId`.
       }
     }
 
@@ -744,11 +700,6 @@ export class ReportsRepository {
     return { _id: updated._id, revision: updated.revision };
   }
 
-  /**
-   * Cập nhật nguyên tử một báo cáo đang ở `fromStatus` với đúng `revision` mong đợi
-   * (dùng cho chốt — mục 65, công bố — mục 67, nhận xét thành viên — mục 64).
-   * Trả về `null` khi trạng thái hoặc revision đã thay đổi (để service trả 409).
-   */
   async transitionByRevision(params: {
     reportId: string;
     projectId: string;
@@ -786,10 +737,6 @@ export class ReportsRepository {
     return (updated as unknown as ReportRecord) ?? null;
   }
 
-  /**
-   * Mục chia sẻ báo cáo cá nhân: thay danh sách người được xem (`viewerGrants`) theo đúng revision.
-   * Không đổi nội dung báo cáo nên áp dụng được ở mọi trạng thái; chỉ báo cáo PERSONAL.
-   */
   async setViewerGrantsByRevision(params: {
     reportId: string;
     projectId: string;
@@ -912,20 +859,9 @@ export class ReportsRepository {
         );
       }
     } catch {
-      // MongoDB is unreachable right now; keep lease-bounded `pendingDeletes` entry intact
-      // so concurrent createVersion remains blocked until state can be verified upon recovery.
     }
   }
 
-  /**
-   * Deletes a DRAFT report matching `revision` ONLY when no other report version
-   * (DRAFT, FINALIZED, or PUBLISHED, including concurrent in-flight `createVersion`)
-   * references it via `previousReportId`.
-   *
-   * Coordinates atomically through the single `ReportSeries` document using a lease-bounded
-   * `pendingDeletes` lock first, and commits `deletedReportIds` ONLY after deletion is verified,
-   * reconciling actual `reports` state on mid-step errors, retries, and restarts.
-   */
   async deleteDraftByRevision(params: {
     reportId: string;
     projectId: string;
@@ -1006,7 +942,6 @@ export class ReportsRepository {
 
         let acquired = await tryAcquireDeleteLock();
         if (!acquired) {
-          // Reconcile expired/restarted/stale markers against actual `reports` state without touching live locks.
           await this.reconcileSeriesLocks(params.projectId, seriesId);
           acquired = await tryAcquireDeleteLock();
         }
@@ -1081,8 +1016,6 @@ export class ReportsRepository {
             },
           );
         } catch {
-          // Physical deletion already succeeded; `pendingDeletes` continues blocking concurrent
-          // createVersion until `reconcileSeriesLocks` or startup recovery finalizes `deletedReportIds`.
         }
         return true;
       }
