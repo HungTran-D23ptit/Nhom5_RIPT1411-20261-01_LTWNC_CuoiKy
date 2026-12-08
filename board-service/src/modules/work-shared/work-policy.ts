@@ -19,3 +19,16 @@ export function isManager(access: Pick<ProjectAccessContext, 'role'>): boolean {
 export function isContributor(access: Pick<ProjectAccessContext, 'role'>): boolean {
   return (WORK_ROLES.contributors as readonly ProjectRole[]).includes(access.role);
 }
+
+/** Mã quyền "Cập nhật công việc" (RBAC động của workspace) dùng cho phụ thuộc, vướng mắc, xin gia hạn. */
+export const TASK_UPDATE_PERMISSION = 'task.update';
+
+/**
+ * Có quyền "Cập nhật công việc" trong dự án: Owner luôn có; nếu workspace trả danh sách quyền thì
+ * xét mã `task.update`; workspace cũ chưa trả quyền thì giữ cách cũ (Owner/Member).
+ */
+export function canUpdateTasks(access: Pick<ProjectAccessContext, 'role' | 'permissions'>): boolean {
+  if (access.role === ProjectRole.OWNER) return true;
+  if (access.permissions?.length) return access.permissions.includes(TASK_UPDATE_PERMISSION);
+  return isContributor(access);
+}

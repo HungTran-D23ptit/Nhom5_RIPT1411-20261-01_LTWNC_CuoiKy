@@ -96,6 +96,31 @@ test('dependency issues detect missing/deleted prerequisites, started-while-bloc
   ]);
 });
 
+// ---------- quyền "Cập nhật công việc" (task.update) cho 41–45 ----------
+test('task.update permission gates dependencies, blockers and extension requests; Owner always allowed', () => {
+  const { canUpdateTasks } = require('../../dist/modules/work-shared/work-policy');
+  const withUpdate = { ...member, permissions: ['task.read', 'task.update'] };
+  const withoutUpdate = { ...member, permissions: ['task.read'] };
+  const viewerWithUpdate = { ...viewer, permissions: ['task.update'] };
+  assert.equal(canUpdateTasks(owner), true);
+  assert.equal(canUpdateTasks({ ...owner, permissions: ['task.read'] }), true);
+  assert.equal(canUpdateTasks(withUpdate), true);
+  assert.equal(canUpdateTasks(withoutUpdate), false);
+  assert.equal(canUpdateTasks(viewerWithUpdate), true, 'custom role ticked with task.update');
+  assert.equal(canUpdateTasks(member), true, 'old workspace without permission list keeps Member behaviour');
+  assert.equal(canUpdateTasks(viewer), false);
+
+  assert.doesNotThrow(() => depRules.assertCanEditDependencies(task(), withUpdate));
+  assert.throws(() => depRules.assertCanEditDependencies(task(), withoutUpdate), ForbiddenException);
+  assert.throws(() => blockerRules.assertCanReportBlocker(task(), withoutUpdate), ForbiddenException);
+  assert.throws(() => blockerRules.assertCanResolveBlocker(task(), { createdBy: 'member-1' }, withoutUpdate), ForbiddenException);
+  const now = new Date('2026-12-01T00:00:00Z');
+  const later = new Date('2026-12-20T00:00:00Z');
+  assert.throws(() => extRules.assertCanRequestExtension(task(), withoutUpdate, later, now), ForbiddenException);
+  // vẫn phải là người phụ trách task: có quyền nhưng không được giao thì không xin gia hạn hộ
+  assert.throws(() => extRules.assertCanRequestExtension(task(), { ...other, permissions: ['task.update'] }, later, now), ForbiddenException);
+});
+
 // ---------- 44 blockers ----------
 test('blockers: Owner or assignee reports; Owner, reporter or assignee resolves', () => {
   assert.doesNotThrow(() => blockerRules.assertCanReportBlocker(task(), member));

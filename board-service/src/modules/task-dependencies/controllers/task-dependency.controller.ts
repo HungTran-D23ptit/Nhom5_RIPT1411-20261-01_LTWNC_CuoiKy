@@ -3,10 +3,11 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
+import { ProjectPermissions } from '../../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
-import { WORK_ROLES } from '../../work-shared/work-policy';
+import { WORK_ROLES, TASK_UPDATE_PERMISSION } from '../../work-shared/work-policy';
 import { SetDependenciesDto } from '../dtos/set-dependencies.dto';
 import { TaskDependencyService, TaskDependencyView } from '../services/task-dependency.service';
 
@@ -37,6 +38,7 @@ export class TaskDependencyController {
 
   @Put('tasks/:taskId/dependencies')
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ProjectPermissions(TASK_UPDATE_PERMISSION)
   @ResponseMessage('Cập nhật phụ thuộc công việc thành công')
   @logDependencies
   @ApiOperation({ summary: 'Replace the prerequisites of a task (Owner or task assignee)' })
@@ -53,6 +55,7 @@ export class TaskDependencyController {
 
   @Delete('tasks/:taskId/dependencies/:prerequisiteTaskId')
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ProjectPermissions(TASK_UPDATE_PERMISSION)
   @ResponseMessage('Gỡ phụ thuộc công việc thành công')
   @logDependencies
   @ApiOperation({ summary: 'Remove one prerequisite from a task' })

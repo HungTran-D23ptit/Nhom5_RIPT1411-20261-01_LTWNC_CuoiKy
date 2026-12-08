@@ -7,7 +7,7 @@ import { ProjectPermissions } from '../../../common/decorators/project-permissio
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
-import { WORK_ROLES } from '../../work-shared/work-policy';
+import { WORK_ROLES, TASK_UPDATE_PERMISSION } from '../../work-shared/work-policy';
 import { CreateExtensionRequestDto, DecideExtensionDto, ExtensionQueryDto } from '../dtos/extension-request.dto';
 import { ExtensionStatus } from '../schemas/extension-request.schema';
 import { ExtensionRequestResponse, TaskExtensionService } from '../services/task-extension.service';
@@ -21,6 +21,7 @@ export class TaskExtensionController {
 
   @Post('tasks/:taskId/extension-requests')
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ProjectPermissions(TASK_UPDATE_PERMISSION)
   @ResponseMessage('Gửi yêu cầu gia hạn công việc thành công')
   @LogActivity<ExtensionRequestResponse>({
     action: 'TASK_EXTENSION_REQUESTED',

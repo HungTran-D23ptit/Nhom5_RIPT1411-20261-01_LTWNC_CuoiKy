@@ -1,11 +1,11 @@
 import { ForbiddenException } from '@nestjs/common';
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
 import { WorkTask } from '../../work-shared/work-task.repository';
-import { isContributor, isManager } from '../../work-shared/work-policy';
+import { canUpdateTasks, isManager } from '../../work-shared/work-policy';
 
 /** Owner hoặc người phụ trách task được báo blocker. */
 export function assertCanReportBlocker(task: WorkTask, access: ProjectAccessContext): void {
-  if (!isContributor(access)) throw new ForbiddenException('Viewer cannot report blockers');
+  if (!canUpdateTasks(access)) throw new ForbiddenException('Bạn không có quyền cập nhật công việc trong dự án này');
   if (!isManager(access) && !task.assigneeIds.includes(access.userId)) {
     throw new ForbiddenException('Only the Owner or the task assignee can report a blocker');
   }
@@ -17,7 +17,7 @@ export function assertCanResolveBlocker(
   blocker: { createdBy: string },
   access: ProjectAccessContext,
 ): void {
-  if (!isContributor(access)) throw new ForbiddenException('Viewer cannot resolve blockers');
+  if (!canUpdateTasks(access)) throw new ForbiddenException('Bạn không có quyền cập nhật công việc trong dự án này');
   if (isManager(access) || blocker.createdBy === access.userId || task.assigneeIds.includes(access.userId)) return;
   throw new ForbiddenException('Only the Owner, the reporter or the task assignee can resolve this blocker');
 }
