@@ -12,9 +12,10 @@ import { usePaginatedQuery } from 'src/features/shared/hooks/usePaginatedQuery';
 import { useProjectRole } from 'src/features/shared/hooks/useProjectRole';
 import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 import { getErrorMessage } from 'src/features/shared/types/api';
-import { listTaskResults, reviewTaskResult, submitTaskResult } from '../api';
+import { getProjectPolicy, listTaskResults, reviewTaskResult, submitTaskResult } from '../api';
 import type {
   EvidencePolicyMode,
+  ProjectApprovalPolicy,
   ReviewTaskResultBody,
   SubmitTaskResultBody,
   TaskResult,
@@ -391,7 +392,7 @@ function ReviewResultForm({
       aria-label={`Duyệt kết quả lần ${result.attempt}`}
       className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/5"
     >
-      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Chủ dự án duyệt kết quả (lần #{result.attempt})</p>
+      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Duyệt kết quả (lần #{result.attempt})</p>
       <p className="flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
         <ExclamationTriangleIcon className="h-4 w-4 shrink-0" />
         {RESULT_REVIEW_DISCLAIMER}
@@ -526,9 +527,27 @@ export function TaskResultsPanel({ projectId, taskId, blocked = false, onChanged
   } = useProjectRole(projectId);
   const currentUserId = userId ?? (typeof authUser?.id === 'string' ? authUser.id : null);
   const canSubmitPermission = hasPermission(PROJECT_PERMISSION.RESULT_SUBMIT);
-  const canReviewPermission = hasPermission(PROJECT_PERMISSION.RESULT_REVIEW);
+  const canReviewPermission = role === 'OWNER' || hasPermission(PROJECT_PERMISSION.RESULT_REVIEW);
 
+  const [projectPolicy, setProjectPolicy] = useState<ProjectApprovalPolicy | null>(null);
   const [statusFilter, setStatusFilter] = useState<TaskResultStatus | ''>('');
+
+  useEffect(() => {
+    if (!projectId) {
+      setProjectPolicy(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    Promise.resolve(getProjectPolicy(projectId, controller.signal))
+      .then((policy) => {
+        if (!controller.signal.aborted) setProjectPolicy(policy ?? null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setProjectPolicy(null);
+      });
+    return () => controller.abort();
+  }, [projectId]);
+
   const query = useMemo<TaskResultQuery>(() => (statusFilter ? { status: statusFilter } : {}), [statusFilter]);
 
   const fetcher = useCallback(
@@ -542,12 +561,13 @@ export function TaskResultsPanel({ projectId, taskId, blocked = false, onChanged
     enabled: Boolean(projectId && taskId),
   });
 
+  const allowSelfApproval = Boolean(projectPolicy?.allowSelfApproval);
   const permissionCtx = useMemo(
-    () => ({ role, userId: currentUserId, permissions }),
-    [role, currentUserId, permissions],
+    () => ({ role, userId: currentUserId, permissions, allowSelfApproval }),
+    [role, currentUserId, permissions, allowSelfApproval],
   );
   const hasPending = list.items.some((item) => item.status === 'PENDING');
-  const latestPolicy = list.items[0]?.evidencePolicy ?? null;
+  const latestPolicy = list.items[0]?.evidencePolicy ?? projectPolicy?.mode ?? null;
   const canSubmit = canSubmitResult(permissionCtx, { hasPending });
   const submitReason = submitLockReason(permissionCtx, { hasPending });
   const resultChanged = () => {

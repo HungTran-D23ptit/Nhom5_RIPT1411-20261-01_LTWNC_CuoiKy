@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getProjectMembersApi } from 'api/workspace.api';
 import { assignProjectTaskApi, createChecklistItemApi, createProjectTaskApi, deleteChecklistItemApi, getProjectTaskApi, getProjectTaskHistoryApi, getProjectTaskListApi, getTaskChecklistApi, reopenProjectTaskApi, setProjectTaskLabelsApi, updateChecklistItemApi, updateProjectTaskApi } from 'api/board.api';
 import { createProjectTaskCommentApi, deleteProjectTaskCommentApi, getProjectTaskCommentsApi, updateProjectTaskCommentApi } from 'api/board.api';
-import { getDependencies } from 'api/work';
+import { createBlocker, getDependencies, listTaskBlockers, listTaskExtensions } from 'api/work';
 import { PlaneIssueModal } from 'app/pages/projects/components/PlaneIssueModal';
 import { PlanePeekOverview } from 'app/pages/projects/components/PlanePeekOverview';
 
@@ -36,7 +36,13 @@ vi.mock('api/board.api', () => ({
   getProjectTaskCommentsApi: vi.fn(), createProjectTaskCommentApi: vi.fn(), updateProjectTaskCommentApi: vi.fn(), deleteProjectTaskCommentApi: vi.fn(),
 }));
 vi.mock('api/workspace.api', async (importOriginal) => ({ ...await importOriginal<typeof import('api/workspace.api')>(), getProjectMembersApi: vi.fn() }));
-vi.mock('api/work', async (importOriginal) => ({ ...await importOriginal<typeof import('api/work')>(), getDependencies: vi.fn() }));
+vi.mock('api/work', async (importOriginal) => ({
+  ...await importOriginal<typeof import('api/work')>(),
+  createBlocker: vi.fn(),
+  getDependencies: vi.fn(),
+  listTaskBlockers: vi.fn(),
+  listTaskExtensions: vi.fn(),
+}));
 
 const ok = <T,>(data: T): AxiosResponse<{ status: number; success: boolean; data: T }> => ({
   data: { status: 200, success: true, data }, status: 200, statusText: 'OK', headers: {}, config: { headers: new AxiosHeaders() },
@@ -56,6 +62,9 @@ beforeEach(() => {
   vi.mocked(getProjectTaskHistoryApi).mockResolvedValue(ok({ items: [], meta: { totalPages: 0 } }));
   vi.mocked(getProjectTaskCommentsApi).mockResolvedValue(ok({ items: [], meta: { totalPages: 0 } }));
   vi.mocked(getDependencies).mockResolvedValue(ok({ prerequisites: [] }));
+  vi.mocked(listTaskExtensions).mockResolvedValue(ok({ items: [] }));
+  vi.mocked(listTaskBlockers).mockResolvedValue({ ...ok(null), data: { items: [] } } as unknown as AxiosResponse);
+  vi.mocked(createBlocker).mockResolvedValue({ ...ok(null), data: { id: 'blocker-1' } } as unknown as AxiosResponse);
   vi.mocked(getProjectTaskListApi).mockResolvedValue(ok({ items: [], meta: { totalPages: 0 } }));
   vi.mocked(getTaskChecklistApi).mockResolvedValue(ok({ items: [], progress: { completed: 0, total: 0, percent: 0 }, version: 1 }));
 });
@@ -388,5 +397,60 @@ describe('Work Task', () => {
     } finally {
       project.labels.pop();
     }
+  });
+
+  it('hides extension request and dependency edit controls when task.update permission is revoked', async () => {
+    Object.assign(project, { role: 'MEMBER', canWriteTasks: false });
+    render(<PlanePeekOverview />);
+    expect(await screen.findByRole('heading', { name: task.title })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chỉnh sửa' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Chỉnh sửa phụ thuộc' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem gia hạn' }));
+    expect(await screen.findByText('Chưa có yêu cầu gia hạn nào.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xin gia hạn' })).not.toBeInTheDocument();
+  });
+
+  it('shows the extension request button for an assigned Member with task.update and hides it on completed tasks', async () => {
+    Object.assign(project, { role: 'MEMBER', canWriteTasks: true });
+    const { unmount } = render(<PlanePeekOverview />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem gia hạn' }));
+    expect(await screen.findByRole('button', { name: 'Xin gia hạn' })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(getProjectTaskApi).mockResolvedValue(ok({ ...task, status: 'COMPLETED' }));
+    render(<PlanePeekOverview />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem gia hạn' }));
+    expect(await screen.findByText('Chưa có yêu cầu gia hạn nào.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xin gia hạn' })).not.toBeInTheDocument();
+  });
+
+  it('toggles BlockerSection below Xem gia hạn and refreshes task detail after creating a blocker', async () => {
+    Object.assign(project, { role: 'MEMBER', canWriteTasks: true });
+    vi.mocked(getProjectTaskApi)
+      .mockResolvedValueOnce(ok(task))
+      .mockResolvedValueOnce(ok({ ...task, version: 2 }));
+    vi.mocked(listTaskBlockers)
+      .mockResolvedValueOnce({ ...ok(null), data: { items: [] } } as unknown as AxiosResponse)
+      .mockResolvedValueOnce({
+        ...ok(null),
+        data: { items: [{ id: 'blocker-1', title: 'Chờ API duyệt', status: 'OPEN', createdBy: 'member', createdAt: '2026-12-07T03:00:00Z' }] },
+      } as unknown as AxiosResponse);
+
+    render(<PlanePeekOverview />);
+    const extensionButton = await screen.findByRole('button', { name: 'Xem gia hạn' });
+    const blockerButton = screen.getByRole('button', { name: 'Xem vướng mắc' });
+    expect(extensionButton.compareDocumentPosition(blockerButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(blockerButton);
+    expect(await screen.findByText('Không có blocker nào.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Báo blocker' }));
+    const blockerInput = screen.getByRole('textbox', { name: 'Tiêu đề blocker' });
+    fireEvent.change(blockerInput, { target: { value: 'Chờ API duyệt' } });
+    fireEvent.click(within(blockerInput.closest('form')!).getByRole('button', { name: 'Báo blocker' }));
+
+    expect(await screen.findByText('Chờ API duyệt')).toBeInTheDocument();
+    expect(createBlocker).toHaveBeenCalledWith(task.projectId, task.id, { title: 'Chờ API duyệt' });
+    await waitFor(() => expect(project.refreshBoard).toHaveBeenCalled());
   });
 });

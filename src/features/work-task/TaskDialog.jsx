@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { taskCalendarDay, STATUS_GROUPS } from 'src/features/kanban/constants';
 import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
 import { TaskResultsPanel } from 'src/features/task-results/components/TaskResultsPanel';
+import BlockerSection from 'app/pages/projects/components/work-task/BlockerSection';
 import ExtensionSection from 'app/pages/projects/components/work-task/ExtensionSection';
 import { assigneeIds, normalizePriority, priorities, taskDateTime, taskPermissions } from './taskFields';
 import { readTask } from './taskRequests';
@@ -55,6 +56,8 @@ function TaskDetail({ initialTask, selection, projectId, project, busy, onBusyCh
   const [notesTab, setNotesTab] = useState('comments');
   const [extension, showExtension] = useState(false);
   const [addingExtension, setAddingExtension] = useState(false);
+  const [blocker, showBlocker] = useState(false);
+  const [addingBlocker, setAddingBlocker] = useState(false);
   const [refreshError, setRefreshError] = useState('');
   const permissions = taskPermissions(task, project);
   const lifecycleBusy = project.isManagingColumns || project.isPlacingTask || Boolean(project.taskDeletion);
@@ -87,6 +90,11 @@ function TaskDetail({ initialTask, selection, projectId, project, busy, onBusyCh
     const affected = updated.affectedTaskIds?.length ?? 0;
     toast.success(affected ? `Đã mở lại công việc. Có ${affected} công việc phụ thuộc bị chặn.` : 'Đã mở lại công việc.');
   };
+  const refreshSectionTask = async () => {
+    try { sync(await readTask(projectId, task.id)); setRefreshError(''); }
+    catch (failure) { setRefreshError(kanbanErrorMessage(failure)); void project.refreshBoard(); }
+  };
+
   const resultChanged = async () => {
     if (project.refreshTaskLifecycle(projectId) === false) return;
     try {
@@ -162,13 +170,16 @@ function TaskDetail({ initialTask, selection, projectId, project, busy, onBusyCh
     {mode === 'view' && <section className="space-y-2">
       {!extension && <button type="button" className={buttonClass} onClick={() => showExtension(true)}>Xem gia hạn</button>}
       {extension && <fieldset disabled={busy}><ExtensionSection projectId={projectId} taskId={task.id} userId={project.currentUser.id}
-        canRequest={!project.isReadOnly && ['OWNER', 'MEMBER'].includes(project.role) && ids.includes(project.currentUser.id) && task.status !== 'DONE'}
+        canRequest={!project.isReadOnly && Boolean(project.canWriteTasks) && ['OWNER', 'MEMBER'].includes(project.role) && ids.includes(project.currentUser.id) && !isCompletedTask(task)}
         canDecide={!project.isReadOnly && project.role === 'OWNER'} canCancel={!project.isReadOnly && project.role !== 'VIEWER'}
         memberName={name} isOpen={extension} onToggle={() => showExtension(false)} adding={addingExtension} setAdding={setAddingExtension}
-        onChanged={async () => {
-          try { sync(await readTask(projectId, task.id)); setRefreshError(''); }
-          catch (failure) { setRefreshError(kanbanErrorMessage(failure)); void project.refreshBoard(); }
-        }} /></fieldset>}
+        onChanged={refreshSectionTask} /></fieldset>}
+    </section>}
+    {mode === 'view' && <section className="space-y-2">
+      {!blocker && <button type="button" className={buttonClass} onClick={() => showBlocker(true)}>Xem vướng mắc</button>}
+      {blocker && <fieldset disabled={busy}><BlockerSection projectId={projectId} taskId={task.id}
+        memberName={name} isOpen={blocker} onToggle={() => showBlocker(false)} adding={addingBlocker} setAdding={setAddingBlocker}
+        onChanged={refreshSectionTask} /></fieldset>}
       {refreshError && <p role="alert" className="text-sm text-red-600">{refreshError}</p>}
     </section>}
     {mode === 'view' && <TaskNotes task={task} projectId={projectId} project={project} busy={busy} tab={notesTab} onTabChange={setNotesTab}
