@@ -26,20 +26,18 @@ AUTH_SERVICE_URL=http://auth-service:9001 và AUTH_TIMEOUT_MS=3000; chờ MongoD
 và container Auth started. Started không bảo đảm Auth đã sẵn sàng; client vẫn xử lý lỗi 503.
 Local npm run start:dev tiếp tục dùng .env trong analytics-service.
 
-## Quyền động: chờ hợp đồng tích hợp từ Hưng
+## Quyền động theo dự án
 
 AnalyticsPermissionsService là nơi duy nhất cung cấp quyền hiệu lực theo tài khoản và dự án.
-API kiểm tra permission codes; không suy quyền từ tên Owner/Member/Viewer hay accountRole.
-Lớp ReportAccessService và ProjectMembershipReader cũ đã được bỏ để tránh nối nhầm.
+Service gọi workspace `GET /projects/:projectId/members/me` bằng token của người dùng (cache 3 giây)
+và đổi permission codes của dự án sang quyền báo cáo; không suy quyền từ tên vai trò hay accountRole.
+Không phải thành viên → 403; workspace lỗi hoặc quá thời gian → 503.
 
-Hiện tại chỉ development + ANALYTICS_DEV_MODE=true + projectId=demo-analytics cấp quyền thử
-cho tài khoản đã xác thực. Dự án khác bị từ chối; khi chưa nối quyền thật thì trả 503.
-Production không cho bật chế độ thử. Không bỏ AuthenticationGuard.
-
-Khi có hợp đồng từ Hưng, thay phần resolve: kiểm tra thành viên đang hoạt động trong đúng
-project, lấy quyền hiệu lực hiện tại và xử lý thu hồi quyền; không đọc DB dịch vụ khác.
-Các quyền: analytics.view, report.create, report.read.all, report.read.own,
-report.read.shared, report.read.project, report.read.draft, report.update, report.delete,
-report.finalize, report.publish, report.export, report.share.
+| Quyền dự án (workspace) | Quyền trong Analytics |
+|---|---|
+| `report.manage` (hoặc Owner) | toàn quyền báo cáo: xem tất cả kể cả nháp, tạo/sửa/xóa, chốt, công bố, chia sẻ, xuất |
+| `report.read` | xem báo cáo dự án đã công bố, báo cáo cá nhân của mình và báo cáo được chia sẻ; xuất |
+| `report.read.member` | xem mọi báo cáo cá nhân đã công bố (chỉ đọc); xuất |
+| `analytics.read` (hoặc Owner) | `analytics.view` |
 
 Đóng góp lịch sử vẫn tính theo assignee; đổi vai trò không tự giao lại hoặc loại task.

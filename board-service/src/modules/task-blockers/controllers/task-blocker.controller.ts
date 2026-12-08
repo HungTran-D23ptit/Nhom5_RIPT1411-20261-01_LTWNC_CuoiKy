@@ -3,10 +3,11 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
 import { LogActivity } from '../../../common/decorators/log-activity.decorator';
 import { ProjectAccess } from '../../../common/decorators/project-access.decorator';
+import { ProjectPermissions } from '../../../common/decorators/project-permissions.decorator';
 import { ProjectRoles } from '../../../common/decorators/project-roles.decorator';
 import { ResponseMessage } from '../../../common/decorators/response-message.decorator';
 import { ProjectMembershipGuard } from '../../../common/guards/project-membership.guard';
-import { WORK_ROLES } from '../../work-shared/work-policy';
+import { WORK_ROLES, TASK_UPDATE_PERMISSION } from '../../work-shared/work-policy';
 import { BlockerQueryDto, CreateBlockerDto, ResolveBlockerDto } from '../dtos/task-blocker.dto';
 import { TaskBlockerResponse, TaskBlockerService } from '../services/task-blocker.service';
 
@@ -19,6 +20,7 @@ export class TaskBlockerController {
 
   @Post('tasks/:taskId/blockers')
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ProjectPermissions(TASK_UPDATE_PERMISSION)
   @ResponseMessage('Báo cáo trở ngại công việc thành công')
   @LogActivity<TaskBlockerResponse>({
     action: 'TASK_BLOCKER_REPORTED',
@@ -55,6 +57,7 @@ export class TaskBlockerController {
   @Post('tasks/:taskId/blockers/:blockerId/resolve')
   @HttpCode(HttpStatus.OK)
   @ProjectRoles(...WORK_ROLES.contributors)
+  @ProjectPermissions(TASK_UPDATE_PERMISSION)
   @ResponseMessage('Giải quyết trở ngại công việc thành công')
   @LogActivity<TaskBlockerResponse>({
     action: 'TASK_BLOCKER_RESOLVED',

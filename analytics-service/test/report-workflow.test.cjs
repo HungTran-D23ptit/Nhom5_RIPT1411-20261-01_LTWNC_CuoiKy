@@ -8,6 +8,7 @@ const { ReportsExportService } = require('../dist/modules/reports/services/repor
 const { ReportSchema } = require('../dist/modules/reports/schemas/report.schema');
 const { buildTaskTraces, mapWorkTasks } = require('../dist/modules/analysis/board-task.source');
 const { validateSourceTasks } = require('../dist/modules/analysis/analysis.calculator');
+const { xlsxText } = require('./helpers/xlsx-text.cjs');
 
 const owner = { id: 'owner-1', accountRole: 'USER' };
 const memberA = { id: 'm-a', accountRole: 'USER' };
@@ -37,12 +38,12 @@ function baseReport(overrides = {}) {
           id: 't1', title: 'API', assigneeId: 'm-a', status: 'DONE', dueAt: '2026-11-25T10:00:00Z',
           createdAt: '2026-11-20T02:00:00Z',
           approvedSubmission: { submittedAt: '2026-11-25T09:00:00Z', dueAt: '2026-11-25T10:00:00Z', approvedAt: '2026-11-25T12:00:00Z' },
-          trace: { trackedSeconds: 5400, timeEntryCount: 2, evidenceCount: 2, approvedEvidenceCount: 1 },
+          trace: { evidenceCount: 2, approvedEvidenceCount: 1 },
         },
         {
           id: 't2', title: 'UI', assigneeId: 'm-b', status: 'IN_PROGRESS', dueAt: '2026-12-05T10:00:00Z',
           createdAt: '2026-11-21T02:00:00Z',
-          trace: { trackedSeconds: 1800, timeEntryCount: 1, evidenceCount: 0, approvedEvidenceCount: 0 },
+          trace: { evidenceCount: 0, approvedEvidenceCount: 0 },
         },
       ],
     },
@@ -157,14 +158,8 @@ test('64: per-member comments validate type, member and revision; empty content 
   assert.deepEqual(audit.map((e) => e.changes.memberComment), ['Lần 1', 'Lần 2', '']);
 });
 
-test('63: Work DB time entries and evidences become per-task trace; failures are flagged, not fabricated', () => {
+test('63: evidences become per-task trace (time tracking dropped); failures are flagged, not fabricated', () => {
   const traces = buildTaskTraces(
-    [
-      { taskId: 't1', durationSeconds: 3600 },
-      { taskId: 't1', durationSeconds: 1800.4 },
-      { taskId: 't2', durationSeconds: null }, // phiên đang chạy: bỏ qua
-      { taskId: 't2', durationSeconds: -5 },
-    ],
     [
       { taskId: 't1', status: 'APPROVED' },
       { taskId: 't1', status: 'SUBMITTED' },
@@ -173,17 +168,17 @@ test('63: Work DB time entries and evidences become per-task trace; failures are
       { taskId: 't3', status: 'NEEDS_SUPPLEMENT' },
     ],
   );
-  assert.deepEqual(traces.get('t1'), { trackedSeconds: 5400, timeEntryCount: 2, evidenceCount: 2, approvedEvidenceCount: 1 });
+  assert.deepEqual(traces.get('t1'), { evidenceCount: 2, approvedEvidenceCount: 1 });
   assert.equal(traces.get('t2'), undefined);
-  assert.deepEqual(traces.get('t3'), { trackedSeconds: 0, timeEntryCount: 0, evidenceCount: 1, approvedEvidenceCount: 0 });
+  assert.deepEqual(traces.get('t3'), { evidenceCount: 1, approvedEvidenceCount: 0 });
 
   const rawTasks = [
     { _id: 't1', status: 'IN_PROGRESS', dueDate: new Date('2026-12-01T00:00:00Z'), assigneeId: 'u1' },
     { _id: 't2', status: 'TODO', dueDate: new Date('2026-12-01T00:00:00Z'), assigneeId: 'u2' },
   ];
   const withTrace = mapWorkTasks(rawTasks, [], traces);
-  assert.equal(withTrace.tasks[0].trace.trackedSeconds, 5400);
-  assert.deepEqual(withTrace.tasks[1].trace, { trackedSeconds: 0, timeEntryCount: 0, evidenceCount: 0, approvedEvidenceCount: 0 });
+  assert.equal(withTrace.tasks[0].trace.evidenceCount, 2);
+  assert.deepEqual(withTrace.tasks[1].trace, { evidenceCount: 0, approvedEvidenceCount: 0 });
   assert.equal(withTrace.sourceQuality.traceUnavailable, undefined);
 
   const failed = mapWorkTasks(rawTasks, [], null);
@@ -196,8 +191,38 @@ test('63: Work DB time entries and evidences become per-task trace; failures are
 
   const validated = validateSourceTasks(withTrace.tasks);
   assert.deepEqual(validated[0].trace, withTrace.tasks[0].trace);
-  assert.throws(() => validateSourceTasks([{ ...withTrace.tasks[0], trace: { ...withTrace.tasks[0].trace, trackedSeconds: -1 } }]));
+  assert.throws(() => validateSourceTasks([{ ...withTrace.tasks[0], trace: { ...withTrace.tasks[0].trace, evidenceCount: -1 } }]));
   assert.throws(() => validateSourceTasks([{ ...withTrace.tasks[0], trace: 'x' }]));
+});
+
+test('task detail: description, checklist and linked project requirements flow from Board into the snapshot', () => {
+  const rawTasks = [
+    {
+      _id: 't1', status: 'IN_PROGRESS', dueDate: new Date('2026-12-01T00:00:00Z'), assigneeId: 'u1',
+      description: '  Làm màn hình đăng nhập  ',
+      checklistItems: [{ title: 'Form', completed: true }, { title: 'Validate' }, { title: '  ' }],
+      linkedRequirements: [{ code: 'REQ-001', title: 'Đăng nhập bằng email' }, { code: null, title: 'Bảo mật' }, { title: '' }],
+    },
+    { _id: 't2', status: 'TODO', dueDate: new Date('2026-12-01T00:00:00Z'), assigneeId: 'u2' },
+  ];
+  const { tasks } = mapWorkTasks(rawTasks, []);
+  assert.equal(tasks[0].note, 'Làm màn hình đăng nhập');
+  assert.deepEqual(tasks[0].checklist, [{ title: 'Form', done: true }, { title: 'Validate', done: false }]);
+  assert.deepEqual(tasks[0].requirements, ['REQ-001 · Đăng nhập bằng email', 'Bảo mật']);
+  assert.equal(tasks[1].note, undefined);
+  assert.equal(tasks[1].checklist, undefined);
+
+  const validated = validateSourceTasks(tasks);
+  assert.deepEqual(validated[0].checklist, tasks[0].checklist);
+  assert.throws(() => validateSourceTasks([{ ...tasks[0], checklist: [{ title: 'x' }] }]));
+});
+
+test('exports show member and project names captured in the snapshot instead of raw IDs', () => {
+  const report = baseReport({ snapshot: { ...baseReport().snapshot, projectName: 'Dự án quản lý công việc', memberNames: { 'm-a': 'Nguyễn Văn A' } } });
+  const text = xlsxText(new ReportsExportService().generateExportFile({ report, format: 'xlsx', canReadAllDetails: true }).buffer);
+  assert.match(text, /Dự án quản lý công việc/);
+  assert.match(text, /Nguyễn Văn A/);
+  assert.match(text, /m-b/); // chưa có tên thì vẫn hiện mã
 });
 
 test('63/64/65/67: schema stores trace, member comments and lifecycle timestamps; exports include them with redaction', () => {
@@ -213,7 +238,7 @@ test('63/64/65/67: schema stores trace, member comments and lifecycle timestamps
     _id: undefined,
   });
   assert.equal(doc.validateSync(), undefined);
-  assert.equal(doc.snapshot.tasks[0].trace.trackedSeconds, 5400);
+  assert.equal(doc.snapshot.tasks[0].trace.evidenceCount, 2);
   assert.equal(doc.memberComments[0].content, 'Làm tốt phần API');
 
   const report = baseReport({
@@ -223,15 +248,14 @@ test('63/64/65/67: schema stores trace, member comments and lifecycle timestamps
     publishedAt: new Date('2026-11-28T05:00:00Z'),
   });
   const exporter = new ReportsExportService();
-  const csv = exporter.generateExportFile({ report, format: 'csv', canReadAllDetails: true }).buffer.toString('utf8');
-  assert.match(csv, /Giờ ghi nhận/);
+  const csv = xlsxText(exporter.generateExportFile({ report, format: 'xlsx', canReadAllDetails: true }).buffer);
+  assert.doesNotMatch(csv, /Giờ ghi nhận|bấm giờ/i);
   assert.match(csv, /Minh chứng \(duyệt\/tổng\)/);
   assert.match(csv, /1\/2/); // t1: 1 đã duyệt / 2 minh chứng
-  assert.match(csv, /1\.5/); // 5400 giây = 1.5 giờ
   assert.match(csv, /Làm tốt phần API/);
   assert.match(csv, /Thời điểm công bố/);
 
-  const redacted = exporter.generateExportFile({ report, format: 'csv', canReadAllDetails: false }).buffer.toString('utf8');
+  const redacted = xlsxText(exporter.generateExportFile({ report, format: 'xlsx', canReadAllDetails: false }).buffer);
   assert.doesNotMatch(redacted, /Làm tốt phần API/);
 
   const xlsx = exporter.generateExportFile({ report, format: 'xlsx', canReadAllDetails: true }).buffer;
@@ -240,8 +264,8 @@ test('63/64/65/67: schema stores trace, member comments and lifecycle timestamps
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
 
   const personal = baseReport({ type: 'PERSONAL', subjectUserId: 'm-a' });
-  const pcsv = exporter.generateExportFile({ report: personal, format: 'csv', canReadAllDetails: true }).buffer.toString('utf8');
-  assert.match(pcsv, /Tổng giờ đã bấm giờ/);
+  const pcsv = xlsxText(exporter.generateExportFile({ report: personal, format: 'xlsx', canReadAllDetails: true }).buffer);
+  assert.match(pcsv, /Minh chứng đã được duyệt/);
   assert.equal(exporter.generateExportFile({ report: personal, format: 'pdf', canReadAllDetails: true }).buffer.subarray(0, 5).toString(), '%PDF-');
 });
 

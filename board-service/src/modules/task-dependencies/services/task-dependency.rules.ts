@@ -1,12 +1,12 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
 import { WorkTask } from '../../work-shared/work-task.repository';
-import { isContributor, isManager } from '../../work-shared/work-policy';
+import { canUpdateTasks, isManager } from '../../work-shared/work-policy';
 
-/** Owner, hoặc người phụ trách task (Member) được khai báo phụ thuộc của task đó. */
+/** Cần quyền "Cập nhật công việc"; Owner sửa mọi task, người khác chỉ task mình phụ trách. */
 export function assertCanEditDependencies(task: WorkTask, access: ProjectAccessContext): void {
-  if (!isContributor(access)) {
-    throw new ForbiddenException('Viewer cannot change task dependencies');
+  if (!canUpdateTasks(access)) {
+    throw new ForbiddenException('Bạn không có quyền cập nhật công việc trong dự án này');
   }
   if (!isManager(access) && !task.assigneeIds.includes(access.userId)) {
     throw new ForbiddenException('Only the Owner or the task assignee can change its dependencies');

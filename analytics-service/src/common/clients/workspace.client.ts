@@ -109,4 +109,53 @@ export class WorkspaceClient {
       : [];
     return { role, permissions };
   }
+
+  /**
+   * Tên hiển thị của thành viên dự án (`GET /projects/:id/members`), dùng để ghi vào snapshot báo cáo.
+   * Chỉ để hiển thị: lỗi hay thiếu tên thì trả `{}` và giao diện/file xuất dùng mã người dùng.
+   */
+  async getProjectMemberNames(projectId: string, authorization: string): Promise<Record<string, string>> {
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/members`;
+    try {
+      const response = await firstValueFrom(
+        this.httpService.get<unknown>(url, { headers: { authorization } }),
+      );
+      const body = response.data as { data?: unknown; members?: unknown } | null;
+      const payload = (body && typeof body === 'object' && 'data' in body ? body.data : body) as
+        | { members?: unknown }
+        | null;
+      const members = Array.isArray(payload?.members) ? payload.members : [];
+      const names: Record<string, string> = {};
+      for (const member of members) {
+        if (!member || typeof member !== 'object') continue;
+        const { userId, displayName, email } = member as Record<string, unknown>;
+        if (typeof userId !== 'string' || !userId) continue;
+        const name =
+          typeof displayName === 'string' && displayName.trim()
+            ? displayName.trim()
+            : typeof email === 'string' && email.trim()
+              ? email.trim()
+              : '';
+        if (name) names[userId] = name.slice(0, 120);
+      }
+      return names;
+    } catch {
+      return {};
+    }
+  }
+
+  /** Tên dự án (`GET /projects/:id`) để in trên báo cáo; lỗi thì trả `undefined` (dùng mã dự án). */
+  async getProjectName(projectId: string, authorization: string): Promise<string | undefined> {
+    const url = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}`;
+    try {
+      const response = await firstValueFrom(
+        this.httpService.get<unknown>(url, { headers: { authorization } }),
+      );
+      const body = response.data as { data?: { name?: unknown }; name?: unknown } | null;
+      const name = body?.data?.name ?? body?.name;
+      return typeof name === 'string' && name.trim() ? name.trim().slice(0, 200) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
 }

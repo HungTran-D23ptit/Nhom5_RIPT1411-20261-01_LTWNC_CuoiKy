@@ -26,15 +26,18 @@ export interface ApprovedTaskSubmission {
   approvedAt?: string;
 }
 
-/** Mục 63: tổng thời gian đã bấm giờ và số minh chứng gắn với công việc (đọc từ Work DB). */
+/** Mục 63: số minh chứng còn hiệu lực và đã duyệt gắn với công việc (bấm giờ — mục 40 — nhóm đã bỏ). */
+export interface TaskChecklistItem {
+  title: string;
+  done: boolean;
+}
+
 export interface TaskTrace {
-  trackedSeconds: number;
-  timeEntryCount: number;
   evidenceCount: number;
   approvedEvidenceCount: number;
 }
 
-const TASK_TRACE_KEYS = ['trackedSeconds', 'timeEntryCount', 'evidenceCount', 'approvedEvidenceCount'] as const;
+const TASK_TRACE_KEYS = ['evidenceCount', 'approvedEvidenceCount'] as const;
 
 export interface AnalysisTask {
   id: string;
@@ -42,6 +45,7 @@ export interface AnalysisTask {
   priority?: TaskPriority;
   requirements?: string[];
   note?: string;
+  checklist?: TaskChecklistItem[];
   assigneeId: string;
   status: TaskStatus;
   dueAt: string;
@@ -106,6 +110,7 @@ export interface ProjectUrgentTaskItem {
   remainingHours: number | null;
   requirements: string[];
   note: string | null;
+  checklist: TaskChecklistItem[];
 }
 
 export interface ProjectMemberBreakdownItem {
@@ -142,6 +147,7 @@ export interface PersonalTaskAssessmentItem {
   priority: TaskPriority;
   requirements: string[];
   note: string | null;
+  checklist: TaskChecklistItem[];
   status: TaskStatus;
   createdAt: string | null;
   effectiveDueAt: string;
@@ -361,6 +367,22 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
       if (trimmedNote) note = trimmedNote;
     }
 
+    let checklist: TaskChecklistItem[] | undefined;
+    if (item.checklist !== undefined && item.checklist !== null) {
+      if (!Array.isArray(item.checklist) || item.checklist.length > 50) {
+        throw new Error(`Task ${id} checklist must be an array up to 50 items`);
+      }
+      const cleaned: TaskChecklistItem[] = [];
+      for (const raw of item.checklist) {
+        if (!isPlainRecord(raw) || typeof raw.title !== 'string' || raw.title.length > 300 || typeof raw.done !== 'boolean') {
+          throw new Error(`Task ${id} checklist items need a title (up to 300 chars) and a done flag`);
+        }
+        const trimmed = raw.title.trim();
+        if (trimmed) cleaned.push({ title: trimmed, done: raw.done });
+      }
+      if (cleaned.length) checklist = cleaned;
+    }
+
     let currentSubmission: CurrentTaskSubmission | undefined;
     if (item.currentSubmission !== undefined && item.currentSubmission !== null) {
       if (!isPlainRecord(item.currentSubmission)) {
@@ -409,8 +431,6 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
         throw new Error(`Task ${id} trace values must be non-negative integers`);
       }
       trace = {
-        trackedSeconds: rawTrace.trackedSeconds as number,
-        timeEntryCount: rawTrace.timeEntryCount as number,
         evidenceCount: rawTrace.evidenceCount as number,
         approvedEvidenceCount: rawTrace.approvedEvidenceCount as number,
       };
@@ -422,6 +442,7 @@ export function validateSourceTasks(raw: unknown): AnalysisTask[] {
       ...(priority ? { priority } : {}),
       ...(requirements ? { requirements } : {}),
       ...(note ? { note } : {}),
+      ...(checklist ? { checklist } : {}),
       assigneeId,
       status: status as TaskStatus,
       dueAt,
@@ -620,6 +641,7 @@ export function evaluateTaskAssessment(
   const priority: TaskPriority = task.priority ?? 'NONE';
   const requirements = task.requirements ? [...task.requirements] : [];
   const note = task.note ?? null;
+  const checklist = task.checklist ? task.checklist.map((item) => ({ ...item })) : [];
   const effectiveDueAt =
     task.approvedSubmission?.dueAt ?? task.currentSubmission?.dueAt ?? task.dueAt;
   const submittedAt =
@@ -641,6 +663,7 @@ export function evaluateTaskAssessment(
         priority,
         requirements,
         note,
+        checklist,
         status: task.status,
         createdAt: task.createdAt ?? null,
         effectiveDueAt,
@@ -677,6 +700,7 @@ export function evaluateTaskAssessment(
       priority,
       requirements,
       note,
+      checklist,
       status: task.status,
       createdAt: task.createdAt ?? null,
       effectiveDueAt,
@@ -703,6 +727,7 @@ export function evaluateTaskAssessment(
       priority,
       requirements,
       note,
+      checklist,
       status: task.status,
       createdAt: task.createdAt ?? null,
       effectiveDueAt,
@@ -723,6 +748,7 @@ export function evaluateTaskAssessment(
     priority,
     requirements,
     note,
+    checklist,
     status: task.status,
     createdAt: task.createdAt ?? null,
     effectiveDueAt: task.dueAt,
@@ -821,6 +847,7 @@ export function calculateProjectInsights(
           remainingHours: null,
           requirements: task.requirements ? [...task.requirements] : [],
           note: task.note ?? null,
+          checklist: task.checklist ? task.checklist.map((item) => ({ ...item })) : [],
         });
       } else if (dueMs - referenceMs <= DUE_SOON_WINDOW_HOURS * 3600000) {
         dueSoonCount += 1;
@@ -837,6 +864,7 @@ export function calculateProjectInsights(
           remainingHours: roundTwoDecimals((dueMs - referenceMs) / 3600000),
           requirements: task.requirements ? [...task.requirements] : [],
           note: task.note ?? null,
+          checklist: task.checklist ? task.checklist.map((item) => ({ ...item })) : [],
         });
       }
     }

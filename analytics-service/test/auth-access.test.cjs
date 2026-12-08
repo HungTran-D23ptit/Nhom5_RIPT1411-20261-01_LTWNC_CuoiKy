@@ -88,7 +88,7 @@ test('uses verified identity, never caller identity headers or query parameters'
     headers: { Authorization: 'Bearer valid', 'x-user-id': 'owner', 'x-user-role': 'ADMIN' },
   });
   assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).data, { id: 'user-1', accountRole: 'USER' });
+  assert.deepEqual((await response.json()).data, { id: 'user-1' });
 });
 for (const token of ['expired', 'revoked', 'invalid', 'refresh', 'denied']) {
   test(`${token} token is rejected without retry`, async () => {

@@ -25,6 +25,10 @@ export interface ReportSnapshotRecord {
   dataQuality?: SnapshotDataQuality;
   projectInsights?: ProjectReportInsights;
   personalInsights?: PersonalReportInsights;
+  /** Tên thành viên tại thời điểm chụp (userId -> tên), chỉ để hiển thị. */
+  memberNames?: Record<string, string>;
+  /** Tên dự án tại thời điểm chụp, chỉ để hiển thị. */
+  projectName?: string;
 }
 
 export interface ReportAuditChangesRecord {

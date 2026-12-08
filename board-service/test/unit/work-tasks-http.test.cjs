@@ -7,9 +7,6 @@ const { getConnectionToken, getModelToken } = require('@nestjs/mongoose');
 const { ProjectRole } = require('../../dist/common/access/project-access.types');
 const { WorkspaceClient } = require('../../dist/common/clients/workspace.client');
 const { WorkTaskRepository } = require('../../dist/modules/work-shared/work-task.repository');
-const { TimeTrackingController } = require('../../dist/modules/time-tracking/controllers/time-tracking.controller');
-const { TimeTrackingService } = require('../../dist/modules/time-tracking/services/time-tracking.service');
-const { TimeEntryEntity } = require('../../dist/modules/time-tracking/schemas/time-entry.schema');
 const { TaskDependencyController } = require('../../dist/modules/task-dependencies/controllers/task-dependency.controller');
 const { TaskDependencyService } = require('../../dist/modules/task-dependencies/services/task-dependency.service');
 const { TaskBlockerController } = require('../../dist/modules/task-blockers/controllers/task-blocker.controller');
@@ -62,15 +59,13 @@ async function startApp(state) {
 
   class TestModule {}
   Module({
-    controllers: [TimeTrackingController, TaskDependencyController, TaskBlockerController, TaskExtensionController, RequirementController],
+    controllers: [TaskDependencyController, TaskBlockerController, TaskExtensionController, RequirementController],
     providers: [
-      TimeTrackingService,
       TaskDependencyService,
       TaskBlockerService,
       TaskExtensionService,
       RequirementService,
       { provide: WorkTaskRepository, useValue: repo },
-      { provide: getModelToken(TimeEntryEntity.name), useValue: unused },
       { provide: getModelToken(TaskBlockerEntity.name), useValue: unused },
       { provide: getModelToken(ExtensionRequestEntity.name), useValue: unused },
       { provide: getModelToken(RequirementEntity.name), useValue: requirementModel },
@@ -79,7 +74,7 @@ async function startApp(state) {
         provide: WorkspaceClient,
         useValue: {
           // Guard sau khi ghép develop gọi getProjectMembership (trả userId + role + projectStatus).
-          getProjectMembership: async () => ({ userId: state.access.userId, role: state.access.role, projectStatus: 'ACTIVE' }),
+          getProjectMembership: async () => ({ userId: state.access.userId, role: state.access.role, roleName: state.access.role, permissions: [], projectStatus: 'ACTIVE' }),
           getProjectRole: async () => state.access.role,
         },
       },

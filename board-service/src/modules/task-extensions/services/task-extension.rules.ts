@@ -1,17 +1,17 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
 import { WorkTask } from '../../work-shared/work-task.repository';
-import { isContributor, isManager } from '../../work-shared/work-policy';
+import { canUpdateTasks, isManager } from '../../work-shared/work-policy';
 import { ExtensionDecision, ExtensionStatus } from '../schemas/extension-request.schema';
 
-/** Chỉ người phụ trách task được xin gia hạn; task chưa Done; hạn mới phải ở tương lai và sau hạn hiện tại. */
+/** Cần quyền "Cập nhật công việc" và là người phụ trách task mới được xin gia hạn; task chưa Done; hạn mới phải ở tương lai và sau hạn hiện tại. */
 export function assertCanRequestExtension(
   task: WorkTask,
   access: ProjectAccessContext,
   requestedDueDate: Date,
   now: Date,
 ): void {
-  if (!isContributor(access)) throw new ForbiddenException('Viewer cannot request extensions');
+  if (!canUpdateTasks(access)) throw new ForbiddenException('Bạn không có quyền cập nhật công việc trong dự án này');
   if (!task.assigneeIds.includes(access.userId)) {
     throw new ForbiddenException('Only the task assignee can request an extension');
   }
