@@ -9,7 +9,6 @@ export const NOTIFICATION_TARGET_TYPES = [
 ] as const;
 export type NotificationTargetType = (typeof NOTIFICATION_TARGET_TYPES)[number];
 
-/** Common notification types emitted by board-service activity fans-out. */
 export const NOTIFICATION_TYPES = [
   'EVIDENCE_REVIEWED',
   'TASK_RESULT_REVIEWED',
@@ -25,7 +24,6 @@ export interface NotificationTarget {
   taskId: string | null;
 }
 
-/** Mirrors activity-service `NotificationResponse`. */
 export interface Notification {
   id: string;
   recipientId: string;

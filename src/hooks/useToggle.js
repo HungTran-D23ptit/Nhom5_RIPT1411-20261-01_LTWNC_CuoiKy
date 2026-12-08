@@ -1,7 +1,4 @@
-// Import Dependencies
 import { useReducer } from "react";
-
-// ----------------------------------------------------------------------
 
 export function useToggle(
     options = [false, true]

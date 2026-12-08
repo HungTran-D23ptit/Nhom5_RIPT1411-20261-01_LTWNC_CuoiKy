@@ -1,16 +1,12 @@
-// Import Dependencies
 import { Portal } from "@headlessui/react";
 import { clsx } from "clsx";
 
-// Local Imports
 import { useBreakpointsContext } from "app/contexts/breakpoint/context";
 import { useSidebarContext } from "app/contexts/sidebar/context";
 import { useThemeContext } from "app/contexts/theme/context";
 import { useDidUpdate } from "hooks";
 import { Header } from "./Header";
 import { Menu } from "./Menu";
-
-// ----------------------------------------------------------------------
 
 export function Sidebar() {
   const { cardSkin } = useThemeContext();

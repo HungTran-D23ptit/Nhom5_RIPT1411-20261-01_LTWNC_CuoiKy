@@ -1,16 +1,12 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import relativeTime from "dayjs/plugin/relativeTime";
 import dayjs from "dayjs";
 import clsx from "clsx";
 
-// Local Imports
 import { setThisClass } from "utils/setThisClass";
 import { useLocaleContext } from "app/contexts/locale/context";
 import { useTimelineContext } from "./context";
 import { COLORS } from "constants/app.constant";
-
-// ----------------------------------------------------------------------
 
 dayjs.extend(relativeTime);
 

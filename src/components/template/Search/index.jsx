@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Dialog,
   DialogPanel,
@@ -15,7 +14,6 @@ import invariant from "tiny-invariant";
 import { Link } from "react-router";
 import { useHotkeys } from "react-hotkeys-hook";
 
-// Local Imports
 import { Button, Input } from "components/ui";
 import { useDisclosure, useFuse } from "hooks";
 import { useThemeContext } from "app/contexts/theme/context";
@@ -24,8 +22,6 @@ import { navigation } from "app/navigation";
 import { settings } from "app/navigation/settings";
 import { NAV_TYPE_COLLAPSE } from "constants/app.constant";
 import { Highlight } from "components/shared/Highlight";
-
-// ----------------------------------------------------------------------
 
 const data = flattenNav([...navigation,settings]);
 
@@ -170,8 +166,9 @@ function flattenNav(items) {
   let flatArray = [];
   items.forEach((item) => {
     if (item.path && item.type !== NAV_TYPE_COLLAPSE) {
-      // eslint-disable-next-line no-unused-vars
-      const { type, transKey, ...filteredItem } = item;
+      const filteredItem = { ...item };
+      delete filteredItem.type;
+      delete filteredItem.transKey;
       flatArray.push(filteredItem);
     }
     if (item.childs) {

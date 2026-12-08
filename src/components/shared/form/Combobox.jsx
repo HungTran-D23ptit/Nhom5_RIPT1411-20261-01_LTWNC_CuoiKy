@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Combobox,
   ComboboxButton,
@@ -13,12 +12,9 @@ import clsx from "clsx";
 import { forwardRef, Fragment, useRef } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Input, InputErrorMsg } from "components/ui";
 import { useFuse, useBoxPosition, useBoxSize, mergeRefs } from "hooks";
 import { Highlight } from "../Highlight";
-
-// ----------------------------------------------------------------------
 
 const CustomCombobox = forwardRef(
   (

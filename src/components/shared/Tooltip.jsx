@@ -1,14 +1,10 @@
-// Import Dependencies
 import { Tooltip } from "react-tooltip";
 
-// Local Import
 import {
   injectStyles,
   insertStylesToHead,
   makeStyleTag,
 } from "utils/dom/injectStylesToHead";
-
-// ----------------------------------------------------------------------
 
 const css = `
 :root {

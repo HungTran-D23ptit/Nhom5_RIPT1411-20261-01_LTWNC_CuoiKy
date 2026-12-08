@@ -1,8 +1,5 @@
-// Local Imports
 import Logo from "assets/appLogo.svg?react";
 import { Progress } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 export function SplashScreen() {
   return (

@@ -4,14 +4,29 @@ import { STATUS_GROUPS } from 'src/features/kanban/constants';
 import { TASK_LIST_FIELDS } from 'src/features/kanban/taskList';
 import { priorities } from 'src/features/work-task/taskFields';
 import { useProject } from '../context/ProjectContext';
+import { PlaneDropdown } from './PlaneDropdown';
+import { PlaneDatePicker } from './PlaneDatePicker';
 import { PlaneStatusIcon } from './PlaneStatusIcon';
 import { PlanePriorityIcon } from './PlanePriorityIcon';
 import PlaneAvatar from './PlaneAvatar';
 
-const controlClass = 'w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900';
+const controlClass = 'w-full rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-xs text-[#0f172a] focus:border-[#3f76ff] focus:outline-hidden dark:border-[#1e293b] dark:bg-[#131b2e] dark:text-[#f8fafc]';
 const buttonClass = 'inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold hover:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-700 dark:bg-slate-900';
 
-function ToolbarPopover({ label, icon: Icon, count, children }) {
+const LIST_FIELD_OPTIONS = TASK_LIST_FIELDS.map(([value, label]) => ({ value, label }));
+const LIST_GROUP_OPTIONS = [{ value: 'none', label: 'Không nhóm' }, ...LIST_FIELD_OPTIONS];
+const SORT_DIR_OPTIONS = [
+  { value: 'asc', label: 'Tăng dần' },
+  { value: 'desc', label: 'Giảm dần' },
+];
+const KANBAN_ORDER_OPTIONS = [
+  { value: 'manual', label: 'Thứ tự thủ công' },
+  { value: 'priority', label: 'Độ ưu tiên' },
+  { value: 'dueDate', label: 'Hạn chót' },
+  { value: 'created', label: 'Ngày tạo' },
+];
+
+function ToolbarPopover({ label, icon: Icon, count, allowOverflow = false, children }) {
   const id = useId();
   const anchor = useRef(null);
   const trigger = useRef(null);
@@ -34,7 +49,7 @@ function ToolbarPopover({ label, icon: Icon, count, children }) {
       {Boolean(count) && <span aria-label={`${count} điều kiện đang áp dụng`} className="rounded-full bg-blue-600 px-1.5 text-[10px] text-white">{count}</span>}
     </button>
     {open && <section id={id} aria-label={label}
-      className="fixed inset-x-3 top-14 z-50 max-h-[75vh] space-y-3 overflow-auto rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 dark:border-slate-700 dark:bg-slate-900">
+      className={`fixed inset-x-3 top-14 z-50 max-h-[75vh] space-y-3 ${allowOverflow ? 'overflow-visible' : 'overflow-auto'} rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 dark:border-slate-700 dark:bg-slate-900`}>
       {children}
     </section>}
   </div>;
@@ -43,8 +58,11 @@ function ToolbarPopover({ label, icon: Icon, count, children }) {
 export function PlaneDisplayPopover({ isList, isKanban }) {
   const { taskFilters, orderBy, setOrderBy, displayProperties, setDisplayProperties } = useProject();
   const { listOrder, setListOrder, filterCount } = taskFilters;
-  const change = (key) => (event) => {
-    const value = event.target.value;
+  const sortById = useId();
+  const sortDirId = useId();
+  const groupById = useId();
+  const orderById = useId();
+  const change = (key) => (value) => {
     setListOrder((previous) => ({ ...previous, [key]: value }));
   };
   const properties = [
@@ -52,34 +70,61 @@ export function PlaneDisplayPopover({ isList, isKanban }) {
     ['dueDate', 'Hạn chót'], ['subtasks', 'Tiến độ checklist'], ['labels', 'Nhãn'],
   ];
 
-  return <ToolbarPopover label={isList ? 'Sắp xếp và nhóm' : 'Hiển thị'} icon={AdjustmentsHorizontalIcon}>
+  return <ToolbarPopover label={isList ? 'Sắp xếp và nhóm' : 'Hiển thị'} icon={AdjustmentsHorizontalIcon} allowOverflow>
     {isList ? <>
-      <label className="grid gap-1">Sắp xếp theo
-        <select className={controlClass} value={listOrder.sortBy} onChange={change('sortBy')}>
-          {TASK_LIST_FIELDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-1">Chiều sắp xếp
-        <select className={controlClass} value={listOrder.sortDir} onChange={change('sortDir')}>
-          <option value="asc">Tăng dần</option>
-          <option value="desc">Giảm dần</option>
-        </select>
-      </label>
-      <label className="grid gap-1">Nhóm theo
-        <select className={controlClass} value={listOrder.groupBy} onChange={change('groupBy')}>
-          <option value="none">Không nhóm</option>
-          {TASK_LIST_FIELDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
+      <div className="grid gap-1">
+        <label htmlFor={sortById} className="font-medium">Sắp xếp theo</label>
+        <PlaneDropdown
+          id={sortById}
+          value={listOrder.sortBy}
+          onChange={change('sortBy')}
+          variant="select"
+          showSearch={false}
+          dropdownWidth="w-full"
+          triggerClassName="h-8 py-1 rounded-lg"
+          options={LIST_FIELD_OPTIONS}
+        />
+      </div>
+      <div className="grid gap-1">
+        <label htmlFor={sortDirId} className="font-medium">Chiều sắp xếp</label>
+        <PlaneDropdown
+          id={sortDirId}
+          value={listOrder.sortDir}
+          onChange={change('sortDir')}
+          variant="select"
+          showSearch={false}
+          dropdownWidth="w-full"
+          triggerClassName="h-8 py-1 rounded-lg"
+          options={SORT_DIR_OPTIONS}
+        />
+      </div>
+      <div className="grid gap-1">
+        <label htmlFor={groupById} className="font-medium">Nhóm theo</label>
+        <PlaneDropdown
+          id={groupById}
+          value={listOrder.groupBy}
+          onChange={change('groupBy')}
+          variant="select"
+          showSearch={false}
+          dropdownWidth="w-full"
+          triggerClassName="h-8 py-1 rounded-lg"
+          options={LIST_GROUP_OPTIONS}
+        />
+      </div>
     </> : <>
-      {!(isKanban && filterCount) && <label className="grid gap-1">Thứ tự thẻ
-        <select className={controlClass} value={orderBy} onChange={(event) => setOrderBy(event.target.value)}>
-          <option value="manual">Thứ tự thủ công</option>
-          <option value="priority">Độ ưu tiên</option>
-          <option value="dueDate">Hạn chót</option>
-          <option value="created">Ngày tạo</option>
-        </select>
-      </label>}
+      {!(isKanban && filterCount) && <div className="grid gap-1">
+        <label htmlFor={orderById} className="font-medium">Thứ tự thẻ</label>
+        <PlaneDropdown
+          id={orderById}
+          value={orderBy}
+          onChange={setOrderBy}
+          variant="select"
+          showSearch={false}
+          dropdownWidth="w-full"
+          triggerClassName="h-8 py-1 rounded-lg"
+          options={KANBAN_ORDER_OPTIONS}
+        />
+      </div>}
       <fieldset className="space-y-1">
         <legend className="mb-1 font-semibold">Thuộc tính hiển thị trên thẻ</legend>
         {properties.map(([key, label]) => <label key={key} className="flex gap-2">
@@ -98,9 +143,14 @@ export function PlaneFiltersPopover({ timelineFilters } = {}) {
   const { taskFilters, members, membersStatus, refreshProjectMetadata, labels, labelsStatus, refreshLabels } = useProject();
   const { filters, setFilters, clearFilters, filterCount, dueDateError } = timelineFilters ?? taskFilters;
   const dateErrorId = useId();
+  const dueFromId = useId();
+  const dueToId = useId();
   const setValue = (key) => (event) => {
     const value = event.target.value;
     setFilters((previous) => ({ ...previous, [key]: value }));
+  };
+  const setDateValue = (key) => (value) => {
+    setFilters((previous) => ({ ...previous, [key]: value || '' }));
   };
   const option = (key, id, label, icon) => <label key={id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-slate-100 dark:hover:bg-slate-800">
     <input type="checkbox" checked={filters[key].includes(id)} onChange={(event) => {
@@ -121,14 +171,29 @@ export function PlaneFiltersPopover({ timelineFilters } = {}) {
     <fieldset>
       <legend className="mb-1 font-semibold">Hạn chót</legend>
       <div className="grid grid-cols-2 gap-2">
-        <label className="grid min-w-0 gap-1">Từ ngày
-          <input type="date" className={controlClass} value={filters.dueFrom} onChange={setValue('dueFrom')}
-            aria-invalid={Boolean(dueDateError)} aria-describedby={dueDateError ? dateErrorId : undefined} />
-        </label>
-        <label className="grid min-w-0 gap-1">Đến ngày
-          <input type="date" className={controlClass} value={filters.dueTo} onChange={setValue('dueTo')}
-            aria-invalid={Boolean(dueDateError)} aria-describedby={dueDateError ? dateErrorId : undefined} />
-        </label>
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor={dueFromId}>Từ ngày</label>
+          <PlaneDatePicker
+            id={dueFromId}
+            ariaLabel="Từ ngày"
+            value={filters.dueFrom}
+            onChange={setDateValue('dueFrom')}
+            placeholder="Từ ngày"
+            triggerClassName="h-8 py-1 rounded-lg"
+          />
+        </div>
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor={dueToId}>Đến ngày</label>
+          <PlaneDatePicker
+            id={dueToId}
+            ariaLabel="Đến ngày"
+            value={filters.dueTo}
+            onChange={setDateValue('dueTo')}
+            placeholder="Đến ngày"
+            align="right"
+            triggerClassName="h-8 py-1 rounded-lg"
+          />
+        </div>
       </div>
       {dueDateError && <p id={dateErrorId} className="mt-1 text-red-700 dark:text-red-300">{dueDateError}</p>}
     </fieldset></>}

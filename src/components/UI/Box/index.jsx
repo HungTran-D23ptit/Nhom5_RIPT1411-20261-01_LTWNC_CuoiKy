@@ -1,9 +1,6 @@
-// Import Dependencies
 import { forwardRef } from "react";
 import PropTypes from "prop-types";
 import clsx from "clsx";
-
-// ----------------------------------------------------------------------
 
 const Box = forwardRef(({ component, className, ...rest }, ref) => {
   const Component = component || "div";

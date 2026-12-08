@@ -17,6 +17,7 @@ import ProjectMembersInvitations from './components/ProjectMembersInvitations';
 import ProjectRolePermissionSettings from './components/ProjectRolePermissionSettings';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { ProjectLabelsPanel } from 'src/features/work-task/ProjectLabelsPanel';
+import { ProjectStatesPanel } from 'src/features/kanban/components/ProjectStatesPanel';
 import { PlaneConfirmModal } from './components/PlaneConfirmModal';
 
 export default function SettingsPage() {
@@ -25,9 +26,6 @@ export default function SettingsPage() {
   const {
     projectMeta,
     updateProjectMeta,
-    features,
-    toggleFeature,
-    columns,
     activeProjectId: selectedProjectId,
     setActiveProjectId,
     refreshWorkspaceData,
@@ -48,15 +46,7 @@ export default function SettingsPage() {
         PROJECT_PERMISSION.PROJECT_CLOSE,
       ])
     ) {
-      list.push({ id: 'general', label: 'Chung (General)', icon: '⚙' });
-    }
-    if (
-      hasProjectPermission([
-        PROJECT_PERMISSION.PROJECT_READ,
-        PROJECT_PERMISSION.PROJECT_UPDATE,
-      ])
-    ) {
-      list.push({ id: 'features', label: 'Tính năng (Features)', icon: '✨' });
+      list.push({ id: 'general', label: 'Chung', icon: '⚙' });
     }
     if (
       hasProjectPermission([
@@ -82,7 +72,7 @@ export default function SettingsPage() {
         PROJECT_PERMISSION.MEMBER_LIST,
       ])
     ) {
-      list.push({ id: 'project-roles', label: 'Vai trò dự án (RBAC)', icon: '🔑' });
+      list.push({ id: 'project-roles', label: 'Vai trò dự án', icon: '🔑' });
     }
     if (
       hasProjectPermission([
@@ -90,7 +80,7 @@ export default function SettingsPage() {
         PROJECT_PERMISSION.TASK_READ,
       ])
     ) {
-      list.push({ id: 'states', label: 'Trạng thái (States)', icon: '🔄' });
+      list.push({ id: 'states', label: 'Trạng thái', icon: '🔄' });
     }
     if (
       hasProjectPermission([
@@ -98,7 +88,7 @@ export default function SettingsPage() {
         PROJECT_PERMISSION.TASK_READ,
       ])
     ) {
-      list.push({ id: 'labels', label: 'Nhãn dán (Labels)', icon: '🏷' });
+      list.push({ id: 'labels', label: 'Nhãn dán', icon: '🏷' });
     }
     return list;
   }, [hasProjectPermission]);
@@ -193,29 +183,6 @@ export default function SettingsPage() {
     }
   };
 
-  const handleToggleFeature = async (key) => {
-    toggleFeature(key);
-    if (!selectedProjectId) return;
-    const mapping = {
-      cycles: 'enableCycles',
-      modules: 'enableModules',
-      views: 'enableViews',
-      pages: 'enablePages',
-      analytics: 'enableAnalytics',
-    };
-    const settingKey = mapping[key];
-    if (!settingKey) return;
-    try {
-      await updateProjectApi(selectedProjectId, {
-        settings: {
-          [settingKey]: !features[key],
-        },
-      });
-    } catch {
-      return;
-    }
-  };
-
   return (
     <ProjectPermissionGuard permissions={PROJECT_SETTINGS_ANY_PERMISSIONS}>
       <div className="h-full flex flex-col bg-[#f8fafc] dark:bg-[#0c111d] overflow-y-auto select-none p-6">
@@ -224,7 +191,7 @@ export default function SettingsPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                Cài đặt dự án (Project Settings)
+                Cài đặt dự án
               </h2>
               <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
                 Tuỳ chỉnh thông tin chung, chính sách minh chứng, thành viên, lời mời và phân quyền RBAC theo dự án
@@ -247,7 +214,7 @@ export default function SettingsPage() {
                   value: p._id,
                   label: p.name,
                   badge: p.identifier,
-                  sublabel: p.status === 'CLOSED' ? 'Chỉ đọc (CLOSED)' : 'Đang hoạt động',
+                  sublabel: p.status === 'CLOSED' ? 'Chỉ đọc' : 'Đang hoạt động',
                 }))}
               />
               <button
@@ -317,7 +284,7 @@ export default function SettingsPage() {
 
                 <div>
                   <label className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] block mb-1">
-                    Mã định danh (Identifier)
+                    Mã định danh
                   </label>
                   <input
                     type="text"
@@ -360,7 +327,7 @@ export default function SettingsPage() {
                   Trạng thái đóng / mở dự án
                 </h3>
                 <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-                  Khi đóng dự án (CLOSED), mọi thành viên chỉ có thể xem dữ liệu và không thể chỉnh sửa công việc, chính sách hay vai trò cho đến khi được mở lại.
+                  Khi đóng dự án, mọi thành viên chỉ có thể xem dữ liệu và không thể chỉnh sửa công việc, chính sách hay vai trò cho đến khi được mở lại.
                 </p>
                 <button
                   type="button"
@@ -372,64 +339,12 @@ export default function SettingsPage() {
                   }`}
                 >
                   {activeBackendProject.status === 'CLOSED'
-                    ? 'Mở lại dự án (Reopen)'
-                    : 'Đóng dự án sang chế độ chỉ đọc (Close)'}
+                    ? 'Mở lại dự án'
+                    : 'Đóng dự án sang chế độ chỉ đọc'}
                 </button>
               </div>
             )}
           </form>
-        )}
-
-        {activeTab === 'features' && (
-          <div className="p-6 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#0c111d] shadow-2xs space-y-4">
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
-              Bật / tắt các phân hệ tính năng (Feature Toggles)
-            </h3>
-            <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
-              Cấu hình được lưu đồng bộ lên cài đặt của dự án
-            </p>
-
-            <div className="divide-y divide-[#e2e8f0] dark:divide-[#1e293b] pt-2">
-              {[
-                { key: 'cycles', title: 'Chu kỳ (Cycles)', desc: 'Quản lý tiến độ theo sprint linh hoạt.', icon: '⏱' },
-                { key: 'modules', title: 'Phân hệ (Modules)', desc: 'Gom nhóm tính năng lớn thành từng Module.', icon: '❖' },
-                { key: 'views', title: 'Chế độ xem (Views)', desc: 'Lưu trữ bộ lọc tuỳ chỉnh yêu thích.', icon: '🗂' },
-                { key: 'pages', title: 'Tài liệu (Pages)', desc: 'Soạn thảo tài liệu kỹ thuật và wiki.', icon: '📄' },
-                { key: 'analytics', title: 'Báo cáo & Phân tích (Analytics)', desc: 'Theo dõi biểu đồ tiến độ và hiệu suất nhóm.', icon: '📊' },
-              ].map((feat) => (
-                <div key={feat.key} className="py-4 flex items-center justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <span className="text-xl shrink-0 select-none">{feat.icon}</span>
-                    <div>
-                      <h4 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                        {feat.title}
-                      </h4>
-                      <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-0.5">
-                        {feat.desc}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={!canUpdateProject}
-                    onClick={() => canUpdateProject && handleToggleFeature(feat.key)}
-                    className={`w-11 h-6 rounded-full p-1 transition-colors shrink-0 ${
-                      canUpdateProject ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'
-                    } ${
-                      features[feat.key] ? 'bg-[#3f76ff]' : 'bg-[#cbd5e1] dark:bg-[#334155]'
-                    }`}
-                  >
-                    <div
-                      className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                        features[feat.key] ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
         )}
 
         {activeTab === 'policies' && (
@@ -448,19 +363,11 @@ export default function SettingsPage() {
         )}
 
         {activeTab === 'states' && (
-          <div className="p-6 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#0c111d] shadow-2xs space-y-4">
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
-              Luồng trạng thái công việc (Issue States & Workflow)
-            </h3>
-            <ul className="divide-y divide-slate-200 dark:divide-slate-800">
-              {columns.map((col) => (
-                <li key={col.id} className="py-3 text-xs font-medium">{col.title}</li>
-              ))}
-            </ul>
-            <button type="button" onClick={() => navigate('/projects/kanban')} className="text-sm font-medium text-blue-600 hover:underline">
-              Mở bảng Kanban
-            </button>
-          </div>
+          <ProjectStatesPanel
+            key={`${project.currentUser.id}:${selectedProjectId}`}
+            project={project}
+            onOpenKanban={() => navigate('/projects/kanban')}
+          />
         )}
 
         {activeTab === 'labels' && (
@@ -471,7 +378,7 @@ export default function SettingsPage() {
       <PlaneConfirmModal
         open={confirmCloseOpen}
         title="Đóng dự án"
-        description="Đóng dự án sang chế độ chỉ đọc (CLOSED)? Các thành viên sẽ không thể tạo hoặc chỉnh sửa công việc cho đến khi dự án được mở lại."
+        description="Đóng dự án sang chế độ chỉ đọc? Các thành viên sẽ không thể tạo hoặc chỉnh sửa công việc cho đến khi dự án được mở lại."
         confirmText="Đóng dự án"
         tone="warning"
         loading={closingProject}

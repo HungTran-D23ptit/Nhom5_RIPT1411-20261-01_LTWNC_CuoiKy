@@ -18,10 +18,9 @@ export function useBoxPosition() {
 
     if (currentElement) {
       resizeObserver.observe(currentElement);
-      updatePosition(); // Initial position update
+      updatePosition();
     }
 
-    // Add scroll and window resize listeners
     window.addEventListener('scroll', updatePosition);
     window.addEventListener('resize', updatePosition);
 

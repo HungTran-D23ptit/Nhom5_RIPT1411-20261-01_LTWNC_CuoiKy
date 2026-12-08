@@ -1,13 +1,9 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { useEffect, useRef, useState } from "react";
 
-// Local Imports
 import { breakpoints } from "configs/breakpoints.config";
 import { isServer } from "utils/isServer";
 import { BreakpointsContext } from "./context";
-
-// ----------------------------------------------------------------------
 
 const initialState = { ...getBreakpoint() };
 
@@ -16,7 +12,6 @@ export function BreakpointProvider({ children }) {
   const resizeObserverRef = useRef(null);
 
   useEffect(() => {
-    // Function to update breakpoint based on current width
     const updateBreakpoint = () => {
       const current = getBreakpoint();
       if (current.name !== breakpointState.name) {
@@ -25,7 +20,6 @@ export function BreakpointProvider({ children }) {
     };
 
     if (!isServer) {
-      // Initialize ResizeObserver on the document's root element
       resizeObserverRef.current = new ResizeObserver(updateBreakpoint);
       resizeObserverRef.current.observe(document.documentElement);
     }

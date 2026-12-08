@@ -1,14 +1,10 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { forwardRef } from "react";
 
-// Local Imports
 import { Collapse } from "components/ui";
 
 import { useAccordionContext } from "./Accordion.context";
 import { useAccordionItemContext } from "./AccordionItem.context";
-
-// ----------------------------------------------------------------------
 
 const AccordionPanel = forwardRef((props, ref) => {
   const { children, className, collapseProps, ...rest } = props;

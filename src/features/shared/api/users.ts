@@ -45,7 +45,6 @@ function unwrapUsers(payload: unknown): UserSummary[] {
   });
 }
 
-/** Admin-only directory used to show submitter names. Members get an empty map and fall back to "Bạn"/email. */
 export async function fetchUserDirectory(signal?: AbortSignal): Promise<Map<string, string>> {
   try {
     const { data } = await axios.get<unknown>('/api/admin/user', {

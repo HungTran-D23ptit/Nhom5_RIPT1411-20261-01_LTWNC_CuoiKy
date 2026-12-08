@@ -1,4 +1,3 @@
-// Icon nét mảnh (stroke 1.3) giống bộ icon outline của Plane; dùng màu chữ hiện tại.
 function Svg({ className = 'size-3.5', children }) {
   return (
     <svg viewBox="0 0 16 16" className={`shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -7,12 +6,6 @@ function Svg({ className = 'size-3.5', children }) {
   );
 }
 
-export const ClockIcon = (p) => (
-  <Svg {...p}>
-    <circle cx="8" cy="8" r="5.75" />
-    <path d="M8 5v3.25l2 1.25" />
-  </Svg>
-);
 export const LinkIcon = (p) => (
   <Svg {...p}>
     <path d="M6.75 9.25a2.5 2.5 0 0 0 3.54 0l2-2a2.5 2.5 0 0 0-3.54-3.54l-.5.5" />
@@ -61,17 +54,3 @@ export const PlusIcon = (p) => (
     <path d="M8 3.5v9M3.5 8h9" />
   </Svg>
 );
-export function PlayIcon({ className = 'size-3' }) {
-  return (
-    <svg viewBox="0 0 16 16" className={`shrink-0 ${className}`} aria-hidden="true">
-      <path d="M5 3.5v9l7-4.5-7-4.5Z" fill="currentColor" />
-    </svg>
-  );
-}
-export function StopIcon({ className = 'size-2.5' }) {
-  return (
-    <svg viewBox="0 0 10 10" className={`shrink-0 ${className}`} aria-hidden="true">
-      <rect width="10" height="10" rx="2" fill="currentColor" />
-    </svg>
-  );
-}

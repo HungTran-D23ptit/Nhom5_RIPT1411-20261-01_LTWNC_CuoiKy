@@ -74,11 +74,10 @@ export default function RolePermissionSettings() {
     setDeletingLoading(true);
     try {
       await deleteRole(deletingRole._id || deletingRole.id);
-      toast.success(`Đã xóa vai trò ${deletingRole.name}`);
       setDeletingRole(null);
       loadRoles();
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Xóa vai trò thất bại');
+    } catch {
+      return;
     } finally {
       setDeletingLoading(false);
     }
@@ -103,7 +102,7 @@ export default function RolePermissionSettings() {
             <span>Phân quyền & Vai trò theo chuẩn CIE</span>
           </h3>
           <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
-            Quản lý vai trò (Roles) và ma trận phân quyền chi tiết (Permissions Matrix) cho từng hành động
+            Quản lý vai trò và ma trận phân quyền chi tiết cho từng hành động
           </p>
         </div>
 

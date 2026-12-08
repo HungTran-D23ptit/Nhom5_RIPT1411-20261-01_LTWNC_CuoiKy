@@ -76,7 +76,9 @@ export default function SignIn() {
         if (!active) return;
         setInvitePreview(null);
         setInviteError(
-          err?.response?.data?.message || "Liên kết lời mời không hợp lệ hoặc đã hết hạn.",
+          err?.message ||
+            err?.response?.data?.message ||
+            "Liên kết lời mời không hợp lệ hoặc đã hết hạn.",
         );
       });
     return () => {

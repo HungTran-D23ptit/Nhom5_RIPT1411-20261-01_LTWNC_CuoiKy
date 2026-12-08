@@ -1,4 +1,3 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import {
   Dialog,
@@ -13,12 +12,9 @@ import {
 import { QuestionMarkCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Fragment } from "react";
 
-// Local Imports
 import { Button } from "components/ui";
 import { useBreakpointsContext } from "app/contexts/breakpoint/context";
 import { useDisclosure, useDidUpdate } from "hooks";
-
-// ----------------------------------------------------------------------
 
 export function ContextualHelp(props) {
   const {

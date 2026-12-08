@@ -1,11 +1,7 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import clsx from "clsx";
 
-// Local Imports
 import { TimelineContext } from "./context";
-
-// ----------------------------------------------------------------------
 
 const Timeline = (props) => {
   const {

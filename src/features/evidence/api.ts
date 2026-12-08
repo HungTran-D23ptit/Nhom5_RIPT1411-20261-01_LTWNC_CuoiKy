@@ -13,7 +13,6 @@ import type {
 
 const base = (projectId: string) => `/api/work/projects/${encodeURIComponent(projectId)}`;
 
-/** Drop empty strings/undefined so the BE validation pipe never sees `status=""`. */
 export function compactParams<T extends object>(params: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ''),
@@ -113,7 +112,6 @@ function readBlobText(blob: Blob): Promise<string> {
   });
 }
 
-/** The download needs the bearer token, so fetch as a blob instead of a plain `<a href>`. */
 export async function downloadEvidenceFile(projectId: string, evidence: Pick<Evidence, 'id' | 'originalName'>): Promise<void> {
   let data: Blob;
   try {

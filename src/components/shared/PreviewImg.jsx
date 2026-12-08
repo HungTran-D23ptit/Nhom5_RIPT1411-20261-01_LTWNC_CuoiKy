@@ -1,8 +1,5 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
-
-// ----------------------------------------------------------------------
 
 export function PreviewImg({ file, src, alt, ...rest }) {
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -23,7 +20,6 @@ export function PreviewImg({ file, src, alt, ...rest }) {
     return () => {
       URL.revokeObjectURL(previewUrl);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
 
   return (

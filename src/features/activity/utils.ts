@@ -1,6 +1,5 @@
 import type { Activity, ActivityFilterState, ActivityQuery } from './types';
 
-/** Known activity actions → Vietnamese labels for filters and list chips. */
 export const ACTION_LABELS: Record<string, string> = {
   TASK_CREATED: 'Đã tạo công việc',
   TASK_ASSIGNED: 'Gán task',
@@ -52,7 +51,6 @@ export function actionLabel(action: string): string {
 
 const ACTION_KEYS = Object.keys(ACTION_LABELS);
 
-/** Saturated chip: each known action keeps its own vivid hue (blue, red, yellow, pink, purple…). */
 export function actionChipStyle(action: string): { backgroundColor: string; color: string } {
   const index = ACTION_KEYS.indexOf(action);
   const hue = index >= 0 ? Math.round((index * 360) / ACTION_KEYS.length) : 210;

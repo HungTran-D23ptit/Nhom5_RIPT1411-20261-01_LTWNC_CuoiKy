@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react';
 import { toast } from 'sonner';
+import { PlaneDropdown } from 'app/pages/projects/components/PlaneDropdown';
 import { errorCode, errorStatus, kanbanErrorMessage } from '../errors';
 import type { deleteColumnWithMove } from '../deleteColumnFlow';
 import type { BoardColumn } from '../types';
-import { control, input, keepGroupMessage } from './columnControls';
+import { control, keepGroupMessage } from './columnControls';
 
 interface Props {
   column: BoardColumn;
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export function DeleteColumnDialog({ column, columns, taskCount, disabled, onClose, onDelete }: Props) {
+  const targetSelectId = useId();
   const destinations = columns.filter((col) => col.id !== column.id && col.statusGroup === column.statusGroup);
   const [targetId, setTargetId] = useState(destinations[0]?.id ?? '');
   const [confirmation, setConfirmation] = useState<{ id: string; count: number } | null>(null);
@@ -27,6 +29,7 @@ export function DeleteColumnDialog({ column, columns, taskCount, disabled, onClo
   const target = destinations.find((col) => col.id === targetId) ?? destinations[0];
   const hasTasks = taskCount > 0;
   const confirmed = Boolean(confirmation && confirmation.id === target?.id && confirmation.count === taskCount);
+  const destinationOptions = destinations.map((col) => ({ value: col.id, label: col.title }));
 
   useEffect(() => {
     if (!busy) return;
@@ -79,12 +82,21 @@ export function DeleteColumnDialog({ column, columns, taskCount, disabled, onClo
           {hasTasks ? (
             <>
               <p className="text-sm text-slate-600 dark:text-slate-300">Cột đang có {taskCount} công việc. Chọn cột cùng nhóm trạng thái để chuyển công việc sang.</p>
-              <label className="block space-y-1 text-xs font-medium">
-                <span>Cột đích</span>
-                <select className={input} value={target?.id ?? ''} disabled={busy || !destinations.length} onChange={(event) => { setTargetId(event.target.value); setConfirmation(null); }}>
-                  {destinations.map((col) => <option key={col.id} value={col.id}>{col.title}</option>)}
-                </select>
-              </label>
+              <div className="block space-y-1 text-xs font-medium">
+                <label htmlFor={targetSelectId} className="block">Cột đích</label>
+                <PlaneDropdown
+                  id={targetSelectId}
+                  value={target?.id ?? ''}
+                  onChange={(value) => { setTargetId(value); setConfirmation(null); }}
+                  variant="select"
+                  showSearch={destinations.length > 5}
+                  disabled={busy || !destinations.length}
+                  placeholder="Chọn cột đích"
+                  dropdownWidth="w-full"
+                  triggerClassName="h-9 py-1.5 rounded-lg"
+                  options={destinationOptions}
+                />
+              </div>
               {target && (
                 <label className="flex items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-0.5 size-4 accent-blue-600" checked={confirmed} disabled={busy}

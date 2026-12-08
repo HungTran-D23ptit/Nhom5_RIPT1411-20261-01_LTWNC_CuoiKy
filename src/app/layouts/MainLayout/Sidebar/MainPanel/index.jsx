@@ -1,17 +1,13 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { Link } from "react-router";
 import clsx from "clsx";
 
-// Local Imports
 import Logo from "assets/appLogo.svg?react";
 import { Menu } from "./Menu";
 import { Item } from "./Menu/Item";
 import { Profile } from "../../Profile";
 import { useThemeContext } from "app/contexts/theme/context";
 import { settings } from "app/navigation/settings";
-
-// ----------------------------------------------------------------------
 
 export function MainPanel({ nav, setActiveSegment, activeSegment }) {
   const { cardSkin } = useThemeContext();
@@ -23,7 +19,6 @@ export function MainPanel({ nav, setActiveSegment, activeSegment }) {
           cardSkin === "shadow" ? "dark:bg-dark-750" : "dark:bg-dark-900",
         )}
       >
-        {/* Application Logo */}
         <div className="flex pt-3.5">
           <Link to="/">
             <Logo className="size-10 text-primary-600 dark:text-primary-400" />
@@ -36,7 +31,6 @@ export function MainPanel({ nav, setActiveSegment, activeSegment }) {
           setActiveSegment={setActiveSegment}
         />
 
-        {/* Bottom Links */}
         <div className="flex flex-col items-center space-y-3 py-2.5">
           <Item
             id={settings.id}

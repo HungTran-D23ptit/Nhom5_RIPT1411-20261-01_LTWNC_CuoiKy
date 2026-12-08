@@ -1,4 +1,5 @@
 import { getProjectTaskHistoryApi } from 'api/board.api';
+import PlaneAvatar from 'app/pages/projects/components/PlaneAvatar';
 import { STATUS_GROUPS, taskCalendarDay } from 'src/features/kanban/constants';
 import { kanbanErrorMessage } from 'src/features/kanban/errors';
 import { taskDateTime } from './taskFields';
@@ -75,40 +76,48 @@ function HistoryChanges({ changes, names, taskNames, columnNames }) {
   if (changes.checklistItems) rows.push(...checklistChanges(changes.checklistItems).map((row) => ({ ...row, label: 'Checklist' })));
   if (changes.dependsOnTaskIds) rows.push(...dependencyChanges(changes.dependsOnTaskIds, taskNames).map((row) => ({ ...row, label: 'Phụ thuộc' })));
 
-  return rows.length > 0 && <dl className="space-y-1 text-sm">
+  return rows.length > 0 && <dl className="space-y-1 rounded-lg bg-slate-50 px-2.5 py-2 text-xs dark:bg-slate-800/60">
     {rows.map(({ key, label, text }) => <div key={key} className="flex flex-wrap gap-x-2">
-      <dt className="text-slate-600 dark:text-slate-400">{label}</dt>
-      <dd className="min-w-0 break-words">{text}</dd>
+      <dt className="font-medium text-slate-500 dark:text-slate-400">{label}</dt>
+      <dd className="min-w-0 break-words text-slate-700 dark:text-slate-200">{text}</dd>
     </div>)}
   </dl>;
 }
 
 export function TaskHistory({ projectId, task, members, issues = [], columns = [] }) {
   const feed = useTaskFeed(getProjectTaskHistoryApi, projectId, task.id, 'version');
+  const memberMap = new Map(members.map((member) => [member.id, member]));
   const names = new Map(members.map(({ id, name }) => [id, name]));
   const taskNames = new Map(issues.map(({ id, key, title }) => [id, [key, title].filter(Boolean).join(' · ')]));
   const columnNames = new Map(columns.map(({ id, title }) => [id, title]));
 
   return <section aria-label="Lịch sử công việc" className="space-y-3">
-    {feed.items.length > 0 && <ol className="divide-y divide-slate-200 rounded-lg border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
-      {feed.items.map((entry) => <li key={entry.version} className="space-y-2 px-3 py-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-medium">{actions[entry.action] || entry.action || 'Thay đổi công việc'}</p>
-          {entry.occurredAt && <time className="text-xs text-slate-500 dark:text-slate-400" dateTime={entry.occurredAt}>
-            {taskDateTime(entry.occurredAt)}
-          </time>}
-        </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">{names.get(entry.actorId) || entry.actorId || 'Không rõ người thực hiện'}</p>
-        <HistoryChanges changes={entry.changes} names={names} taskNames={taskNames} columnNames={columnNames} />
-        {entry.reason && <p className="whitespace-pre-wrap break-words text-sm">{entry.reason}</p>}
-      </li>)}
+    {feed.items.length > 0 && <ol className="space-y-2">
+      {feed.items.map((entry) => {
+        const actor = names.get(entry.actorId) || entry.actorId || 'Không rõ người thực hiện';
+        const member = memberMap.get(entry.actorId);
+        return <li key={entry.version} className="space-y-2 rounded-xl border border-slate-200/80 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/60">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span aria-hidden="true"><PlaneAvatar name={actor} avatar={member?.avatar} size="w-5 h-5" textSize="text-[9px]" /></span>
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{actions[entry.action] || entry.action || 'Thay đổi công việc'}</p>
+            </div>
+            {entry.occurredAt && <time className="text-[11px] text-slate-400 dark:text-slate-500" dateTime={entry.occurredAt}>
+              {taskDateTime(entry.occurredAt)}
+            </time>}
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{actor}</p>
+          <HistoryChanges changes={entry.changes} names={names} taskNames={taskNames} columnNames={columnNames} />
+          {entry.reason && <p className="whitespace-pre-wrap break-words text-xs text-slate-600 dark:text-slate-300">{entry.reason}</p>}
+        </li>;
+      })}
     </ol>}
-    {feed.loading && <p role="status" className="text-sm text-slate-500">Đang tải lịch sử…</p>}
-    {feed.error && <div role="alert" className="text-sm text-red-600 dark:text-red-400">
+    {feed.loading && <p role="status" className="text-xs text-slate-500">Đang tải lịch sử…</p>}
+    {feed.error && <div role="alert" className="text-xs text-rose-600 dark:text-rose-400">
       {kanbanErrorMessage(feed.error, 'Bạn không có quyền xem lịch sử công việc.')}{' '}
       <button type="button" className="underline" onClick={feed.retry}>Thử lại</button>
     </div>}
-    {!feed.loading && !feed.error && feed.items.length === 0 && <p className="text-sm text-slate-500">Chưa có lịch sử thay đổi.</p>}
+    {!feed.loading && !feed.error && feed.items.length === 0 && <p className="text-xs text-slate-500">Chưa có lịch sử thay đổi.</p>}
     {feed.hasMore && <button type="button" className={buttonClass} onClick={feed.loadMore}>Tải thêm lịch sử</button>}
   </section>;
 }

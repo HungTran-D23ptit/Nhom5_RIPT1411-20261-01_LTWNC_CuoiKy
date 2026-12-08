@@ -5,7 +5,6 @@ import { resolveProjectRole } from './projects';
 vi.mock('utils/axios', () => ({ default: { get: vi.fn() } }));
 const get = vi.mocked(axios.get);
 
-/** Answer each URL suffix with a status; 200 resolves, anything else rejects like `utils/axios` does. */
 function respond(statuses: Record<string, number>) {
   get.mockImplementation((...args: unknown[]) => {
     const url = typeof args[0] === 'string' ? args[0] : '';

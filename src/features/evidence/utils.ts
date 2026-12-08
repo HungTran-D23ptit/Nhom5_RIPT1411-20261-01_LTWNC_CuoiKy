@@ -7,7 +7,6 @@ export const MAX_TITLE_LENGTH = 160;
 export const MAX_DESCRIPTION_LENGTH = 4000;
 export const MAX_REVIEW_COMMENT_LENGTH = 2000;
 
-/** Same whitelist as `ALLOWED_EVIDENCE_MIME_TYPES` in the board-service controller. */
 export const ALLOWED_EVIDENCE_MIME_TYPES: Readonly<Record<string, string>> = {
   'application/pdf': 'PDF',
   'image/jpeg': 'JPG',
@@ -128,7 +127,6 @@ export function validateEvidenceFile(file: File | null | undefined): ValidationR
   return { ok: true };
 }
 
-/** class-validator `IsUrl({ protocols: ['http','https'], require_protocol: true })` also requires a TLD. */
 export function validateEvidenceUrl(value: string): ValidationResult {
   const trimmed = value.trim();
   if (!trimmed) return { ok: false, message: 'Vui lòng nhập đường dẫn' };
@@ -153,8 +151,6 @@ export function validateTitle(value: string): ValidationResult {
   if (trimmed.length > MAX_TITLE_LENGTH) return { ok: false, message: `Tiêu đề tối đa ${MAX_TITLE_LENGTH} ký tự` };
   return { ok: true };
 }
-
-/* ---------------------------------- filters ---------------------------------- */
 
 export const INITIAL_FILTERS: EvidenceFilterState = {
   search: '',
@@ -196,7 +192,6 @@ export type DateRangeError = 'range' | null;
 export const dateRangeError = (state: Pick<EvidenceFilterState, 'createdFrom' | 'createdTo'>): DateRangeError =>
   state.createdFrom && state.createdTo && state.createdFrom > state.createdTo ? 'range' : null;
 
-/** Server-side part of the filters; text search stays on the client because the BE has no `q` parameter. */
 export function toEvidenceQuery(state: EvidenceFilterState, userId: string | null): EvidenceQuery {
   const query: EvidenceQuery = {};
   if (state.status) query.status = state.status;

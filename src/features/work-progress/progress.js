@@ -26,7 +26,6 @@ export const formatCompletionRate = ({ totalTasks, completionRate }) =>
 
 export const formatProgressTime = (generatedAt) => timestamp.format(new Date(generatedAt));
 
-// Board canonicalizes legacy ObjectId values but keeps other string IDs as provided.
 export const progressId = (id) => typeof id === 'string' && /^[\da-f]{24}$/i.test(id) ? id.toLowerCase() : id;
 
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;

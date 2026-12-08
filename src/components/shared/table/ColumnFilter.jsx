@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Listbox,
   ListboxButton,
@@ -11,11 +10,8 @@ import clsx from "clsx";
 import { Fragment } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Button, Checkbox, Input } from "components/ui";
 import { DatePicker } from "../form/Datepicker";
-
-// ----------------------------------------------------------------------
 
 export function ColumnFilter({ column }) {
   const columnFilterValue = column?.getFilterValue();

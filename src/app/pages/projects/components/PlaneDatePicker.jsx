@@ -450,6 +450,7 @@ export function PlaneDatePicker({
                     <button
                       key={key}
                       type="button"
+                      aria-label={key}
                       disabled={cellDisabled}
                       onClick={() => handleSelectDay(cell)}
                       className={`flex h-8 w-full items-center justify-center rounded-xl text-xs transition-colors ${

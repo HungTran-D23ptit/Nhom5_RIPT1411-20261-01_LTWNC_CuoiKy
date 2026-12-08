@@ -81,17 +81,17 @@ export function TaskReopenForm({ projectId, task, issues, disabled, onBusyChange
     });
   };
 
-  return <form onSubmit={submit} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700" aria-label="Mở lại công việc">
-    <div className="space-y-1">
-      <label htmlFor={inputId} className="text-sm font-semibold">Lý do mở lại</label>
-      <textarea id={inputId} rows={3} className={inputClass} value={reason} disabled={busy}
+  return <form onSubmit={submit} className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-500/30 dark:bg-amber-500/10" aria-label="Mở lại công việc">
+    <div className="space-y-1.5">
+      <label htmlFor={inputId} className="block text-xs font-semibold text-slate-700 dark:text-slate-200">Lý do mở lại</label>
+      <textarea id={inputId} rows={3} className={inputClass} placeholder="Nhập lý do cần mở lại công việc này..." value={reason} disabled={busy}
         aria-required="true" aria-invalid={Boolean(invalidReason)} aria-describedby={`${inputId}-limit`}
         onChange={(event) => { setReason(event.target.value); setInvalidReason(''); }} />
-      <p id={`${inputId}-limit`} className="text-xs text-slate-500">{length}/1.000 ký tự</p>
+      <p id={`${inputId}-limit`} className="text-[11px] text-slate-500 dark:text-slate-400">{length}/1.000 ký tự</p>
     </div>
-    {invalidReason && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{invalidReason}</p>}
+    {invalidReason && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{invalidReason}</p>}
     <TaskActionError error={error} projectId={projectId} issues={issues} unconfirmed={unconfirmed} />
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap justify-end gap-2">
       <button type="button" className={buttonClass} disabled={busy} onClick={onClose}>Hủy</button>
       {requiresCheck && <button type="button" className={buttonClass} disabled={busy} onClick={reload}>Tải lại công việc</button>}
       <button type="submit" className={primaryClass} disabled={busy || disabled || requiresCheck || !canReopen}>

@@ -11,6 +11,7 @@ import PlaneAvatar from './components/PlaneAvatar';
 import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
 import { ActivityFeed } from 'src/features/activity/components/ActivityFeed';
 import { projectProgressPath } from 'src/features/work-progress/progress';
+import { assigneeIds } from 'src/features/work-task/taskFields';
 
 export default function AnalyticsPage() {
   const {
@@ -45,15 +46,184 @@ export default function AnalyticsPage() {
   const doneCount = issues.filter(isDoneIssue).length;
   const inProgressCount = issues.filter(isInProgressIssue).length;
 
-  const overdueCount = issues.filter(
-    (i) =>
+  const isOverdueIssue = (i) =>
+    Boolean(
       i.dueDate &&
-      new Date(
-        i.dueDate.length === 10 ? `${i.dueDate}T23:59:59.999+07:00` : i.dueDate,
-      ).getTime() < Date.now() &&
-      !isDoneIssue(i) &&
-      !isReviewIssue(i),
-  ).length;
+        new Date(
+          i.dueDate.length === 10 ? `${i.dueDate}T23:59:59.999+07:00` : i.dueDate,
+        ).getTime() < Date.now() &&
+        !isDoneIssue(i) &&
+        !isReviewIssue(i),
+    );
+
+  const overdueCount = issues.filter(isOverdueIssue).length;
+
+  const memberWorkload = useMemo(() => {
+    const map = new Map();
+    for (const member of members) {
+      if (!member?.id) continue;
+      map.set(member.id, {
+        id: member.id,
+        name: member.name || member.email || member.id,
+        done: 0,
+        inProgress: 0,
+        todo: 0,
+        overdue: 0,
+        total: 0,
+        isUnassigned: false,
+      });
+    }
+
+    const ensureBucket = (id, name, isUnassigned = false) => {
+      if (!map.has(id)) {
+        map.set(id, {
+          id,
+          name,
+          done: 0,
+          inProgress: 0,
+          todo: 0,
+          overdue: 0,
+          total: 0,
+          isUnassigned,
+        });
+      }
+      return map.get(id);
+    };
+
+    const addTaskToBucket = (bucket, issue) => {
+      bucket.total += 1;
+      const done =
+        issue.status === 'DONE' ||
+        String(issue.columnId || '').toLowerCase().includes('done');
+      const review =
+        issue.status === 'REVIEW' ||
+        String(issue.columnId || '').toLowerCase().includes('review');
+      const inProgress =
+        issue.status === 'IN_PROGRESS' ||
+        review ||
+        String(issue.columnId || '').toLowerCase().includes('progress');
+      const overdue = Boolean(
+        issue.dueDate &&
+          new Date(
+            issue.dueDate.length === 10
+              ? `${issue.dueDate}T23:59:59.999+07:00`
+              : issue.dueDate,
+          ).getTime() < Date.now() &&
+          !done &&
+          !review,
+      );
+
+      if (done) bucket.done += 1;
+      else if (overdue) bucket.overdue += 1;
+      else if (inProgress) bucket.inProgress += 1;
+      else bucket.todo += 1;
+    };
+
+    for (const issue of issues) {
+      const ids = assigneeIds(issue);
+      if (ids.length === 0) {
+        addTaskToBucket(ensureBucket('__unassigned__', 'Chưa giao', true), issue);
+      } else {
+        for (const id of ids) {
+          addTaskToBucket(ensureBucket(id, id, false), issue);
+        }
+      }
+    }
+
+    return [...map.values()].sort((a, b) => {
+      if (a.isUnassigned !== b.isUnassigned) return a.isUnassigned ? 1 : -1;
+      if (b.total !== a.total) return b.total - a.total;
+      return a.name.localeCompare(b.name, 'vi');
+    });
+  }, [issues, members]);
+
+  const maxMemberTasks = Math.max(...memberWorkload.map((m) => m.total), 2);
+
+  const memberWorkloadOptions = {
+    chart: {
+      type: 'bar',
+      stacked: true,
+      toolbar: { show: false },
+      fontFamily: 'inherit',
+      background: 'transparent',
+      animations: {
+        enabled: true,
+        easing: 'easeinout',
+        speed: 400,
+      },
+    },
+    colors: ['#10b981', '#3f76ff', '#94a3b8', '#ef4444'],
+    plotOptions: {
+      bar: {
+        horizontal: true,
+        borderRadius: 4,
+        barHeight: '56%',
+      },
+    },
+    dataLabels: {
+      enabled: false,
+    },
+    xaxis: {
+      categories: memberWorkload.map((m) => m.name),
+      max: maxMemberTasks,
+      tickAmount: Math.min(maxMemberTasks, 5),
+      forceNiceScale: true,
+      axisBorder: { show: false },
+      axisTicks: { show: false },
+      labels: {
+        formatter: (val) => Math.floor(val),
+        style: {
+          fontSize: '11px',
+          colors: isDark ? '#64748b' : '#94a3b8',
+        },
+      },
+    },
+    yaxis: {
+      labels: {
+        maxWidth: 140,
+        style: {
+          fontSize: '11px',
+          fontWeight: 500,
+          colors: isDark ? '#cbd5e1' : '#334155',
+        },
+      },
+    },
+    grid: {
+      borderColor: isDark ? '#1e293b' : '#f1f5f9',
+      strokeDashArray: 4,
+      xaxis: { lines: { show: true } },
+      yaxis: { lines: { show: false } },
+      padding: { top: 0, right: 12, bottom: 0, left: 4 },
+    },
+    legend: {
+      position: 'top',
+      horizontalAlign: 'right',
+      fontSize: '11px',
+      labels: {
+        colors: isDark ? '#cbd5e1' : '#475569',
+      },
+      markers: {
+        size: 6,
+        shape: 'square',
+        offsetX: -2,
+      },
+    },
+    tooltip: {
+      theme: isDark ? 'dark' : 'light',
+      y: {
+        formatter: (val) => `${val} công việc`,
+      },
+    },
+  };
+
+  const memberWorkloadSeries = [
+    { name: 'Hoàn thành', data: memberWorkload.map((m) => m.done) },
+    { name: 'Đang làm', data: memberWorkload.map((m) => m.inProgress) },
+    { name: 'Chưa làm', data: memberWorkload.map((m) => m.todo) },
+    { name: 'Quá hạn', data: memberWorkload.map((m) => m.overdue) },
+  ];
+
+  const memberChartHeight = Math.max(260, memberWorkload.length * 46);
 
   const completionRate = total > 0 ? Math.round((doneCount / total) * 100) : 0;
 
@@ -249,11 +419,11 @@ export default function AnalyticsPage() {
 
   const createdVsResolvedSeries = [
     {
-      name: 'Đã hoàn thành (Resolved)',
+      name: 'Đã hoàn thành',
       data: resolvedTrendData,
     },
     {
-      name: 'Tạo mới (Created)',
+      name: 'Tạo mới',
       data: createdTrendData,
     },
   ];
@@ -266,10 +436,10 @@ export default function AnalyticsPage() {
   };
 
   const priorityMeta = [
-    { key: 'urgent', label: 'Khẩn cấp (Urgent)', color: '#ef4444', count: priorityCounts.urgent },
-    { key: 'high', label: 'Ưu tiên cao (High)', color: '#f97316', count: priorityCounts.high },
-    { key: 'medium', label: 'Ưu tiên vừa (Medium)', color: '#f59e0b', count: priorityCounts.medium },
-    { key: 'low', label: 'Ưu tiên thấp (Low)', color: '#3b82f6', count: priorityCounts.low },
+    { key: 'urgent', label: 'Khẩn cấp', color: '#ef4444', count: priorityCounts.urgent },
+    { key: 'high', label: 'Ưu tiên cao', color: '#f97316', count: priorityCounts.high },
+    { key: 'medium', label: 'Ưu tiên vừa', color: '#f59e0b', count: priorityCounts.medium },
+    { key: 'low', label: 'Ưu tiên thấp', color: '#3b82f6', count: priorityCounts.low },
   ];
 
   const progressData = [
@@ -426,7 +596,7 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e] flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -475,11 +645,65 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        {role === 'OWNER' && activeProjectId && (
-          <Link to={projectProgressPath(activeProjectId)} className="rounded-md border border-indigo-200 bg-white px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50 dark:border-indigo-900 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-slate-800">
-            Xem tiến độ thành viên
-          </Link>
-        )}
+        <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e] flex flex-col justify-between">
+          <div>
+            <div className="flex items-start justify-between gap-2 mb-3">
+              <div>
+                <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
+                  Khối lượng công việc theo thành viên
+                </h3>
+                <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
+                  Phân bổ số lượng thẻ theo từng thành viên và tình trạng xử lý
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#f1f5f9] text-[#475569] dark:bg-[#1e293b] dark:text-[#94a3b8]">
+                  {members.length} thành viên
+                </span>
+                {role === 'OWNER' && activeProjectId && (
+                  <Link
+                    to={projectProgressPath(activeProjectId)}
+                    className="rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1 text-[11px] font-semibold text-[#3f76ff] hover:bg-[#eef2ff] dark:border-[#334155] dark:bg-[#0c111d] dark:text-[#60a5fa] dark:hover:bg-[#1e293b]"
+                  >
+                    Chi tiết tiến độ
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            <div className="max-h-72 w-full overflow-y-auto">
+              {memberWorkload.length > 0 ? (
+                <Chart
+                  options={memberWorkloadOptions}
+                  series={memberWorkloadSeries}
+                  type="bar"
+                  height={memberChartHeight}
+                />
+              ) : (
+                <div className="h-64 flex items-center justify-center text-xs text-[#94a3b8]">
+                  Chưa có dữ liệu thành viên trong dự án
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-[#f1f5f9] dark:border-[#1e293b] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748b] dark:text-[#94a3b8]">
+            <span>
+              Đang phụ trách công việc:{' '}
+              <strong className="text-[#0f172a] dark:text-white">
+                {memberWorkload.filter((m) => !m.isUnassigned && m.total > 0).length}/{members.length}
+              </strong>{' '}
+              thành viên
+            </span>
+            <span>
+              Chưa giao:{' '}
+              <strong className="text-[#0f172a] dark:text-white">
+                {memberWorkload.find((m) => m.isUnassigned)?.total ?? 0}
+              </strong>{' '}
+              thẻ
+            </span>
+          </div>
+        </div>
       </div>
 
       {activeTab === 'trends' ? (
@@ -487,7 +711,7 @@ export default function AnalyticsPage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                Xu hướng tạo mới và giải quyết công việc (Created vs Resolved)
+                Xu hướng tạo mới và giải quyết công việc
               </h3>
               <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
                 So sánh số lượng thẻ được tạo mới với số lượng thẻ đã hoàn thành trong 7 ngày qua

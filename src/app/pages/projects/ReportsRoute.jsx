@@ -23,6 +23,7 @@ export default function ReportsRoute() {
     <ProjectPermissionGuard
       permissions={[
         PROJECT_PERMISSION.REPORT_READ,
+        PROJECT_PERMISSION.REPORT_READ_MEMBER,
         PROJECT_PERMISSION.REPORT_MANAGE,
       ]}
     >

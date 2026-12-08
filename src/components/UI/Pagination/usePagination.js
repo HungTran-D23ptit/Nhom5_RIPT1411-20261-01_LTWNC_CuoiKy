@@ -1,11 +1,7 @@
-// Import Dependencies
 import { useMemo } from 'react';
 
-// Local Imports
 import { useUncontrolled } from 'hooks';
 import { range } from 'utils/range';
-
-// ----------------------------------------------------------------------
 
 export const DOTS = 'dots';
 

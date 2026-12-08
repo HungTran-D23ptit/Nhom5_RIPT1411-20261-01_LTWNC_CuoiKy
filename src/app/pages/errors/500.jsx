@@ -1,9 +1,6 @@
-// Local Imports
 import RepairServer from "assets/illustrations/repair-server.svg?react";
 import { Page } from "components/shared/Page";
 import { useThemeContext } from "app/contexts/theme/context";
-
-// ----------------------------------------------------------------------
 
 export default function Error500() {
   const {

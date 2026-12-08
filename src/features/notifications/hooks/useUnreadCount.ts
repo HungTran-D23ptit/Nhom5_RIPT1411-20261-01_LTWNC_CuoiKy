@@ -15,11 +15,9 @@ export interface UnreadCountState {
   isLoading: boolean;
   error: string | null;
   refetch: () => void;
-  /** Optimistically set the badge after mark-read / mark-all. */
   setUnread: (value: number | ((prev: number) => number)) => void;
 }
 
-/** Polls `GET /api/notifications/unread-count` (~30s) for the sidebar badge. */
 export function useUnreadCount({
   scope = {},
   pollMs = DEFAULT_POLL_MS,

@@ -119,6 +119,7 @@ export default function WorkspacesHomePage() {
         }
       } catch (err) {
         const msg =
+          err?.message ||
           err?.response?.data?.message ||
           'Không thể chấp nhận lời mời. Liên kết có thể đã hết hạn hoặc thuộc email khác.';
         setInviteBannerError(msg);

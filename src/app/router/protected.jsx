@@ -11,7 +11,7 @@ const protectedRoutes = {
     },
     {
       path: "dashboards",
-      element: <Navigate to="/projects/analytics" />,
+      element: <Navigate to="/projects/overview" replace />,
     },
     {
       path: "settings",
@@ -135,21 +135,7 @@ const protectedRoutes = {
         },
         {
           path: "analytics",
-          lazy: async () => ({
-            Component: (await import("app/pages/projects/AnalyticsPage")).default,
-          }),
-        },
-        {
-          path: "cycles",
-          lazy: async () => ({
-            Component: (await import("app/pages/projects/CyclesPage")).default,
-          }),
-        },
-        {
-          path: "modules",
-          lazy: async () => ({
-            Component: (await import("app/pages/projects/ModulesPage")).default,
-          }),
+          element: <Navigate to="/projects/overview" replace />,
         },
         {
           path: "requirements",
@@ -167,12 +153,6 @@ const protectedRoutes = {
           path: ":projectId?/timeline",
           lazy: async () => ({
             Component: (await import("app/pages/projects/TimelinePage")).default,
-          }),
-        },
-        {
-          path: "views",
-          lazy: async () => ({
-            Component: (await import("app/pages/projects/ViewsPage")).default,
           }),
         },
         {

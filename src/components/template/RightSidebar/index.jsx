@@ -1,4 +1,3 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import {
   Dialog,
@@ -7,13 +6,10 @@ import {
   TransitionChild,
 } from "@headlessui/react";
 
-// Local Imports
 import { Button, ScrollShadow } from "components/ui";
 import { useDisclosure } from "hooks";
 import VerticalSliderIcon from "assets/dualicons/vertical-slider.svg?react";
 import { Header } from "./Header";
-
-// ----------------------------------------------------------------------
 
 export function RightSidebar() {
   const [isOpen, { open, close }] = useDisclosure();

@@ -1,12 +1,8 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { forwardRef } from "react";
 
-// Local imports
 import { Box } from "components/ui";
 import { AccordionProvider } from "./AccordionProvider";
-
-// ----------------------------------------------------------------------
 
 const Accordion = forwardRef((props, ref) => {
   const {

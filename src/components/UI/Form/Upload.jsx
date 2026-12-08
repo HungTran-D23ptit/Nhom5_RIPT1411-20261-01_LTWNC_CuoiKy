@@ -1,11 +1,7 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { useRef, forwardRef } from "react";
 
-// Local Imports
 import { useMergedRef } from "hooks";
-
-// ----------------------------------------------------------------------
 
 const Upload = forwardRef((props, ref) => {
   const {

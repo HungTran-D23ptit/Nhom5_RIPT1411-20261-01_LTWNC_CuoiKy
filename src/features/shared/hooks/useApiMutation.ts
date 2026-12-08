@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { getErrorMessage, getErrorStatus } from '../types/api';
 
 export interface MutationError {
@@ -9,8 +10,8 @@ export interface MutationError {
 export interface UseApiMutationOptions<TBody, TResult> {
   onSuccess?: (result: TResult, body: TBody) => void;
   onError?: (error: MutationError, body: TBody) => void;
-  /** Map BE status codes to friendlier, domain-specific messages. */
   messages?: Partial<Record<number, string>>;
+  silentError?: boolean;
 }
 
 export interface ApiMutationState<TBody, TResult> {
@@ -21,7 +22,6 @@ export interface ApiMutationState<TBody, TResult> {
   reset: () => void;
 }
 
-/** Generic write hook: tracks pending/error state, normalises BE error bodies and ignores double submits. */
 export function useApiMutation<TBody, TResult>(
   request: (body: TBody) => Promise<TResult>,
   options: UseApiMutationOptions<TBody, TResult> = {},
@@ -58,6 +58,9 @@ export function useApiMutation<TBody, TResult>(
       const mapped = status !== null ? optionsRef.current.messages?.[status] : undefined;
       const normalized: MutationError = { status, message: mapped ?? getErrorMessage(err) };
       if (mounted.current) setError(normalized);
+      if (!optionsRef.current.silentError && normalized.message) {
+        toast.error(normalized.message);
+      }
       optionsRef.current.onError?.(normalized, body);
       return undefined;
     } finally {

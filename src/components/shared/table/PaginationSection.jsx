@@ -1,7 +1,5 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 
-// Local Imports
 import {
   Pagination,
   PaginationItems,
@@ -10,8 +8,6 @@ import {
   Select,
 } from "components/ui";
 import { useBreakpointsContext } from "app/contexts/breakpoint/context";
-
-// ----------------------------------------------------------------------
 
 export function PaginationSection({ table }) {
   const paginationState = table.getState().pagination;

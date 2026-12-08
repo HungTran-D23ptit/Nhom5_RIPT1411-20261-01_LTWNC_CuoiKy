@@ -6,7 +6,6 @@ import { getErrorMessage, isAbortError } from 'src/features/shared/types/api';
 
 type State = { status: 'loading' } | { status: 'ready'; projectId: string | null } | { status: 'error'; message: string };
 
-/** `/projects/activity` → last active project, else first project the user belongs to. */
 export default function ActivityProjectRedirect() {
   const [state, setState] = useState<State>({ status: 'loading' });
 

@@ -1,12 +1,8 @@
-// Import Dependencies
 import { Switch } from "@headlessui/react";
 import clsx from "clsx";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Spinner } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 export const StyledSwitch = ({
   loading,

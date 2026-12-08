@@ -58,8 +58,7 @@ function RolesPageContent() {
           : [];
       setRoles(list);
       setTotal(typeof payload?.total === 'number' ? payload.total : list.length);
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Không thể tải danh sách vai trò');
+    } catch {
       setRoles([]);
       setTotal(0);
     } finally {
@@ -87,11 +86,10 @@ function RolesPageContent() {
     setDeletingLoading(true);
     try {
       await deleteRole(deletingRole._id || deletingRole.id);
-      toast.success(`Đã xóa vai trò ${deletingRole.name}`);
       setDeletingRole(null);
       loadRoles();
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Xóa vai trò thất bại');
+    } catch {
+      return;
     } finally {
       setDeletingLoading(false);
     }
@@ -115,7 +113,7 @@ function RolesPageContent() {
             </div>
             <div>
               <h1 className="text-lg font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                Quản lý vai trò & Phân quyền (RBAC)
+                Quản lý vai trò & Phân quyền
               </h1>
               <p className="text-xs text-[#64748b] dark:text-[#94a3b8]">
                 Quản lý danh sách vai trò và cấu hình ma trận quyền hạn chi tiết theo phân hệ

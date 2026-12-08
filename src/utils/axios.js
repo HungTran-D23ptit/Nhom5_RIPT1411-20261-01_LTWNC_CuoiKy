@@ -77,13 +77,27 @@ axiosInstance.interceptors.response.use(
       }
     }
 
+    let resData = error.response?.data;
+    if (resData instanceof Blob && (!resData.type || resData.type.includes('json') || resData.type.includes('text'))) {
+      try {
+        const text = await resData.text();
+        resData = JSON.parse(text);
+        if (error.response) {
+          error.response.data = resData;
+        }
+      } catch {
+        resData = undefined;
+      }
+    }
+
     if (!originalRequest.skipToast) {
-      const resData = error.response?.data;
       let errorMsg =
         resData?.message ||
         resData?.error ||
         (typeof resData === 'string' && resData.length < 150 ? resData : null) ||
-        error.message ||
+        (error.message === 'Network Error'
+          ? 'Không thể kết nối tới máy chủ, vui lòng thử lại'
+          : error.message) ||
         'Đã có lỗi xảy ra, vui lòng thử lại';
 
       if (Array.isArray(errorMsg)) {
@@ -95,7 +109,7 @@ axiosInstance.interceptors.response.use(
       }
     }
 
-    return Promise.reject((error.response && error.response.data) || error);
+    return Promise.reject(resData || error);
   }
 );
 

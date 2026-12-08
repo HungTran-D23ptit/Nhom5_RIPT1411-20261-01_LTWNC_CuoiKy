@@ -32,6 +32,7 @@ export const PROJECT_PERMISSION = {
   ACTIVITY_READ: 'activity.read',
   ANALYTICS_READ: 'analytics.read',
   REPORT_READ: 'report.read',
+  REPORT_READ_MEMBER: 'report.read.member',
   REPORT_MANAGE: 'report.manage',
 };
 

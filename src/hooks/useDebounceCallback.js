@@ -38,7 +38,6 @@ export function useDebounceCallback(
         return wrappedFunc
     }, [func, delay, options])
 
-    // Update the debounced function ref whenever func, wait, or options change
     useEffect(() => {
         debouncedFunc.current = debounce(func, delay, options)
     }, [func, delay, options])

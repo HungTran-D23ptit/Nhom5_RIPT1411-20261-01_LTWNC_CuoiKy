@@ -1,9 +1,6 @@
-// Local Imports
 import WindowCrash from "assets/illustrations/window-crash.svg?react";
 import { Page } from "components/shared/Page";
 import { useThemeContext } from "app/contexts/theme/context";
-
-// ----------------------------------------------------------------------
 
 export default function Error429() {
   const {

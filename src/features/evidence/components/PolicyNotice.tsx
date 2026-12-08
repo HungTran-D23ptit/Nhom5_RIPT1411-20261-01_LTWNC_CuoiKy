@@ -1,9 +1,5 @@
 import { InformationCircleIcon } from '@heroicons/react/24/outline';
 
-/**
- * The gateway does not expose workspace `policies/evidence`, so the active mode cannot be read here.
- * We explain all three modes; the BE enforces the real one (409 / 410 on submit).
- */
 export function PolicyNotice() {
   return (
     <div className="flex gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">

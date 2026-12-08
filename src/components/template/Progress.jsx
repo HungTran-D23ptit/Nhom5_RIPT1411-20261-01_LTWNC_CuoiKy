@@ -1,10 +1,6 @@
-// Import Dependencies
 import { useNavigation } from "react-router";
 
-// Local Imports
 import { NProgress } from "components/shared/NProgress";
-
-// ----------------------------------------------------------------------
 
 export function Progress() {
   const navigation = useNavigation();  

@@ -1,14 +1,10 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { DocumentDuplicateIcon } from "@heroicons/react/20/solid";
 
-// Local Imports
 import { Button } from "components/ui";
 import { useClipboard } from "hooks";
 import { ensureString } from "utils/ensureString";
 import { Highlight } from "../Highlight";
-
-// ----------------------------------------------------------------------
 
 export function CopyableCell({ getValue, table, highlight }) {
   const val = getValue();

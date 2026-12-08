@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { createChecklistItemApi, deleteChecklistItemApi, getTaskChecklistApi, updateChecklistItemApi } from 'api/board.api';
 import { errorCode, errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
 import { unwrapData } from 'src/features/shared/types/api';
@@ -119,7 +120,9 @@ export function TaskChecklist({ projectId, task, canEdit, busy, disabled, onBusy
       const code = errorCode(error);
       const status = errorStatus(error);
       const ambiguous = !status || status === 408 || status >= 500;
-      setMessage(ambiguous ? 'Chưa xác nhận được lần lưu. Hãy kiểm tra checklist vừa tải lại.' : checklistError(error));
+      const msg = ambiguous ? 'Chưa xác nhận được lần lưu. Hãy kiểm tra checklist vừa tải lại.' : checklistError(error);
+      setMessage(msg);
+      toast.error(msg);
       if (status === 403 || code === 'PROJECT_NOT_ACTIVE') onAccessChanged();
       if (ambiguous && addedTitle) unconfirmedAdd.current = { title: addedTitle, ids: before.items.map(({ id }) => id) };
       if (ambiguous || status === 403 || status === 404 || status === 409) {
@@ -132,71 +135,77 @@ export function TaskChecklist({ projectId, task, canEdit, busy, disabled, onBusy
   };
 
   const progress = data?.progress;
-  return <section aria-labelledby={heading} className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
-    <h3 id={heading} className="font-semibold">Checklist</h3>
-    {loading && <p role="status" className="text-sm text-slate-500">Đang tải checklist…</p>}
+  return <section aria-labelledby={heading} className="space-y-3 border-t border-slate-200 pt-5 dark:border-slate-800">
+    <div className="flex items-center justify-between gap-2">
+      <h3 id={heading} className="text-sm font-semibold text-slate-800 dark:text-slate-100">Checklist</h3>
+      {progress && progress.total > 0 && (
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          {progress.completed}/{progress.total} mục đã xong · {progress.percent}%
+        </span>
+      )}
+    </div>
+    {loading && <p role="status" className="text-xs text-slate-500">Đang tải checklist…</p>}
     {loadError && <div className="space-y-2">
-      <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{loadError}</p>
+      <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{loadError}</p>
       <button type="button" className={buttonClass} disabled={busy} onClick={() => void load(true)}>Thử lại checklist</button>
     </div>}
-    {message && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{message}</p>}
-    {progress && (progress.total === 0 ? <p className="text-sm text-slate-500">Chưa có checklist</p> : <div className="space-y-1">
-      <p className="text-sm font-medium">{progress.completed}/{progress.total} mục đã xong · {progress.percent}%</p>
-      <progress aria-label="Tiến độ checklist" value={progress.percent} max={100} className="h-2 w-full accent-blue-600" />
-      {progress.percent === 100 && <p className="text-sm text-slate-600 dark:text-slate-300">
+    {message && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{message}</p>}
+    {progress && (progress.total === 0 ? <p className="text-xs text-slate-400 dark:text-slate-500">Chưa có checklist</p> : <div className="space-y-1.5">
+      <progress aria-label="Tiến độ checklist" value={progress.percent} max={100} className="h-1.5 w-full overflow-hidden rounded-full accent-blue-600" />
+      {progress.percent === 100 && <p className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
         Checklist đã xong. Công việc vẫn cần được nghiệm thu theo quy trình.
       </p>}
     </div>)}
-    {data?.items.length > 0 && <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-      {data.items.map((item) => <li key={item.id} className="space-y-2 py-2">
+    {data?.items.length > 0 && <ul className="space-y-1.5">
+      {data.items.map((item) => <li key={item.id} className="space-y-2 rounded-lg border border-slate-200/80 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900/60">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="flex min-w-0 items-center gap-2 text-sm">
-            <input type="checkbox" checked={item.completed} disabled={!canEdit || locked} onChange={(event) => {
+          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm">
+            <input type="checkbox" className="size-4 rounded border-slate-300 text-blue-600 accent-blue-600 focus:ring-blue-500/30" checked={item.completed} disabled={!canEdit || locked} onChange={(event) => {
               const completed = event.target.checked;
               void mutate((version) => updateChecklistItemApi(projectId, taskId, item.id, { version, completed }));
             }} />
-            <span className={item.completed ? 'break-words line-through' : 'break-words'}>{item.title}</span>
+            <span className={item.completed ? 'break-words text-slate-400 line-through dark:text-slate-500' : 'break-words text-slate-800 dark:text-slate-100'}>{item.title}</span>
           </label>
-          {canEdit && <div className="flex gap-2">
-            <button type="button" className={buttonClass} disabled={locked} aria-label={`Sửa mục ${item.title}`}
+          {canEdit && <div className="flex shrink-0 gap-1.5">
+            <button type="button" className={`${buttonClass} px-2 py-1 text-[11px]`} disabled={locked} aria-label={`Sửa mục ${item.title}`}
               onClick={() => { setEdit({ id: item.id, title: item.title }); setRemove(null); setMessage(''); }}>Sửa</button>
-            <button type="button" className={buttonClass} disabled={locked} aria-label={`Xóa mục ${item.title}`}
+            <button type="button" className={`${buttonClass} px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/10`} disabled={locked} aria-label={`Xóa mục ${item.title}`}
               onClick={() => { setRemove(item); setEdit(null); setMessage(''); }}>Xóa</button>
           </div>}
         </div>
-        {canEdit && edit?.id === item.id && <form className="flex flex-wrap gap-2" onSubmit={(event) => {
+        {canEdit && edit?.id === item.id && <form className="flex flex-wrap gap-2 pt-1" onSubmit={(event) => {
           event.preventDefault();
           const nextTitle = edit.title.trim();
           if (!nextTitle || nextTitle.length > titleLimit) return;
           void mutate((version) => updateChecklistItemApi(projectId, taskId, item.id, { version, title: nextTitle }), () => setEdit(null));
         }}>
-          <input aria-label="Tên mục checklist" className={`${inputClass} flex-1`} maxLength={titleLimit} value={edit.title}
+          <input aria-label="Tên mục checklist" className={`${inputClass} flex-1 py-1.5 text-xs`} maxLength={titleLimit} value={edit.title}
             disabled={busy} onChange={(event) => setEdit({ id: item.id, title: event.target.value })} />
           <button type="submit" className={primaryClass} disabled={locked || !edit.title.trim()}>Lưu mục</button>
           <button type="button" className={buttonClass} disabled={busy} onClick={() => setEdit(null)}>Hủy</button>
         </form>}
-        {canEdit && remove?.id === item.id && <div role="group" aria-label="Xác nhận xóa mục checklist" className="space-y-2 text-sm">
+        {canEdit && remove?.id === item.id && <div role="group" aria-label="Xác nhận xóa mục checklist" className="space-y-2 rounded-lg border border-rose-200 bg-rose-50/70 p-2.5 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
           <p>Xóa mục “{item.title}”?</p>
           <div className="flex gap-2">
             <button type="button" className={buttonClass} disabled={busy} onClick={() => setRemove(null)}>Hủy</button>
-            <button type="button" className={buttonClass} disabled={locked} onClick={() => void mutate(
+            <button type="button" className={`${buttonClass} border-rose-300 bg-rose-600 text-white hover:bg-rose-700 dark:border-rose-600`} disabled={locked} onClick={() => void mutate(
               (version) => deleteChecklistItemApi(projectId, taskId, item.id, version), () => setRemove(null),
             )}>Xác nhận xóa mục</button>
           </div>
         </div>}
       </li>)}
     </ul>}
-    {canEdit && data && (data.progress.total >= maxItems ? <p className="text-sm text-slate-500">Công việc đã có tối đa 100 mục checklist.</p> :
+    {canEdit && data && (data.progress.total >= maxItems ? <p className="text-xs text-slate-500">Công việc đã có tối đa 100 mục checklist.</p> :
       <form className="flex flex-wrap gap-2" onSubmit={(event) => {
         event.preventDefault();
         const nextTitle = title.trim();
         if (!nextTitle || nextTitle.length > titleLimit) return;
         void mutate((version) => createChecklistItemApi(projectId, taskId, { version, title: nextTitle }), () => setTitle(''), nextTitle);
       }}>
-        <input className={`${inputClass} flex-1`} aria-label="Thêm mục checklist" placeholder="Thêm mục checklist" maxLength={titleLimit}
+        <input className={`${inputClass} flex-1 py-1.5 text-xs`} aria-label="Thêm mục checklist" placeholder="Thêm mục checklist mới..." maxLength={titleLimit}
           value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} />
         <button type="submit" className={primaryClass} disabled={locked || !title.trim()}>Thêm mục</button>
       </form>)}
-    {busy && writing.current && <p role="status" className="text-sm text-slate-500">Đang lưu checklist…</p>}
+    {busy && writing.current && <p role="status" className="text-xs text-slate-500">Đang lưu checklist…</p>}
   </section>;
 }

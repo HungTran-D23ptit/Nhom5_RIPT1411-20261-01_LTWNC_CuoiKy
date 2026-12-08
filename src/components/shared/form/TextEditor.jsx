@@ -1,4 +1,3 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import {
   forwardRef,
@@ -12,7 +11,6 @@ import Quill from "quill";
 
 import quillCSS from "quill/dist/quill.snow.css?inline";
 
-// Local Imports
 import { InputErrorMsg } from "components/ui";
 import { useUncontrolled } from "hooks";
 import {
@@ -20,8 +18,6 @@ import {
   insertStylesToHead,
   makeStyleTag,
 } from "utils/dom/injectStylesToHead";
-
-// ----------------------------------------------------------------------
 
 const styles = `@layer vendor {
   ${quillCSS} 
@@ -111,7 +107,6 @@ const TextEditor = forwardRef(
         quillRef.current = null;
         container.innerHTML = "";
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [readOnly, modules, placeholder]);
 
     useImperativeHandle(forwardedRef, () => ({

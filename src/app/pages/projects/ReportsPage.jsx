@@ -1,5 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import axios from 'utils/axios';
+import { toast } from 'sonner';
+import {
+  createReportApi,
+  createReportVersionApi,
+  deleteReportApi,
+  exportReportApi,
+  finalizeReportApi,
+  getReportCapabilitiesApi,
+  getReportDetailApi,
+  getReportsListApi,
+  getReportVersionsApi,
+  getReportWorkloadApi,
+  publishReportApi,
+  refreshReportApi,
+  updateReportApi,
+  updateReportMemberCommentApi,
+  updateReportViewersApi,
+} from 'api/reports.api';
 import { SegmentedProgress } from './components/SegmentedProgress';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { PlaneDatePicker } from './components/PlaneDatePicker';
@@ -14,11 +31,9 @@ const SOURCE_EXCLUSION_LABELS = {
   INVALID_RECORD: 'Dữ liệu công việc lỗi',
 };
 
-// Explicit local integration project. Never infer a real project ID from a display name.
 const DEFAULT_PROJECT_ID = 'demo-analytics';
 const PAGE_LIMIT = 20;
 const formatOverdue = (hours) => hours < 1 ? (hours < 1 / 60 ? 'dưới 1 phút' : Math.round(hours * 60) + ' phút') : hours < 24 ? hours + ' giờ' : (Math.round(hours / 24 * 100) / 100) + ' ngày';
-const host = import.meta.env.VITE_ANALYTICS_API_URL || 'http://localhost:3004';
 const unwrap = (response) => response.data.data;
 
 const CONFLICT_MESSAGES_VI = {
@@ -41,7 +56,7 @@ const errorMessage = (error) => {
   }
   const raw = error?.message;
   if (raw === 'Network Error') {
-    return 'Không thể kết nối dịch vụ Báo cáo (localhost:3004). Vui lòng kiểm tra dịch vụ đang chạy rồi bấm Tải lại.';
+    return 'Không thể kết nối dịch vụ Báo cáo. Vui lòng kiểm tra dịch vụ đang chạy rồi bấm Tải lại.';
   }
   if (typeof raw === 'string' && CONFLICT_MESSAGES_VI[raw]) {
     return CONFLICT_MESSAGES_VI[raw];
@@ -150,13 +165,6 @@ function getStatusBadge(status) {
   );
 }
 
-function formatSubjectName(subjectUserId) {
-  if (!subjectUserId) return '';
-  return SAMPLE_MEMBER_LABELS[subjectUserId]
-    ? `${SAMPLE_MEMBER_LABELS[subjectUserId]} (${subjectUserId})`
-    : subjectUserId;
-}
-
 function formatScopeSummary(snapshot) {
   if (!snapshot || snapshot.scope !== 'DATE_RANGE' || !snapshot.dateRange) {
     return 'Toàn bộ công việc tại thời điểm chụp';
@@ -186,24 +194,12 @@ function formatHours(val) {
   return `${val} giờ`;
 }
 
-/* Mục 63: dấu vết bấm giờ & minh chứng của task trong snapshot. */
-function formatTrackedTime(seconds) {
-  if (typeof seconds !== 'number') return '—';
-  if (seconds <= 0) return '0 phút';
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  if (!h) return `${m} phút`;
-  return m ? `${h} giờ ${m} phút` : `${h} giờ`;
-}
-
 function sumTrace(tasks) {
   let traced = 0;
-  const total = { trackedSeconds: 0, timeEntryCount: 0, evidenceCount: 0, approvedEvidenceCount: 0 };
+  const total = { evidenceCount: 0, approvedEvidenceCount: 0 };
   for (const t of tasks) {
     if (!t?.trace) continue;
     traced += 1;
-    total.trackedSeconds += t.trace.trackedSeconds || 0;
-    total.timeEntryCount += t.trace.timeEntryCount || 0;
     total.evidenceCount += t.trace.evidenceCount || 0;
     total.approvedEvidenceCount += t.trace.approvedEvidenceCount || 0;
   }
@@ -213,12 +209,9 @@ function sumTrace(tasks) {
 function TraceCell({ trace }) {
   if (!trace) return <span className="text-[#94a3b8]">—</span>;
   return (
-    <div className="leading-tight">
-      <div className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">{formatTrackedTime(trace.trackedSeconds)}</div>
-      <div className="text-[10px] text-[#64748b] dark:text-[#94a3b8]">
-        Minh chứng {trace.approvedEvidenceCount}/{trace.evidenceCount} đã duyệt
-      </div>
-    </div>
+    <span className="font-medium text-[#334155] dark:text-[#cbd5e1] whitespace-nowrap">
+      {trace.approvedEvidenceCount}/{trace.evidenceCount} đã duyệt
+    </span>
   );
 }
 
@@ -229,8 +222,7 @@ function parseFilenameFromDisposition(disposition, fallbackName) {
 }
 
 export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
-  const { hasProjectPermission, isProjectClosed } = useProject();
-  const base = `${host}/analytics/projects/${encodeURIComponent(projectId)}`;
+  const { hasProjectPermission, isProjectClosed, members: projectMembers = [], projectMeta } = useProject();
 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
@@ -266,7 +258,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
   const [latestSeriesVersion, setLatestSeriesVersion] = useState(null);
   const [comment, setComment] = useState('');
   const [confirmRefresh, setConfirmRefresh] = useState(false);
-  const [confirmWorkflow, setConfirmWorkflow] = useState(null); // 'FINALIZE' | 'PUBLISH' | null
+  const [confirmWorkflow, setConfirmWorkflow] = useState(null);
   const [editingMemberId, setEditingMemberId] = useState(null);
   const [memberCommentDraft, setMemberCommentDraft] = useState('');
   const [exportingFormat, setExportingFormat] = useState(null);
@@ -294,7 +286,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
   const invalidDateRange =
     scopeMode === 'DATE_RANGE' && (!fromDate || !toDate || fromDate > toDate);
 
-  // Clear project-scoped report state immediately when projectId changes.
   useEffect(() => {
     if (activeProjectRef.current !== projectId) {
       activeProjectRef.current = projectId;
@@ -320,14 +311,11 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     }
   }, [projectId]);
 
-  // Gợi ý mã thành viên (người đang có việc trong dự án) cho ô chọn thành viên và ô chia sẻ.
-  // Khi có API danh sách thành viên kèm tên, thay nguồn gợi ý ở đây.
   useEffect(() => {
     let cancelled = false;
     const sample = projectId === DEFAULT_PROJECT_ID ? Object.keys(SAMPLE_MEMBER_LABELS) : [];
     setMemberOptions(sample);
-    axios
-      .get(`${base}/analysis/workload`, { skipToast: true })
+    getReportWorkloadApi(projectId)
       .then((res) => {
         if (cancelled) return;
         const rows = unwrap(res);
@@ -338,7 +326,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     return () => {
       cancelled = true;
     };
-  }, [base, projectId]);
+  }, [projectId]);
 
   const loadDetailAndVersions = useCallback(
     async (reportId) => {
@@ -346,8 +334,8 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
       const reqProject = projectId;
       try {
         const [detailRes, versionsRes] = await Promise.all([
-          axios.get(`${base}/reports/${reportId}`, { skipToast: true }),
-          axios.get(`${base}/reports/${reportId}/versions`, { skipToast: true }),
+          getReportDetailApi(projectId, reportId),
+          getReportVersionsApi(projectId, reportId),
         ]);
         if (
           !mountedRef.current ||
@@ -369,11 +357,12 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
         setEditingMemberId(null);
         return detailData;
       } catch (err) {
+        const status = err?.status ?? err?.statusCode;
         if (
           mountedRef.current &&
           reqId === detailReqSeqRef.current &&
           reqProject === activeProjectRef.current &&
-          err?.statusCode === 404
+          status === 404
         ) {
           setSelected(null);
           setVersions([]);
@@ -384,7 +373,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
         throw err;
       }
     },
-    [base, projectId],
+    [projectId],
   );
 
   const loadList = useCallback(
@@ -392,12 +381,8 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
       const reqId = ++listReqSeqRef.current;
       const reqProject = projectId;
       const [caps, list] = await Promise.all([
-        axios.get(`${base}/analysis/capabilities`, { skipToast: true, signal }),
-        axios.get(`${base}/reports`, {
-          params: { page: targetPage, limit: PAGE_LIMIT },
-          skipToast: true,
-          signal,
-        }),
+        getReportCapabilitiesApi(projectId, { signal }),
+        getReportsListApi(projectId, { page: targetPage, limit: PAGE_LIMIT }, { signal }),
       ]);
       if (
         !mountedRef.current ||
@@ -414,7 +399,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
       setTotal(nextTotal);
       return listData;
     },
-    [base, page, projectId],
+    [page, projectId],
   );
 
   useEffect(() => {
@@ -437,7 +422,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
       })
       .catch((e) => {
         if (!controller.signal.aborted && mountedRef.current) {
-          setErrorCode(e?.statusCode || null);
+          setErrorCode(e?.status ?? e?.statusCode ?? null);
           setError(errorMessage(e));
         }
       })
@@ -460,8 +445,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
       await action();
     } catch (e) {
       if (!mountedRef.current) return;
-      const msg = errorMessage(e);
-      const code = e?.statusCode || null;
+      const code = e?.status ?? e?.statusCode ?? null;
       if (code === 409 && reloadReportIdOnConflict) {
         try {
           await Promise.all([loadDetailAndVersions(reloadReportIdOnConflict), loadList(page)]);
@@ -469,8 +453,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
           await loadList(page).catch(() => {});
         }
       }
-      setErrorCode(code);
-      setError(msg);
     } finally {
       if (mountedRef.current) {
         setBusy(false);
@@ -481,11 +463,11 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
   async function create(e) {
     e.preventDefault();
     if (invalidDateRange) {
-      setError('Ngày bắt đầu không được lớn hơn ngày kết thúc.');
+      toast.error('Ngày bắt đầu không được lớn hơn ngày kết thúc.');
       return;
     }
     if (type === 'PERSONAL' && !subject.trim()) {
-      setError('Chọn hoặc nhập mã thành viên cần thống kê.');
+      toast.error('Chọn hoặc nhập mã thành viên cần thống kê.');
       return;
     }
     await run(async () => {
@@ -501,16 +483,12 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
           : { mode: 'ALL' };
 
       const created = unwrap(
-        await axios.post(
-          `${base}/reports`,
-          {
-            type,
-            title,
-            ...(type === 'PERSONAL' ? { subjectUserId: subject.trim() } : {}),
-            scope,
-          },
-          { skipToast: true },
-        ),
+        await createReportApi(projectId, {
+          type,
+          title,
+          ...(type === 'PERSONAL' ? { subjectUserId: subject.trim() } : {}),
+          scope,
+        }),
       );
       setTitle('');
       setPeriodLabel('');
@@ -530,28 +508,23 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     const targetId = selected._id;
     await run(
       async () => {
-        await axios.patch(
-          `${base}/reports/${targetId}`,
-          { revision: selected.revision, ownerComment: comment },
-          { skipToast: true },
-        );
+        await updateReportApi(projectId, targetId, { revision: selected.revision, ownerComment: comment });
         await Promise.all([loadDetailAndVersions(targetId), loadList(page)]);
       },
       { reloadReportIdOnConflict: targetId },
     );
   }
 
-  /* Mục 65 / 67: chốt (DRAFT -> FINALIZED) và công bố (FINALIZED -> PUBLISHED). */
   async function transitionReport(action) {
     if (!selected) return;
     const targetId = selected._id;
     await run(
       async () => {
-        await axios.post(
-          `${base}/reports/${targetId}/${action === 'FINALIZE' ? 'finalize' : 'publish'}`,
-          { revision: selected.revision },
-          { skipToast: true },
-        );
+        if (action === 'FINALIZE') {
+          await finalizeReportApi(projectId, targetId, { revision: selected.revision });
+        } else {
+          await publishReportApi(projectId, targetId, { revision: selected.revision });
+        }
         setConfirmWorkflow(null);
         await Promise.all([loadDetailAndVersions(targetId), loadList(page)]);
       },
@@ -559,17 +532,12 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     );
   }
 
-  /* Chia sẻ báo cáo cá nhân: gửi danh sách đầy đủ người được xem (rỗng = thu hồi hết). */
   async function saveViewerGrants(nextIds) {
     if (!selected) return;
     const targetId = selected._id;
     await run(
       async () => {
-        await axios.put(
-          `${base}/reports/${targetId}/viewers`,
-          { revision: selected.revision, viewerIds: nextIds },
-          { skipToast: true },
-        );
+        await updateReportViewersApi(projectId, targetId, { revision: selected.revision, viewerIds: nextIds });
         setShareDraft('');
         await loadDetailAndVersions(targetId);
       },
@@ -577,17 +545,15 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     );
   }
 
-  /* Mục 64: nhận xét riêng cho từng thành viên (nội dung rỗng = xóa). */
   async function saveMemberComment(memberId) {
     if (!selected) return;
     const targetId = selected._id;
     await run(
       async () => {
-        await axios.put(
-          `${base}/reports/${targetId}/member-comments/${encodeURIComponent(memberId)}`,
-          { revision: selected.revision, content: memberCommentDraft },
-          { skipToast: true },
-        );
+        await updateReportMemberCommentApi(projectId, targetId, memberId, {
+          revision: selected.revision,
+          content: memberCommentDraft,
+        });
         setEditingMemberId(null);
         setMemberCommentDraft('');
         await loadDetailAndVersions(targetId);
@@ -601,11 +567,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     const targetId = selected._id;
     await run(
       async () => {
-        await axios.post(
-          `${base}/reports/${targetId}/refresh`,
-          { revision: selected.revision },
-          { skipToast: true },
-        );
+        await refreshReportApi(projectId, targetId, { revision: selected.revision });
         setConfirmRefresh(false);
         await Promise.all([loadDetailAndVersions(targetId), loadList(page)]);
       },
@@ -623,11 +585,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
           versions.reduce((max, item) => Math.max(max, item.version || 1), selected.version || 1),
         );
         const nextDoc = unwrap(
-          await axios.post(
-            `${base}/reports/${targetId}/versions`,
-            { expectedLatestVersion: latestKnownVersion },
-            { skipToast: true },
-          ),
+          await createReportVersionApi(projectId, targetId, { expectedLatestVersion: latestKnownVersion }),
         );
         if (page !== 1) {
           setPage(1);
@@ -646,10 +604,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     const shouldStepBackPage = items.length <= 1 && page > 1;
     await run(
       async () => {
-        await axios.delete(`${base}/reports/${deletedId}`, {
-          params: { revision: selected.revision },
-          skipToast: true,
-        });
+        await deleteReportApi(projectId, deletedId, selected.revision);
         detailReqSeqRef.current += 1;
         setSelected(null);
         setVersions([]);
@@ -672,11 +627,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     setError('');
     setErrorCode(null);
     try {
-      const response = await axios.get(`${base}/reports/${selected._id}/export`, {
-        params: { format },
-        responseType: 'blob',
-        skipToast: true,
-      });
+      const response = await exportReportApi(projectId, selected._id, format);
 
       const disposition = response.headers?.['content-disposition'];
       const fallbackName = `bao-cao-${selected.type === 'PROJECT' ? 'du-an' : 'ca-nhan'}-v${selected.version || 1}.${format}`;
@@ -690,19 +641,9 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
       anchor.click();
       anchor.remove();
       window.URL.revokeObjectURL(blobUrl);
-    } catch (caught) {
-      let parsedError = caught;
-      if (caught instanceof Blob) {
-        try {
-          parsedError = JSON.parse(await caught.text());
-        } catch {
-          parsedError = { message: 'Không thể xuất tệp báo cáo.' };
-        }
-      }
-      if (mountedRef.current) {
-        setErrorCode(parsedError?.statusCode || null);
-        setError(errorMessage(parsedError));
-      }
+      toast.success('Xuất báo cáo thành công');
+    } catch {
+      return;
     } finally {
       if (mountedRef.current) {
         setExportingFormat(null);
@@ -730,6 +671,63 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     return map;
   }, [selected]);
   const hasTrace = useMemo(() => snapshotTasks.some((t) => t.trace), [snapshotTasks]);
+
+  const memberNameMap = useMemo(() => {
+    const map = { ...SAMPLE_MEMBER_LABELS };
+    for (const member of projectMembers) {
+      if (member?.id && (member.name || member.email)) {
+        map[member.id] = member.name || member.email;
+      }
+    }
+    const snapshotNames = selected?.snapshot?.memberNames;
+    if (snapshotNames && typeof snapshotNames === 'object') {
+      for (const [id, name] of Object.entries(snapshotNames)) {
+        if (id && typeof name === 'string' && name.trim()) {
+          map[id] = name.trim();
+        }
+      }
+    }
+    return map;
+  }, [projectMembers, selected]);
+
+  const formatSubjectName = useCallback(
+    (subjectUserId) => {
+      if (!subjectUserId) return '';
+      return memberNameMap[subjectUserId] || subjectUserId;
+    },
+    [memberNameMap],
+  );
+
+  const memberDropdownOptions = useMemo(() => {
+    const seen = new Set();
+    const options = [];
+    for (const member of projectMembers) {
+      if (!member?.id || seen.has(member.id)) continue;
+      seen.add(member.id);
+      options.push({
+        value: member.id,
+        label: member.name || member.email || member.id,
+        sublabel: member.email && member.name ? member.email : undefined,
+      });
+    }
+    for (const id of memberOptions) {
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      options.push({
+        value: id,
+        label: memberNameMap[id] || id,
+      });
+    }
+    return options;
+  }, [projectMembers, memberOptions, memberNameMap]);
+
+  const shareableMemberOptions = useMemo(() => {
+    const excluded = new Set(selected?.viewerGrants ?? []);
+    if (selected?.subjectUserId) excluded.add(selected.subjectUserId);
+    return memberDropdownOptions.filter((opt) => !excluded.has(opt.value));
+  }, [memberDropdownOptions, selected]);
+
+  const displayProjectName = selected?.snapshot?.projectName || projectMeta?.name || '';
 
   const rawTaskById = useMemo(() => {
     const map = new Map();
@@ -778,6 +776,11 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
         : Array.isArray(raw.requirements)
           ? raw.requirements
           : [],
+      checklist: Array.isArray(taskItem.checklist)
+        ? taskItem.checklist
+        : Array.isArray(raw.checklist)
+          ? raw.checklist
+          : [],
       note: taskItem.note ?? raw.note ?? null,
     });
   }
@@ -800,6 +803,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
     hasProjectPermission(PROJECT_PERMISSION.REPORT_MANAGE) && !isProjectClosed;
   const hasReportRead = hasProjectPermission([
     PROJECT_PERMISSION.REPORT_READ,
+    PROJECT_PERMISSION.REPORT_READ_MEMBER,
     PROJECT_PERMISSION.REPORT_MANAGE,
   ]);
   const canCreate = permissions.includes('report.create') && hasReportManage;
@@ -819,7 +823,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
           </option>
         ))}
       </datalist>
-      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
         <div>
           <div className="flex items-center gap-2">
@@ -829,7 +832,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
             </h1>
           </div>
           <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
-            Tách biệt báo cáo điều phối cấp dự án và báo cáo kỷ luật thực thi cá nhân, hỗ trợ quản lý phiên bản và kết xuất Excel / CSV / PDF
+            Tách biệt báo cáo điều phối cấp dự án và báo cáo kỷ luật thực thi cá nhân, hỗ trợ quản lý phiên bản và kết xuất Excel / PDF
           </p>
         </div>
 
@@ -863,16 +866,16 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
         </div>
       </div>
 
-      {/* Explicit demo-analytics scope notice */}
-      <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#131b2e] px-4 py-3 text-xs text-[#334155] dark:text-[#cbd5e1] flex items-start gap-2.5 print:hidden">
-        <span className="mt-0.5 text-sm shrink-0">ℹ️</span>
-        <div>
-          <span className="font-semibold">Môi trường tích hợp thử nghiệm ({projectId}):</span>{' '}
-          Báo cáo được lưu thật vào cơ sở dữ liệu MongoDB từ bộ công việc mẫu của backend; đây chưa phải dữ liệu của dự án đang chọn trên thanh điều hướng bên trái.
+      {projectId === DEFAULT_PROJECT_ID && (
+        <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#131b2e] px-4 py-3 text-xs text-[#334155] dark:text-[#cbd5e1] flex items-start gap-2.5 print:hidden">
+          <span className="mt-0.5 text-sm shrink-0">ℹ️</span>
+          <div>
+            <span className="font-semibold">Môi trường tích hợp thử nghiệm ({projectId}):</span>{' '}
+            Báo cáo được lưu thật vào cơ sở dữ liệu MongoDB từ bộ công việc mẫu của backend; đây chưa phải dữ liệu của dự án đang chọn trên thanh điều hướng bên trái.
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Error Banner */}
       {error && (
         <div
           role="alert"
@@ -911,7 +914,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
         </div>
       )}
 
-      {/* Collapsible Create Report Panel */}
       {canCreate && isCreateOpen && (
         <form
           onSubmit={create}
@@ -979,14 +981,27 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 <label className="text-[11px] font-semibold text-[#475569] dark:text-[#cbd5e1] block mb-1">
                   Thành viên được thống kê
                 </label>
-                <input
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  list="report-member-options"
-                  maxLength={120}
-                  placeholder="Chọn hoặc nhập mã thành viên"
-                  className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
-                />
+                {memberDropdownOptions.length > 0 ? (
+                  <PlaneDropdown
+                    value={subject}
+                    onChange={setSubject}
+                    variant="select"
+                    placeholder="Chọn thành viên..."
+                    searchPlaceholder="Tìm theo tên hoặc email..."
+                    dropdownWidth="w-full min-w-[240px]"
+                    triggerClassName="h-8 py-1 rounded-lg"
+                    options={memberDropdownOptions}
+                  />
+                ) : (
+                  <input
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    list="report-member-options"
+                    maxLength={120}
+                    placeholder="Chọn hoặc nhập mã thành viên"
+                    className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
+                  />
+                )}
               </div>
             )}
           </div>
@@ -1121,9 +1136,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
         </div>
       )}
 
-      {/* Main Master-Detail Content */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Report List Column */}
         <section className="lg:col-span-4 rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#131b2e] flex flex-col justify-between print:hidden">
           <div>
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -1135,7 +1148,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
               </span>
             </div>
 
-            {/* Type filter tabs */}
             <div className="grid grid-cols-3 gap-1 p-1 mb-3.5 rounded-lg bg-[#f1f5f9] dark:bg-[#0c111d] border border-[#e2e8f0] dark:border-[#1e293b]">
               {[
                 { key: 'ALL', label: `Tất cả (${items.length})` },
@@ -1251,7 +1263,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
             )}
           </div>
 
-          {/* Pagination Footer */}
           <div className="mt-4 pt-3 border-t border-[#f1f5f9] dark:border-[#1e293b] flex items-center justify-between text-xs text-[#64748b] dark:text-[#94a3b8]">
             <span>
               Trang <strong className="text-[#0f172a] dark:text-[#f8fafc]">{page}</strong> /{' '}
@@ -1278,7 +1289,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
           </div>
         </section>
 
-        {/* Report Detail Column */}
         <section ref={reportPanelRef} tabIndex={-1}
           role={reportExpanded ? 'dialog' : undefined}
           aria-modal={reportExpanded || undefined}
@@ -1301,7 +1311,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                   {reportExpanded ? 'Đóng khung xem lớn' : 'Mở khung xem báo cáo'}
                 </button>
               </div>
-              {/* Detail Header & Export Toolbar */}
               <div className="flex flex-col gap-3 pb-4 border-b border-[#f1f5f9] dark:border-[#1e293b]">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">
@@ -1325,6 +1334,17 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#64748b] dark:text-[#94a3b8]">
+                      {displayProjectName && (
+                        <>
+                          <span>
+                            Dự án:{' '}
+                            <strong className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                              {displayProjectName}
+                            </strong>
+                          </span>
+                          <span>·</span>
+                        </>
+                      )}
                       {selected.type === 'PERSONAL' && (
                         <>
                           <span>
@@ -1389,7 +1409,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                   )}
                 </div>
 
-                {/* Export Bar (Excel .xlsx, CSV .csv, PDF .pdf & Browser Print) */}
                 {canExport && (
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f8fafc] dark:border-[#1e293b]/70 print:hidden">
                     <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8]">
@@ -1403,14 +1422,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                         className="h-7 px-2.5 rounded-lg border border-[#e2e8f0] bg-white dark:bg-[#131b2e] text-[11px] font-semibold text-[#64748b] dark:text-[#10b981] hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] cursor-pointer transition-colors disabled:opacity-50"
                       >
                         {exportingFormat === 'xlsx' ? 'Đang xuất Excel...' : 'Xuất Excel (.xlsx)'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(exportingFormat)}
-                        onClick={() => downloadExportFile('csv')}
-                        className="h-7 px-2.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] text-[11px] font-semibold text-[#334155] dark:text-[#cbd5e1] hover:border-[#3f76ff] cursor-pointer transition-colors disabled:opacity-50"
-                      >
-                        {exportingFormat === 'csv' ? 'Đang xuất CSV...' : 'Xuất CSV (.csv)'}
                       </button>
                       <button
                         type="button"
@@ -1432,7 +1443,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 )}
               </div>
 
-              {/* Missing Timestamp Basis Data Quality Notice */}
               {selected.snapshot?.dataQuality?.excludedByMissingBasisCount > 0 && (
                 <div
                   role="status"
@@ -1443,7 +1453,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               )}
 
-              {/* Board Source Data Quality Notice (task bị loại khi đọc dữ liệu thật) */}
               {(selected.snapshot?.dataQuality?.sourceExcludedCount > 0 ||
                 selected.snapshot?.dataQuality?.dueHistoryUnavailable ||
                 selected.snapshot?.dataQuality?.traceUnavailable) && (
@@ -1474,8 +1483,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                   )}
                   {selected.snapshot.dataQuality.traceUnavailable && (
                     <p>
-                      Không đọc được dữ liệu bấm giờ / minh chứng lúc chụp số liệu, nên cột thời gian ghi nhận và minh
-                      chứng để trống (không tự điền 0).
+                      Không đọc được dữ liệu minh chứng lúc chụp số liệu, nên cột minh chứng để trống (không tự điền 0).
                     </p>
                   )}
                   {selected.snapshot.dataQuality.dueHistoryUnavailable && (
@@ -1487,12 +1495,8 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               )}
 
-              {/* ===================================================================== */}
-              {/* SEPARATED VIEW 1: PROJECT REPORT (Báo cáo Tổng thể Dự án)             */}
-              {/* ===================================================================== */}
               {selected.type === 'PROJECT' ? (
                 <div className="space-y-4">
-                  {/* Top 5 Project KPI Cards (including explicit Tỷ lệ hoàn thành vs Tỷ lệ đúng hạn) */}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3">
                       <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
@@ -1505,7 +1509,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
 
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3">
                       <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
-                        Đã được duyệt (Done)
+                        Đã được duyệt
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#10b981] block">
                         {selectedOverview?.done ?? 0}
@@ -1549,7 +1553,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
                   </div>
 
-                  {/* Status Distribution Progress Bar */}
                   {selectedProgressSegments && (selectedOverview?.total ?? 0) > 0 && (
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] px-3.5 py-3 space-y-2">
                       <div className="flex items-center justify-between text-[11px] font-semibold text-[#0f172a] dark:text-[#f8fafc]">
@@ -1581,7 +1584,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
                   )}
 
-                  {/* Project Delivery & Bottleneck Split */}
                   {projectSummary && (
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-4 space-y-3">
                       <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] uppercase tracking-wider">
@@ -1647,7 +1649,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
                   )}
 
-                  {/* NEW: Urgent Actionable Tasks Panel (Overdue & Due Soon + Delay Days + Priority + Assignee + Requirements Modal) */}
                   {projectInsights && (
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] p-4 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1755,7 +1756,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
                   )}
 
-                  {/* Member Workload & Progress Breakdown Table (visible to authorized readers) */}
                   {memberBreakdown.length > 0 && (
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-4 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
@@ -1779,7 +1779,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                               <th className="py-2 px-2 font-semibold text-right">Đang làm</th>
                               <th className="py-2 px-2 font-semibold text-right">Quá hạn</th>
                               <th className="py-2 px-2 font-semibold text-right">Hoàn thành</th>
-                              {hasTrace && <th className="py-2 pl-3 font-semibold text-right">Bấm giờ · Minh chứng</th>}
+                              {hasTrace && <th className="py-2 pl-3 font-semibold text-right">Minh chứng</th>}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b]">
@@ -1822,7 +1822,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
                   )}
 
-                  {/* Mục 64: Nhận xét của Owner theo từng thành viên */}
                   {memberBreakdown.length > 0 && Array.isArray(selected.memberComments) && (
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-4 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1905,7 +1904,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
                   )}
 
-                  {/* Collapsible Project Task Traceability */}
                   {snapshotTasks.length > 0 && (
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3.5 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
@@ -1931,7 +1929,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                                 <th className="py-2 px-2 font-semibold">Người phụ trách</th>
                                 <th className="py-2 px-2 font-semibold">Trạng thái</th>
                                 <th className="py-2 px-2 font-semibold">Hạn áp dụng</th>
-                                {hasTrace && <th className="py-2 px-2 font-semibold">Bấm giờ · Minh chứng</th>}
+                                {hasTrace && <th className="py-2 px-2 font-semibold">Minh chứng</th>}
                                 <th className="py-2 pl-2 font-semibold text-right">Yêu cầu thêm</th>
                               </tr>
                             </thead>
@@ -2008,11 +2006,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                   )}
                 </div>
               ) : (
-                /* =================================================================== */
-                /* SEPARATED VIEW 2: PERSONAL REPORT (Báo cáo Đóng góp Cá nhân)        */
-                /* =================================================================== */
                 <div className="space-y-4">
-                  {/* Top 5 Personal KPI Cards: Giao, Hoàn thành, Tỷ lệ hoàn thành, Tỷ lệ đúng hạn, TB việc đã duyệt */}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3">
                       <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
@@ -2075,12 +2069,11 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
                   </div>
 
-                  {/* NEW: Personal Open Tasks Progress & Review Contribution Panel */}
                   {personalInsights && (
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] uppercase tracking-wider">
-                          Tiến độ các task còn mở & đóng góp chờ duyệt (Review)
+                          Tiến độ các task còn mở & đóng góp chờ duyệt
                         </h3>
                         <span className="text-[11px] font-semibold text-[#3f76ff] dark:text-[#3f76ff]">
                           Tổng việc còn mở:{' '}
@@ -2098,7 +2091,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:bg-[#131b2e] p-2.5">
                           <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
-                            Đã nộp · Chờ duyệt (Review)
+                            Đã nộp · Chờ duyệt
                           </span>
                           <span className="text-base font-bold text-[#0f172a] dark:text-[#94a3b8]">
                             {personalInsights.awaitingReviewCount}
@@ -2106,7 +2099,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                         </div>
                         <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:bg-[#131b2e] p-2.5">
                           <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
-                            Đang thực hiện (In Progress)
+                            Đang thực hiện
                           </span>
                           <span className="text-base font-bold text-[#3f76ff] dark:text-[#3f76ff]">
                             {personalInsights.inProgressOnlyCount}
@@ -2114,7 +2107,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                         </div>
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] p-2.5">
                           <span className="text-[11px] text-[#475569] dark:text-[#94a3b8] block">
-                            Chưa bắt đầu (Backlog/To Do)
+                            Chưa bắt đầu
                           </span>
                           <span className="text-base font-bold text-[#0f172a] dark:text-[#f8fafc]">
                             {personalInsights.notStartedCount}
@@ -2132,7 +2125,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
                   )}
 
-                  {/* Personal Punctuality 5-Band Breakdown + Cycle Time */}
                   {personalInsights && (
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2196,7 +2188,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
                   )}
 
-                  {/* Per-Task Personal Assessment & Traceability Table */}
                   {personalInsights?.taskAssessments?.length > 0 && (
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-4 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2217,7 +2208,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                               <th className="py-2 px-2 font-semibold">Hạn áp dụng</th>
                               <th className="py-2 px-2 font-semibold text-right">Độ trễ</th>
                               <th className="py-2 px-2 font-semibold text-right">Điểm (/10)</th>
-                              {hasTrace && <th className="py-2 px-2 font-semibold">Bấm giờ · Minh chứng</th>}
+                              {hasTrace && <th className="py-2 px-2 font-semibold">Minh chứng</th>}
                               <th className="py-2 pl-2 font-semibold text-right">Yêu cầu thêm</th>
                             </tr>
                           </thead>
@@ -2307,7 +2298,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               )}
 
-              {/* Version History Timeline */}
               {versions.length > 0 && (
                 <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3.5 space-y-2.5 print:hidden">
                   <div className="flex items-center justify-between gap-2">
@@ -2358,7 +2348,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               )}
 
-              {/* Chia sẻ báo cáo cá nhân cho thành viên khác (quyền report.share) */}
               {selected.type === 'PERSONAL' && canShare && Array.isArray(selected.viewerGrants) && (
                 <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-4 space-y-2.5 print:hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2401,15 +2390,31 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                       saveViewerGrants([...selected.viewerGrants, id]);
                     }}
                   >
-                    <input
-                      id="report-share-member"
-                      value={shareDraft}
-                      onChange={(e) => setShareDraft(e.target.value)}
-                      list="report-member-options"
-                      maxLength={120}
-                      placeholder="Mã thành viên được xem"
-                      className="h-8 min-w-0 flex-1 px-3 rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
-                    />
+                    {shareableMemberOptions.length > 0 ? (
+                      <div className="min-w-0 flex-1">
+                        <PlaneDropdown
+                          id="report-share-member"
+                          value={shareDraft}
+                          onChange={setShareDraft}
+                          variant="select"
+                          placeholder="Chọn thành viên để chia sẻ..."
+                          searchPlaceholder="Tìm theo tên hoặc email..."
+                          dropdownWidth="w-full min-w-[240px]"
+                          triggerClassName="h-8 py-1 rounded-lg"
+                          options={shareableMemberOptions}
+                        />
+                      </div>
+                    ) : (
+                      <input
+                        id="report-share-member"
+                        value={shareDraft}
+                        onChange={(e) => setShareDraft(e.target.value)}
+                        list="report-member-options"
+                        maxLength={120}
+                        placeholder="Mã thành viên được xem"
+                        className="h-8 min-w-0 flex-1 px-3 rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
+                      />
+                    )}
                     <button
                       type="submit"
                       disabled={busy || !shareDraft.trim()}
@@ -2421,7 +2426,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               )}
 
-              {/* Mục 67: thành viên xem nhận xét Owner dành riêng cho mình trong báo cáo đã công bố */}
               {selected.myMemberComment && (
                 <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-4 space-y-1.5">
                   <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">Nhận xét Owner dành cho bạn</h3>
@@ -2434,7 +2438,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               )}
 
-              {/* Owner Comment Section */}
               {selected.ownerComment !== undefined && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -2467,7 +2470,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               )}
 
-              {/* Refresh Draft Confirmation Dialog */}
               {confirmRefresh && selected.status === 'DRAFT' && (
                 <div
                   role="alertdialog"
@@ -2501,7 +2503,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               )}
 
-              {/* Mục 65 / 67: Chốt và công bố báo cáo */}
               {((selected.status === 'DRAFT' && canFinalize) || (selected.status === 'FINALIZED' && canPublish)) && (
                 <div className="pt-3 border-t border-[#f1f5f9] dark:border-[#1e293b] space-y-2.5 print:hidden">
                   {confirmWorkflow ? (
@@ -2559,7 +2560,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               )}
 
-              {/* Draft Actions Footer */}
               {selected.status === 'DRAFT' && (canUpdate || canDelete) && (
                 <div className="pt-3 border-t border-[#f1f5f9] dark:border-[#1e293b] space-y-2.5 print:hidden">
                   {versions.some((ver) => ver.previousReportId === selected._id) && (
@@ -2613,14 +2613,13 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 Chưa chọn báo cáo nào
               </h3>
               <p className="text-xs text-[#64748b] dark:text-[#94a3b8] max-w-md">
-                Chọn một báo cáo ở danh sách bên trái để xem số liệu chuyên sâu theo từng loại báo cáo, chuyển đổi phiên bản hoặc xuất Excel / CSV / PDF.
+                Chọn một báo cáo ở danh sách bên trái để xem số liệu chuyên sâu theo từng loại báo cáo, chuyển đổi phiên bản hoặc xuất Excel / PDF.
               </p>
             </div>
           )}
         </section>
       </div>
 
-      {/* Centered Task Detail & Additional Requirements Modal (PTIT S-Link style dialog) */}
       {activeTaskModal && (
         <div
           role="dialog"
@@ -2633,7 +2632,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-xl rounded-xl border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] shadow-2xl overflow-hidden"
           >
-            {/* Modal Header */}
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#f1f5f9] dark:border-[#1e293b]">
               <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
                 Chi tiết công việc & Yêu cầu bổ sung
@@ -2648,7 +2646,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="p-5 space-y-4 text-xs">
               <div className="space-y-1.5 pb-3 border-b border-[#f1f5f9] dark:border-[#1e293b]">
                 <div className="flex flex-wrap items-center gap-2">
@@ -2698,7 +2695,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
               </div>
 
-              {/* Linked Requirements List */}
               <div className="space-y-2">
                 <div className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
                   Yêu cầu đính kèm trên công việc ({activeTaskModal.requirements.length})
@@ -2722,7 +2718,29 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 )}
               </div>
 
-              {/* Additional Task Note */}
+              {activeTaskModal.checklist?.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
+                    Danh sách đầu mục kiểm tra ({activeTaskModal.checklist.filter((c) => c.done).length}/{activeTaskModal.checklist.length})
+                  </div>
+                  <ul className="space-y-1.5">
+                    {activeTaskModal.checklist.map((item, idx) => (
+                      <li
+                        key={`${activeTaskModal.taskId}-chk-${idx}`}
+                        className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#f8fafc] dark:bg-[#0c111d] px-3 py-2 text-[#0f172a] dark:text-[#f8fafc] flex items-start gap-2"
+                      >
+                        <span className={item.done ? 'text-[#10b981] font-bold shrink-0' : 'text-[#94a3b8] shrink-0'}>
+                          {item.done ? '✓' : '○'}
+                        </span>
+                        <span className={item.done ? 'line-through text-[#64748b] dark:text-[#94a3b8]' : ''}>
+                          {item.title}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <div className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
                   Ghi chú bổ sung trên công việc

@@ -1,14 +1,10 @@
-// Import Dependencies
 import { Link } from "react-router";
 
-// Local Imports
 import Error404Magnify from "assets/illustrations/error-404-magnify.svg?react";
 import { Page } from "components/shared/Page";
 import { Button } from "components/ui";
 import { useThemeContext } from "app/contexts/theme/context";
 import { useHover } from "hooks";
-
-// ----------------------------------------------------------------------
 
 export default function Error404() {
   const { primaryColorScheme: primary, isDark } = useThemeContext();

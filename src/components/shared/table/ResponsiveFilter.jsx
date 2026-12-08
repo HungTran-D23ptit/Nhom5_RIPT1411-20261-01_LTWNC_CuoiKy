@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   PopoverButton,
   Dialog,
@@ -12,11 +11,8 @@ import { useBreakpointsContext } from "app/contexts/breakpoint/context";
 import clsx from "clsx";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Button } from "components/ui";
 import { useDisclosure } from "hooks";
-
-// ----------------------------------------------------------------------
 
 export function ResponsiveFilter({
   children,

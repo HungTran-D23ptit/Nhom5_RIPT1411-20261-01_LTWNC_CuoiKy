@@ -1,13 +1,9 @@
-// Import Dependencies
 import { forwardRef } from "react";
 import PropTypes from "prop-types";
 import clsx from "clsx";
 
-// Local Imports
 import { COLORS } from "constants/app.constant";
 import { setThisClass } from "utils/setThisClass";
-
-// ----------------------------------------------------------------------
 
 const Progress = forwardRef((props, ref) => {
   const {

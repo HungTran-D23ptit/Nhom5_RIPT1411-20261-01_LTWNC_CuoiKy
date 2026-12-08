@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Menu,
   MenuButton,
@@ -18,10 +17,7 @@ import { Fragment, useState } from "react";
 import { CiViewTable } from "react-icons/ci";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Button, GhostSpinner } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 export function SelectedRowsActions({ table, height }) {
   const [deleteLoading, setDeleteLoading] = useState(false);

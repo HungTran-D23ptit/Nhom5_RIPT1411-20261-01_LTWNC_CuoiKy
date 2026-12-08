@@ -1,11 +1,7 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 
-// Local Imports
 import { useId, useUncontrolled } from "hooks";
 import { AccordionContextProvider } from "./Accordion.context";
-
-// ----------------------------------------------------------------------
 
 const AccordionProvider = (props) => {
   const {

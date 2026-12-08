@@ -3,6 +3,19 @@ import {
   createKanbanColumnApi, deleteKanbanColumnApi, getKanbanColumnTasksApi, getProjectKanbanApi,
   moveKanbanTaskApi, renameKanbanColumnApi, reorderKanbanColumnsApi,
 } from 'api/board.api';
+import store from 'states/configureStore';
+import {
+  commitTaskMove,
+  hydrateBoard,
+  moveTaskOptimistic,
+  popRedoEntry,
+  popUndoEntry,
+  rollbackTaskMove,
+  selectCanRedo,
+  selectCanUndo,
+  selectRedoEntry,
+  selectUndoEntry,
+} from 'states/modules/kanban';
 import { CARDS_PER_COLUMN, STATUS_GROUPS } from '../constants';
 import { deleteColumnWithMove } from '../deleteColumnFlow';
 import { errorCode, errorStatus, isUnconfirmedPlacement, shouldRefreshBoard } from '../errors';
@@ -10,19 +23,6 @@ import { toColumn, toIssue } from '../mappers';
 import { applyTaskPlacement, isSamePlacement } from '../taskPlacement';
 import { unwrapData } from 'src/features/shared/types/api';
 
-/**
- * @typedef {object} BoardSnapshot
- * @property {import('../types').BoardColumn[]} columns
- * @property {ReturnType<typeof toIssue>[]} boardIssues
- * @property {Record<string, {taskCount: number, nextCursor: string | null, loadingMore: boolean, error: unknown}>} columnMeta
- * @property {number} boardVersion
- * @property {number} unmappedTaskCount
- * @property {string} boardStatus
- * @property {unknown} boardError
- * @property {boolean} isRefreshing
- * @property {number} boardRevision
- */
-/** @type {BoardSnapshot} */
 const emptyBoard = {
   columns: [], boardIssues: [], columnMeta: {}, boardVersion: 1, unmappedTaskCount: 0,
   boardStatus: 'idle', boardError: null, isRefreshing: false, boardRevision: 0,
@@ -42,6 +42,7 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
   const [snapshot, setSnapshot] = useState(null);
   const [columnMutationScope, setColumnMutationScope] = useState(null);
   const [taskMutation, setTaskMutation] = useState(null);
+  const [historyTick, setHistoryTick] = useState(0);
   const read = useRef(null);
   const mutation = useRef(null);
   const deferredRefresh = useRef(null);
@@ -95,9 +96,10 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
       for (const { cards } of loaded) {
         for (const card of cards) if (!cardsById.has(card.id)) cardsById.set(card.id, card);
       }
+      const allCards = [...cardsById.values()];
       updateBoard((prev) => ({
         columns,
-        boardIssues: [...cardsById.values()],
+        boardIssues: allCards,
         columnMeta: Object.fromEntries(columns.map(({ id }, index) => [id, loaded[index].meta])),
         boardVersion: data.boardVersion,
         unmappedTaskCount: data.unmappedTaskCount,
@@ -105,6 +107,14 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
         isRefreshing: false,
         boardRevision: prev.boardRevision + 1,
       }));
+      store.dispatch(hydrateBoard({
+        projectId,
+        boardVersion: data.boardVersion,
+        columns,
+        tasks: allCards,
+        preserveHistory: store.getState().kanban?.projectId === projectId,
+      }));
+      setHistoryTick((tick) => tick + 1);
       return true;
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -257,7 +267,7 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
     true,
   );
 
-  const placeTask = async (task, targetColumnId, beforeTaskId, { onError, onSaved } = {}) => {
+  const placeTask = async (task, targetColumnId, beforeTaskId, { onError, onSaved, recordHistory = true } = {}) => {
     if (!projectId || activeScope.current !== scope || read.current || mutation.current || board.boardStatus !== 'success') return;
     const target = board.columns.find(({ id }) => id === targetColumnId);
     if (!target || (beforeTaskId !== null && !board.boardIssues.some((card) =>
@@ -286,6 +296,13 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
     for (const card of board.boardIssues) loadedCounts[card.columnId] = (loadedCounts[card.columnId] ?? 0) + 1;
     const optimisticTask = { ...task, columnId: target.id, status: target.statusGroup };
     setTaskMutation({ scope, task, optimisticTask, beforeTaskId });
+    store.dispatch(moveTaskOptimistic({
+      taskId: task.id,
+      targetColumnId: target.id,
+      beforeTaskId,
+      recordHistory,
+    }));
+    setHistoryTick((tick) => tick + 1);
 
     try {
       const response = await moveKanbanTaskApi(projectId, task.id, {
@@ -299,11 +316,15 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
       const saved = { ...task, columnId, status, position, version };
       updateBoard((prev) => applyTaskPlacement(prev, task, saved, beforeTaskId));
       setTaskMutation({ scope, optimisticTask: saved, committed: true });
+      store.dispatch(commitTaskMove({ taskId: id, columnId, status, position, version }));
       const refreshed = await readBoard(loadedCounts);
       if (isCurrent()) onSaved?.(saved, refreshed);
+      return true;
     } catch (error) {
       if (!isCurrent()) return;
       setTaskMutation({ scope });
+      store.dispatch(rollbackTaskMove());
+      setHistoryTick((tick) => tick + 1);
       onError?.(error);
       const status = errorStatus(error);
       const code = errorCode(error);
@@ -312,6 +333,7 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
           ['TASK_DEPENDENCIES_UNMET', 'TASK_STATE_CONFLICT'].includes(code)) {
         await readBoard(loadedCounts);
       }
+      return false;
     } finally {
       if (mutation.current === controller) {
         mutation.current = null;
@@ -321,8 +343,46 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
     }
   };
 
+  const undoMove = async ({ onError, onSaved } = {}) => {
+    const state = store.getState();
+    const entry = selectUndoEntry(state);
+    if (!entry) return false;
+    const task = board.boardIssues.find((item) => item.id === entry.taskId);
+    if (!task) return false;
+    const beforeId = entry.fromBeforeTaskId && board.boardIssues.some((c) => c.id === entry.fromBeforeTaskId && c.columnId === entry.fromColumnId)
+      ? entry.fromBeforeTaskId
+      : null;
+    const ok = await placeTask(task, entry.fromColumnId, beforeId, { onError, onSaved, recordHistory: false });
+    if (ok) {
+      store.dispatch(popUndoEntry());
+      setHistoryTick((tick) => tick + 1);
+    }
+    return Boolean(ok);
+  };
+
+  const redoMove = async ({ onError, onSaved } = {}) => {
+    const state = store.getState();
+    const entry = selectRedoEntry(state);
+    if (!entry) return false;
+    const task = board.boardIssues.find((item) => item.id === entry.taskId);
+    if (!task) return false;
+    const beforeId = entry.toBeforeTaskId && board.boardIssues.some((c) => c.id === entry.toBeforeTaskId && c.columnId === entry.toColumnId)
+      ? entry.toBeforeTaskId
+      : null;
+    const ok = await placeTask(task, entry.toColumnId, beforeId, { onError, onSaved, recordHistory: false });
+    if (ok) {
+      store.dispatch(popRedoEntry());
+      setHistoryTick((tick) => tick + 1);
+    }
+    return Boolean(ok);
+  };
+
+  const reduxState = store.getState();
+  const sameReduxProject = reduxState.kanban?.projectId === projectId;
+  const canUndo = Boolean(historyTick >= 0 && sameReduxProject && selectCanUndo(reduxState));
+  const canRedo = Boolean(historyTick >= 0 && sameReduxProject && selectCanRedo(reduxState));
+
   const optimisticTask = currentTaskMutation?.optimisticTask;
-  /** @type {BoardSnapshot} */
   const display = optimisticTask && !currentTaskMutation.committed
     ? { ...board, ...applyTaskPlacement(board, currentTaskMutation.task, optimisticTask, currentTaskMutation.beforeTaskId) }
     : board;
@@ -330,6 +390,7 @@ export function useKanbanBoard(projectId, canManageColumns, reloadAccess, userId
   return {
     ...display, isManagingColumns: columnMutationScope === scope,
     isPlacingTask: Boolean(currentTaskMutation), optimisticTask, placeTask,
+    canUndo, canRedo, undoMove, redoMove,
     refreshBoard, loadMoreColumn, createColumn, renameColumn, reorderColumns, deleteColumnWithMove: removeColumn,
     setBoardIssues: (update) => updateBoard((prev) => ({ boardIssues: update(prev.boardIssues) })),
   };

@@ -1,4 +1,3 @@
-/** Mirrors `PaginationMeta` / `Paginated<TItem>` in board-service `common/interfaces/api-response.interface.ts`. */
 export interface PageMeta {
   total: number;
   page: number;
@@ -13,7 +12,6 @@ export interface Paginated<T> {
 
 export type PageParams = Pick<PageMeta, 'page' | 'limit'>;
 
-/** Unified error body produced by every NestJS service's exception filter. */
 export interface ApiErrorBody {
   statusCode: number;
   message: string | string[];
@@ -28,10 +26,6 @@ export type Fetcher<TParams, TResult> = (params: TParams, signal: AbortSignal) =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-/**
- * Services now return `{ success, message, data }`. Older responses are the payload itself.
- * A successful envelope is unwrapped once; anything else is left unchanged.
- */
 export function unwrapData<T>(body: T): T;
 export function unwrapData<T>(body: unknown): T;
 export function unwrapData(body: unknown): unknown {
@@ -50,7 +44,6 @@ export function isPaginated<T>(value: unknown, isItem: (item: unknown) => item i
   return typeof value.meta.total === 'number' && value.items.every(isItem);
 }
 
-/** `utils/axios` rejects with the BE body when available, otherwise with the raw axios/network error. */
 export function getErrorStatus(error: unknown): number | null {
   if (isApiErrorBody(error)) return error.statusCode;
   if (isRecord(error) && typeof error.status === 'number') return error.status;

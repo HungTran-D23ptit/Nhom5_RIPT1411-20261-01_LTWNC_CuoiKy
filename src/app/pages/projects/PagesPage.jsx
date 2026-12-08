@@ -246,7 +246,7 @@ export default function PagesPage() {
                       : 'text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white'
                   }`}
                 >
-                  Xem trước (Preview)
+                  Xem trước
                 </button>
                 <button
                   disabled={selectedPage.isLocked}
@@ -257,7 +257,7 @@ export default function PagesPage() {
                       : 'text-[#64748b] dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-white'
                   }`}
                 >
-                  Chỉnh sửa (Edit)
+                  Chỉnh sửa
                 </button>
               </div>
 

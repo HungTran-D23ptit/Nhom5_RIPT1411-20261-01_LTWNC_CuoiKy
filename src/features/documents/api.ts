@@ -11,7 +11,6 @@ import type {
 
 const base = (projectId: string) => `/api/work/projects/${encodeURIComponent(projectId)}/documents`;
 
-/** Drop empty strings/undefined so the BE validation pipe never sees blank filters. */
 export function compactParams<T extends object>(params: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ''),
@@ -113,7 +112,6 @@ function readBlobText(blob: Blob): Promise<string> {
   });
 }
 
-/** Bearer-authenticated blob download (same pattern as evidence). */
 export async function downloadDocumentFile(
   projectId: string,
   doc: Pick<ProjectDocument, 'id' | 'originalName'>,

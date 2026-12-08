@@ -1,8 +1,6 @@
-// Import Dependencies
 import { forwardRef } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { createScopedKeydownHandler } from "utils/dom/createScopedKeydownHandler";
 
 import { useAccordionContext } from "./Accordion.context";

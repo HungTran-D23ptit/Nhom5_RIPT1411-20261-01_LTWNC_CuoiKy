@@ -90,8 +90,7 @@ function UsersPageContent() {
 
       setUsers(items);
       setTotal(Number(totalCount) || items.length);
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Không thể tải danh sách người dùng');
+    } catch {
       setUsers([]);
       setTotal(0);
     } finally {
@@ -138,11 +137,10 @@ function UsersPageContent() {
     setDeletingLoading(true);
     try {
       await deleteUser(deletingTarget.uid);
-      toast.success(`Đã xóa người dùng ${deletingTarget.displayName}`);
       setDeletingTarget(null);
       loadUsers();
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Xóa người dùng thất bại');
+    } catch {
+      return;
     } finally {
       setDeletingLoading(false);
     }
@@ -272,8 +270,8 @@ function UsersPageContent() {
               triggerClassName="h-9.5 py-1.5 rounded-xl"
               options={[
                 { value: '', label: 'Tất cả loại tài khoản' },
-                { value: 'ADMIN', label: 'Quản trị viên (ADMIN)', badge: 'ADMIN' },
-                { value: 'USER', label: 'Người dùng (USER)', badge: 'USER' },
+                { value: 'ADMIN', label: 'Quản trị viên', badge: 'ADMIN' },
+                { value: 'USER', label: 'Người dùng', badge: 'USER' },
               ]}
             />
           </div>

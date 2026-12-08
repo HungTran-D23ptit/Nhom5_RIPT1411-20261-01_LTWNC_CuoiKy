@@ -1,9 +1,6 @@
-// Local Imports
 import { usePaginationContext } from "./Pagination.context";
 import { PaginationControl } from "./PaginationControl";
 import { PaginationDots } from "./PaginationDots";
-
-// ----------------------------------------------------------------------
 
 function PaginationItems() {
   const ctx = usePaginationContext();

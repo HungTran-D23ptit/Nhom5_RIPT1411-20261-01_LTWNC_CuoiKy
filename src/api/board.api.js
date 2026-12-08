@@ -120,7 +120,6 @@ export const deleteProjectTaskApi = (projectId, taskId, version, config = {}) =>
 export const reopenProjectTaskApi = (projectId, taskId, payload, config) =>
   axios.post(`/api/work/projects/${projectId}/tasks/${taskId}/reopen`, payload, config);
 
-/** @param {string} projectId @param {import('axios').AxiosRequestConfig} [config] */
 export const getProjectLabelsApi = (projectId, config = {}) => {
   return axios.get(`${workProject(projectId)}/labels`, { ...quiet, ...config });
 };

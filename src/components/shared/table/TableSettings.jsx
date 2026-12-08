@@ -1,11 +1,7 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { TbPinned, TbPinnedOff } from "react-icons/tb";
 
-// Local Imports
 import { Button, Checkbox, Switch } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 export function TableSettings({ table }) {
   const tableSettings = table.getState().tableSettings;

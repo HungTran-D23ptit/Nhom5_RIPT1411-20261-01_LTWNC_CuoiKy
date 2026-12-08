@@ -19,10 +19,6 @@ export interface PaginatedQueryState<T> {
   refetch: () => void;
 }
 
-/**
- * Generic list loader for every `{ items, meta }` endpoint.
- * Changing `params` (compared by value) resets to page 1; stale responses are aborted.
- */
 export function usePaginatedQuery<T, TParams extends object = Record<string, never>>(
   fetcher: (params: TParams & PageParams, signal: AbortSignal) => Promise<Paginated<T>>,
   { params, initialPage = 1, limit = 20, enabled = true }: UsePaginatedQueryOptions<TParams>,

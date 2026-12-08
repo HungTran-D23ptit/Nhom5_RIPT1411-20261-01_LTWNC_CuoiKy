@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
 import { MAX_COLUMN_NAME_LENGTH } from '../constants';
 import { kanbanErrorMessage } from '../errors';
 import type { BoardColumn } from '../types';
@@ -35,9 +36,12 @@ export function ColumnNameEditor({ column, columns, onRename, onClose, disabled 
     setError('');
     try {
       await onRename(column.id, name.trim());
+      toast.success('Đã đổi tên cột trạng thái');
       onClose();
     } catch (err) {
-      setError(kanbanErrorMessage(err));
+      const msg = kanbanErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
       setSaving(false);
       submitting.current = false;
     }

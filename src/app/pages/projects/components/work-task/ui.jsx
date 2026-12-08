@@ -1,6 +1,5 @@
 import { useEffect, useId } from 'react';
 
-/** Khối thu gọn kiểu Plane (EntityDetailWidgetSection): tiêu đề + số đếm + mũi tên, ngăn cách bằng đường kẻ. */
 export function WidgetSection({ title, count, isOpen, onToggle, accessory, actions, children }) {
   const contentId = useId();
   return (
@@ -33,7 +32,6 @@ export function WidgetSection({ title, count, isOpen, onToggle, accessory, actio
   );
 }
 
-/** Dòng danh sách kiểu Plane (issue list item): cao tối thiểu 36px, nền đổi màu khi rê chuột. */
 export function ListRow({ children, className = '' }) {
   return (
     <div className={`group flex min-h-9 items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-[#f8fafc] dark:hover:bg-[#1a2333] ${className}`}>
@@ -42,8 +40,6 @@ export function ListRow({ children, className = '' }) {
   );
 }
 
-/** Nhãn quan hệ/trạng thái giống Plane: nền nhạt, chữ đậm vừa. */
-// Màu chấm theo bảng màu chung của dự án (xanh #3f76ff, xanh lá #10b981, vàng #F59E0B, đỏ #ef4444).
 const DOT = {
   neutral: 'bg-[#94a3b8]',
   accent: 'bg-[#3f76ff]',
@@ -52,7 +48,6 @@ const DOT = {
   danger: 'bg-[#ef4444]',
 };
 
-/** Nhãn trạng thái dịu: viền xám, nền trắng, chấm màu nhỏ phía trước (giống các trang khác). */
 export function Badge({ tone = 'neutral', children }) {
   return (
     <span className="inline-flex h-5 shrink-0 items-center gap-1.5 rounded border border-[#e2e8f0] bg-white px-1.5 text-[11px] font-medium text-[#475569] dark:border-[#1e293b] dark:bg-[#131b2e] dark:text-[#94a3b8]">
@@ -62,7 +57,6 @@ export function Badge({ tone = 'neutral', children }) {
   );
 }
 
-/** Ô thuộc tính dạng nút viền (như property chip của Plane). */
 export function PropertyChip({ children, title }) {
   return (
     <span
@@ -87,7 +81,6 @@ export function EmptyText({ children }) {
   return <p className="px-1.5 py-1 text-xs text-[#94a3b8]">{children}</p>;
 }
 
-/** Hộp thoại giữa màn hình kiểu Plane: Esc/nhấn nền để đóng. */
 export function Modal({ open, onClose, title, children, footer, width = 'max-w-xl' }) {
   useEffect(() => {
     if (!open) return undefined;

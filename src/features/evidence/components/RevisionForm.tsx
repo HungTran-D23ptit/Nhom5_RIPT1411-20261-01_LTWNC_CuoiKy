@@ -18,7 +18,6 @@ export interface RevisionFormProps {
 const input =
   'w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 dark:border-slate-700 dark:bg-[#0b1220] dark:text-slate-100';
 
-/** Builds the minimal PATCH / replacement payload; returns null when nothing changed (BE answers 400). */
 export function buildRevisionBody(
   mode: RevisionMode,
   evidence: Pick<Evidence, 'title' | 'description'>,

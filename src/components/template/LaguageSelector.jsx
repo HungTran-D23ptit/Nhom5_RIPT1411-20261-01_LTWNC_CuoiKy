@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Listbox,
   ListboxButton,
@@ -9,12 +8,9 @@ import {
 import clsx from "clsx";
 import { useState } from "react";
 
-// Local Imports
 import { Button, Spinner } from "components/ui";
 import { useLocaleContext } from "app/contexts/locale/context";
 import { locales } from "i18n/langs";
-
-// ----------------------------------------------------------------------
 
 const langs = Object.keys(locales).map((key) => ({
   value: key,

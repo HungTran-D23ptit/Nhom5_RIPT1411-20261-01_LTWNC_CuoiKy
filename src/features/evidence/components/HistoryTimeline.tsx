@@ -11,10 +11,6 @@ interface TimelineEntry {
   by: string | null;
 }
 
-/**
- * The BE keeps only the latest review and clears it on edit, so the decision follows from the status:
- * only APPROVED evidence can be replaced, only SUBMITTED/NEEDS_SUPPLEMENT evidence can be withdrawn.
- */
 export function reviewDecisionOf(evidence: Pick<Evidence, 'status'>): ReviewDecision | null {
   switch (evidence.status) {
     case 'APPROVED':
@@ -28,12 +24,10 @@ export function reviewDecisionOf(evidence: Pick<Evidence, 'status'>): ReviewDeci
   }
 }
 
-/** Merges stored revisions with the current version and the latest review into one newest-first list. */
 export function buildTimeline(evidence: Evidence): TimelineEntry[] {
   const describe = (rev: { type: Evidence['type']; url?: string | null; originalName?: string | null; sizeBytes?: number | null }) =>
     rev.type === 'LINK' ? `${TYPE_LABELS.LINK}: ${rev.url ?? '—'}` : `${TYPE_LABELS.FILE}: ${rev.originalName ?? '—'} (${formatBytes(rev.sizeBytes)})`;
 
-  // Each revision is a snapshot of the version that was superseded at `changedAt`.
   const snapshots = [...evidence.history, evidence];
   const first = snapshots[0] ?? evidence;
   const entries: TimelineEntry[] = [

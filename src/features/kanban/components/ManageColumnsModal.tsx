@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react';
 import { ArrowDownIcon, ArrowUpIcon, PencilSquareIcon, TrashIcon, XMarkIcon } from '@heroicons/react/20/solid';
+import { toast } from 'sonner';
 import { STATUS_GROUPS } from '../constants';
 import { kanbanErrorMessage } from '../errors';
 import type { BoardColumn } from '../types';
@@ -32,9 +33,12 @@ export function ManageColumnsModal({ columns, disabled, onClose, onRename, onReo
     setError('');
     try {
       await onReorder(ids);
+      toast.success('Đã cập nhật thứ tự cột');
       onClose();
     } catch (err) {
-      setError(kanbanErrorMessage(err));
+      const msg = kanbanErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
       setSaving(false);
     }
   };

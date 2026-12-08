@@ -1,8 +1,5 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
-
-// ----------------------------------------------------------------------
 
 export function Delayed({ children, wait = 300 }) {
   const [isShown, setIsShown] = useState(false);

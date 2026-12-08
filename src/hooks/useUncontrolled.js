@@ -1,7 +1,4 @@
-// Import Dependencies
 import { useState } from "react";
-
-// ----------------------------------------------------------------------
 
 export function useUncontrolled({
     value,

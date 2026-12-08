@@ -1,10 +1,6 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Checkbox } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 export function SelectHeader({ table }) {
   return (

@@ -1,12 +1,8 @@
-// Import Dependencies
 import clsx from "clsx";
 import { Fragment } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { useHighlight } from "hooks";
-
-// ----------------------------------------------------------------------
 
 export function Highlight({
   children,

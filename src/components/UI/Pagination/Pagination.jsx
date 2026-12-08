@@ -1,12 +1,8 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import clsx from "clsx";
 
-// Local Imports
 import { PaginationProvider } from "./Pagination.context";
 import { usePagination } from "./usePagination";
-
-// ----------------------------------------------------------------------
 
 function createEventHandler(parentEventHandler, eventHandler) {
   return (event) => {

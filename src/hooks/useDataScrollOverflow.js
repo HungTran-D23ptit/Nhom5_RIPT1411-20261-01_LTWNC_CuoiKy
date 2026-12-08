@@ -17,7 +17,6 @@ export function useDataScrollOverflow(props = {}) {
         const checkOverflow = () => {
             if (!el) return;
 
-            // Vertical overflow
             if (overflowCheck === "vertical" || overflowCheck === "both") {
                 const hasElementsAbove = el.scrollTop > offset;
                 const hasElementsBelow = el.scrollTop + el.clientHeight + offset < el.scrollHeight;
@@ -33,7 +32,6 @@ export function useDataScrollOverflow(props = {}) {
                 }
             }
 
-            // Horizontal overflow
             if (overflowCheck === "horizontal" || overflowCheck === "both") {
                 const hasElementsLeft = el.scrollLeft > offset;
                 const hasElementsRight = el.scrollLeft + el.clientWidth + offset < el.scrollWidth;
@@ -67,7 +65,6 @@ export function useDataScrollOverflow(props = {}) {
         const observer = new ResizeObserver(debouncedCheckOverflow);
 
         if (isEnabled) {
-            // first check
             checkOverflow();
 
             if (el) {
@@ -79,7 +76,6 @@ export function useDataScrollOverflow(props = {}) {
         }
 
         return () => {
-            // Cleanup listener when component unmounts
             el?.removeEventListener("scroll", checkOverflow);
             observer.disconnect();
             clearOverflow();

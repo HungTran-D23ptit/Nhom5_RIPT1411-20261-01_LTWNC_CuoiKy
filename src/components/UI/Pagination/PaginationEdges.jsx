@@ -1,4 +1,3 @@
-// Local Imports
 import { forwardRef } from "react";
 import PropTypes from "prop-types";
 import {
@@ -9,11 +8,8 @@ import {
 } from "@heroicons/react/20/solid";
 import clsx from "clsx";
 
-// Import Dependencies
 import { usePaginationContext } from "./Pagination.context";
 import { PaginationControl } from "./PaginationControl";
-
-// ----------------------------------------------------------------------
 
 function createEdgeComponent({ icon, type, action }) {
   const Component = forwardRef(({ Icon = icon, ...props }, ref) => {

@@ -1,8 +1,5 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import clsx from "clsx";
-
-// ----------------------------------------------------------------------
 
 export function InputErrorMsg({ when, children, className }) {
   return when ? (

@@ -1,12 +1,8 @@
-// Import Dependencies
 import { forwardRef } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { useCollapse } from "hooks";
 import { Box } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 const Collapse = forwardRef((props, ref) => {
   const {

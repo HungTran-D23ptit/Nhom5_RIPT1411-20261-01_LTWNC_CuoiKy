@@ -1,4 +1,3 @@
-/* Main Layout Styles */
 [data-layout="main-layout"] {
   @apply [--main-panel-width:4.5rem] [--margin-x:1rem] [--prime-panel-min-width:64px] [--prime-panel-width:230px] md:[--margin-x:1.5rem] lg:[--main-panel-width:5rem] lg:[--prime-panel-width:240px] xl:[--margin-x:4rem];
 }
@@ -37,7 +36,6 @@
   @apply visible translate-x-0;
 }
 
-/* Sideblock */
 [data-layout="sideblock"] {
   @apply [--margin-x:1rem] [--sidebar-panel-width:17.5rem] md:[--margin-x:1.5rem] 2xl:[--margin-x:3rem];
 }

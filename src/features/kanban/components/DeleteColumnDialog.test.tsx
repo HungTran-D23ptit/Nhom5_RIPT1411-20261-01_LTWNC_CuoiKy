@@ -14,8 +14,11 @@ describe('DeleteColumnDialog', () => {
     const onDelete = vi.fn().mockResolvedValue({ ok: true, moved: 3 });
     const close = vi.fn();
     render(<DeleteColumnDialog column={source} columns={[source, destination, other]} taskCount={3} disabled={false} onClose={close} onDelete={onDelete} />);
-    expect(screen.getByLabelText('Cột đích')).toHaveValue('target');
+    const destinationTrigger = screen.getByLabelText('Cột đích');
+    expect(destinationTrigger).toHaveTextContent('Cần làm');
+    await user.click(destinationTrigger);
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Cần làm']);
+    await user.click(screen.getByRole('option', { name: 'Cần làm' }));
     const submit = screen.getByRole('button', { name: 'Chuyển và xóa' });
     expect(submit).toBeDisabled();
     await user.click(screen.getByRole('checkbox'));

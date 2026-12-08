@@ -1,4 +1,3 @@
-// Import Dependencies
 import { TrashIcon } from "@heroicons/react/24/outline";
 import {
   DocumentTextIcon,
@@ -8,11 +7,8 @@ import {
 } from "@heroicons/react/24/solid";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Button } from "components/ui";
 import { formatBytes } from "utils/formatBytes";
-
-// ----------------------------------------------------------------------
 
 function mediaIcon(media) {
   if (media === "image") return PhotoIcon;

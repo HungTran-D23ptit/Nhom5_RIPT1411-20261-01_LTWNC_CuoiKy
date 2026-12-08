@@ -1,8 +1,6 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import clsx from "clsx";
 
-// Local Imports
 import { useIsomorphicEffect } from "hooks";
 import {
   injectStyles,
@@ -10,8 +8,6 @@ import {
   makeStyleTag,
   removeStylesFromHead,
 } from "utils/dom/injectStylesToHead";
-
-// ----------------------------------------------------------------------
 
 const css = `
 @keyframes checkmark {

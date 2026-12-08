@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useMemo, useCallback, u
 import { useLocation, useMatch } from 'react-router';
 import { toast } from 'sonner';
 import { useKanbanBoard } from 'src/features/kanban/hooks/useKanbanBoard';
+import { useBoardRealtime } from 'src/features/kanban/hooks/useBoardRealtime';
 import { useKanbanPermissions } from 'src/features/kanban/hooks/useKanbanPermissions';
 import { useProjectTaskRows } from 'src/features/kanban/hooks/useProjectTaskRows';
 import { useWorkTaskFilters } from 'src/features/kanban/hooks/useWorkTaskFilters';
@@ -28,7 +29,7 @@ import {
   checkProjectPermission,
   getDefaultPermissionsForRole,
 } from 'constants/projectPermissions';
-import { clearProjectRoleCache } from 'features/shared/hooks/useProjectRole';
+import { clearProjectRoleCache } from 'src/features/shared/hooks/useProjectRole';
 import {
   assignProjectTaskApi,
   moveKanbanTaskApi,
@@ -48,14 +49,6 @@ const LEGACY_MOCK_STORAGE_KEYS = [
   'plane_project_meta',
   'plane_features',
 ];
-
-const DEFAULT_FEATURES = {
-  cycles: true,
-  modules: true,
-  views: true,
-  pages: true,
-  analytics: true,
-};
 
 const EMPTY_PROJECT_META = {
   name: 'Chưa chọn dự án',
@@ -92,13 +85,9 @@ export function ProjectProvider({ children }) {
   const projectDataRequest = useRef(null);
   const [projectPeople, setProjectPeople] = useState(null);
   const [activities, setActivities] = useState([]);
-  const [cycles, setCycles] = useState([]);
-  const [modules, setModules] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [pages, setPages] = useState([]);
-  const [views, setViews] = useState([]);
   const [projectMeta, setProjectMeta] = useState(EMPTY_PROJECT_META);
-  const [features, setFeatures] = useState(DEFAULT_FEATURES);
 
   const [activeModalIssue, setActiveModalIssue] = useState(null);
   const [taskDeletion, setTaskDeletion] = useState(null);
@@ -107,7 +96,6 @@ export function ProjectProvider({ children }) {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [createDefaultColumnId, setCreateDefaultColumnId] = useState('');
-  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
   const [peekMode, setPeekMode] = useState('side-peek');
   const [orderBy, setOrderBy] = useState('manual');
@@ -257,7 +245,6 @@ export function ProjectProvider({ children }) {
   useEffect(() => {
     if (!activeProject) {
       setProjectMeta(EMPTY_PROJECT_META);
-      setFeatures(DEFAULT_FEATURES);
       return;
     }
 
@@ -267,15 +254,6 @@ export function ProjectProvider({ children }) {
       description: activeProject.description || '',
       leadId: activeProject.ownerId || '',
       network: activeProject.visibility || 'private',
-    });
-
-    const s = activeProject.settings || {};
-    setFeatures({
-      cycles: s.enableCycles !== false,
-      modules: s.enableModules !== false,
-      views: s.enableViews !== false,
-      pages: s.enablePages !== false,
-      analytics: s.enableAnalytics !== false,
     });
 
     if (activeProject.workspaceId) {
@@ -377,12 +355,25 @@ export function ProjectProvider({ children }) {
     boardIssues, setBoardIssues, columns, boardStatus, boardError, isRefreshing, boardRevision,
     columnMeta, unmappedTaskCount, refreshBoard: reloadBoard, loadMoreColumn, createColumn, renameColumn,
     reorderColumns, deleteColumnWithMove, isManagingColumns, isPlacingTask, optimisticTask, placeTask,
+    canUndo, canRedo, undoMove: undoBoardMove, redoMove: redoBoardMove,
   } = useKanbanBoard(activeProjectId, canManageColumns, reloadAccess, currentUser.id);
   const refreshBoard = useCallback(() => {
     if (activeProjectRef.current !== activeProjectId || activeUserRef.current !== currentUser.id) return;
     setMyTasksRevision((revision) => revision + 1);
     return reloadBoard();
   }, [activeProjectId, currentUser.id, reloadBoard]);
+  const handleRemoteBoardChange = useCallback((event) => {
+    void refreshBoard();
+    if (event?.actorName) {
+      toast.info(`${event.actorName} vừa cập nhật bảng công việc.`);
+    }
+  }, [refreshBoard]);
+  const { realtimeConnected } = useBoardRealtime({
+    projectId: activeProjectId,
+    currentUserId: currentUser.id,
+    enabled: Boolean(activeProjectId) && boardStatus === 'success',
+    onRemoteChange: handleRemoteBoardChange,
+  });
   const openCreateModal = (open) => {
     if (!open || (canCreateTasks && projectIsActive)) setIsCreateModalOpen(open);
   };
@@ -531,23 +522,6 @@ export function ProjectProvider({ children }) {
     setPages((prev) => prev.filter((p) => p.id !== pageId));
   };
 
-  const createView = (viewData) => {
-    const newView = {
-      id: `vw-${Date.now()}`,
-      name: viewData.name || 'Chế độ xem mới',
-      description: viewData.description || '',
-      filters: viewData.filters || { priority: 'all', state: 'all', assignee: 'all' },
-      layout: viewData.layout || 'list',
-      isFavorite: false,
-    };
-    setViews((prev) => [newView, ...prev]);
-    return newView;
-  };
-
-  const deleteView = (viewId) => {
-    setViews((prev) => prev.filter((v) => v.id !== viewId));
-  };
-
   const deleteLabel = async (labelId) => {
     if (!canManageLabels || !await removeLabel(labelId)) return false;
     setFilters((current) => ({ ...current, labels: current.labels.filter((id) => id !== labelId) }));
@@ -559,10 +533,6 @@ export function ProjectProvider({ children }) {
 
   const updateProjectMeta = (updates) => {
     setProjectMeta((prev) => ({ ...prev, ...updates }));
-  };
-
-  const toggleFeature = (featureKey) => {
-    setFeatures((prev) => ({ ...prev, [featureKey]: !prev[featureKey] }));
   };
 
   useEffect(() => {
@@ -580,13 +550,6 @@ export function ProjectProvider({ children }) {
           e.preventDefault();
           setIsCreateModalOpen(true);
         }
-      } else if (
-        e.key === '?' &&
-        !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) &&
-        !document.activeElement?.isContentEditable
-      ) {
-        e.preventDefault();
-        setIsShortcutsOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
@@ -629,6 +592,30 @@ export function ProjectProvider({ children }) {
       },
     });
   };
+
+  const undoMove = useCallback(() => {
+    if (isReadOnly) { toast.error('Dự án đã đóng, chỉ được xem.'); return; }
+    return undoBoardMove({
+      onError: (error) => { toast.error(taskPlacementErrorMessage(error)); },
+      onSaved: (saved, refreshed) => {
+        setMyTasksRevision((revision) => revision + 1);
+        updateTaskRows((rows) => rows.map((row) => row.id === saved.id && row.version <= saved.version ? { ...row, ...saved } : row));
+        toast.success(refreshed ? 'Đã hoàn tác di chuyển thẻ.' : 'Đã hoàn tác di chuyển thẻ. Chưa tải lại được bảng.');
+      },
+    });
+  }, [isReadOnly, undoBoardMove, updateTaskRows]);
+
+  const redoMove = useCallback(() => {
+    if (isReadOnly) { toast.error('Dự án đã đóng, chỉ được xem.'); return; }
+    return redoBoardMove({
+      onError: (error) => { toast.error(taskPlacementErrorMessage(error)); },
+      onSaved: (saved, refreshed) => {
+        setMyTasksRevision((revision) => revision + 1);
+        updateTaskRows((rows) => rows.map((row) => row.id === saved.id && row.version <= saved.version ? { ...row, ...saved } : row));
+        toast.success(refreshed ? 'Đã làm lại di chuyển thẻ.' : 'Đã làm lại di chuyển thẻ. Chưa tải lại được bảng.');
+      },
+    });
+  }, [isReadOnly, redoBoardMove, updateTaskRows]);
 
   const createIssue = async (data) => {
     if (activeProjectId) {
@@ -856,6 +843,11 @@ export function ProjectProvider({ children }) {
         deleteColumnWithMove,
         isManagingColumns,
         isPlacingTask,
+        canUndo,
+        canRedo,
+        undoMove,
+        redoMove,
+        realtimeConnected,
         isReadOnly,
         projectIsActive,
         role,
@@ -889,10 +881,6 @@ export function ProjectProvider({ children }) {
         createDefaultColumnId,
         setCreateDefaultColumnId,
         bulkUpdateIssues,
-        cycles,
-        setCycles,
-        modules,
-        setModules,
         notifications,
         setNotifications,
         peekMode,
@@ -906,10 +894,6 @@ export function ProjectProvider({ children }) {
         createPage,
         updatePage,
         deletePage,
-        views,
-        setViews,
-        createView,
-        deleteView,
         labels,
         labelsStatus,
         labelsError,
@@ -919,10 +903,6 @@ export function ProjectProvider({ children }) {
         lastRemovedLabel,
         projectMeta,
         updateProjectMeta,
-        features,
-        toggleFeature,
-        isShortcutsOpen,
-        setIsShortcutsOpen,
       }}
     >
       {children}

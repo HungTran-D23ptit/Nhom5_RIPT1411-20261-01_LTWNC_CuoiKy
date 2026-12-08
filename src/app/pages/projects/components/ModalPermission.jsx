@@ -15,7 +15,6 @@ import {
 } from '@heroicons/react/24/outline';
 import { getPermissions } from 'api/admin/permission.api';
 import { updateRole } from 'api/admin/role.api';
-import { toast } from 'sonner';
 
 const PERMISSION_TYPES = [
   { key: 'list', label: 'Xem DS' },
@@ -52,8 +51,7 @@ export default function ModalPermission({ open, role, onClose, onSuccess }) {
       const res = await getPermissions();
       const data = res?.data?.data || res?.data || [];
       setPermissionGroups(Array.isArray(data) ? data : []);
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Không thể tải danh sách quyền');
+    } catch {
       setPermissionGroups([]);
     } finally {
       setLoading(false);
@@ -131,13 +129,10 @@ export default function ModalPermission({ open, role, onClose, onSuccess }) {
     setSaving(true);
     try {
       await updateRole(roleId, { permission_ids: selectedPermissionIds });
-      toast.success(`Đã cập nhật phân quyền cho vai trò ${role.name}`);
       onSuccess?.();
       onClose?.();
-    } catch (err) {
-      toast.error(
-        err?.response?.data?.message || 'Cập nhật phân quyền thất bại'
-      );
+    } catch {
+      return;
     } finally {
       setSaving(false);
     }

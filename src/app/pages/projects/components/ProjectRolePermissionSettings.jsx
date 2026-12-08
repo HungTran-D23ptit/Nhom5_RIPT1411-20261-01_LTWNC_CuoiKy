@@ -8,7 +8,6 @@ import {
   UsersIcon,
   LockClosedIcon,
 } from '@heroicons/react/24/outline';
-import { toast } from 'sonner';
 import {
   assignProjectMemberRole,
   createProjectRole,
@@ -67,10 +66,8 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
           setSelectedProjectId((prev) => prev || projList[0]._id);
         }
       }
-    } catch (error) {
-      toast.error(
-        error?.response?.data?.message || 'Không thể tải danh sách dự án và danh mục quyền',
-      );
+    } catch {
+      return;
     } finally {
       setLoading(false);
     }
@@ -92,10 +89,8 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
           ? membersRes.data.data.members
           : [],
       );
-    } catch (error) {
-      toast.error(
-        error?.response?.data?.message || 'Không thể tải danh sách vai trò của dự án',
-      );
+    } catch {
+      return;
     } finally {
       setLoading(false);
     }
@@ -163,21 +158,19 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
         permissions: selectedPerms,
       };
       if (editingRole) {
-        const res = await updateProjectRole(
+        await updateProjectRole(
           selectedProjectId,
           editingRole._id,
           payload,
         );
-        toast.success(res?.data?.message || 'Cập nhật vai trò dự án thành công');
       } else {
-        const res = await createProjectRole(selectedProjectId, payload);
-        toast.success(res?.data?.message || 'Tạo vai trò dự án thành công');
+        await createProjectRole(selectedProjectId, payload);
       }
       setIsModalOpen(false);
       await loadProjectData(selectedProjectId);
       await refreshMyProjectMembership();
-    } catch (error) {
-      toast.error(error?.response?.data?.message || 'Lưu vai trò dự án thất bại');
+    } catch {
+      return;
     } finally {
       setSaving(false);
     }
@@ -195,13 +188,12 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
     if (!selectedProjectId || !deletingRole) return;
     setDeletingLoading(true);
     try {
-      const res = await deleteProjectRole(selectedProjectId, deletingRole._id);
-      toast.success(res?.data?.message || 'Xóa vai trò dự án thành công');
+      await deleteProjectRole(selectedProjectId, deletingRole._id);
       await loadProjectData(selectedProjectId);
       await refreshMyProjectMembership();
       setDeletingRole(null);
-    } catch (error) {
-      toast.error(error?.response?.data?.message || 'Không thể xóa vai trò này');
+    } catch {
+      return;
     } finally {
       setDeletingLoading(false);
     }
@@ -210,16 +202,13 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
   const handleChangeMemberRole = async (memberUserId, newProjectRoleId) => {
     if (!selectedProjectId || !newProjectRoleId) return;
     try {
-      const res = await assignProjectMemberRole(selectedProjectId, memberUserId, {
+      await assignProjectMemberRole(selectedProjectId, memberUserId, {
         projectRoleId: newProjectRoleId,
       });
-      toast.success(res?.data?.message || 'Đổi vai trò thành viên thành công');
       await loadProjectData(selectedProjectId);
       await refreshMyProjectMembership();
-    } catch (error) {
-      toast.error(
-        error?.response?.data?.message || 'Không thể cập nhật vai trò thành viên',
-      );
+    } catch {
+      return;
     }
   };
 
@@ -232,7 +221,7 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
           <div>
             <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-2">
               <ShieldCheckIcon className="w-4 h-4 text-[#3f76ff]" />
-              <span>Vai trò & Phân quyền theo dự án (Project-Scoped RBAC)</span>
+              <span>Vai trò & Phân quyền theo dự án</span>
             </h3>
             <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
               Bộ quyền được chuẩn hóa dùng chung toàn hệ thống; mỗi dự án tự tạo các vai trò riêng và chọn quyền tương ứng.
@@ -369,7 +358,7 @@ export default function ProjectRolePermissionSettings({ externalProjectId }) {
 
                 {member.role === 'OWNER' ? (
                   <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                    {member.roleName || 'Chủ dự án (Owner)'}
+                    {member.roleName || 'Chủ dự án'}
                   </span>
                 ) : canAssignRole ? (
                   <PlaneDropdown

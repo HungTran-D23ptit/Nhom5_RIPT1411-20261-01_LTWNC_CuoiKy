@@ -42,10 +42,6 @@ export function PlaneCommandPalette() {
     hasProjectPermission(PROJECT_PERMISSION.TASK_CREATE) &&
     !isProjectClosed;
   const canReadTask = hasProjectPermission(PROJECT_PERMISSION.TASK_READ);
-  const canReadModules = hasProjectPermission([
-    PROJECT_PERMISSION.TASK_READ,
-    PROJECT_PERMISSION.PROJECT_READ,
-  ]);
   const canReadAnalytics = hasProjectPermission(PROJECT_PERMISSION.ANALYTICS_READ);
 
   const quickActions = [
@@ -90,7 +86,7 @@ export function PlaneCommandPalette() {
           {
             id: 'act-list',
             type: 'nav',
-            title: 'Đi tới Dạng bảng (List)',
+            title: 'Đi tới Dạng bảng',
             subtitle: 'Xem danh sách công việc dạng bảng chi tiết',
             badge: 'View',
             icon: (
@@ -119,42 +115,6 @@ export function PlaneCommandPalette() {
               navigate(MY_TASKS_PATH);
             },
           },
-          {
-            id: 'act-cycles',
-            type: 'nav',
-            title: 'Đi tới Chu kỳ phát triển (Cycles)',
-            subtitle: 'Quản lý sprints và tiến độ chu kỳ',
-            badge: 'Agile',
-            icon: (
-              <span className="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center text-xs shrink-0">
-                ⏱
-              </span>
-            ),
-            run: () => {
-              setIsCommandPaletteOpen(false);
-              navigate('/projects/cycles');
-            },
-          },
-        ]
-      : []),
-    ...(canReadModules
-      ? [
-          {
-            id: 'act-modules',
-            type: 'nav',
-            title: 'Đi tới Phân hệ tính năng (Modules)',
-            subtitle: 'Quản lý epics và phân hệ dự án',
-            badge: 'Agile',
-            icon: (
-              <span className="w-5 h-5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xs shrink-0">
-                ❖
-              </span>
-            ),
-            run: () => {
-              setIsCommandPaletteOpen(false);
-              navigate('/projects/modules');
-            },
-          },
         ]
       : []),
     ...(canReadAnalytics
@@ -162,9 +122,9 @@ export function PlaneCommandPalette() {
           {
             id: 'act-analytics',
             type: 'nav',
-            title: 'Đi tới Báo cáo & Phân tích',
+            title: 'Đi tới Tổng quan & Phân tích',
             subtitle: 'Biểu đồ tiến độ và khối lượng công việc',
-            badge: 'Reports',
+            badge: 'Overview',
             icon: (
               <span className="w-5 h-5 rounded-md bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xs shrink-0">
                 📊
@@ -172,7 +132,7 @@ export function PlaneCommandPalette() {
             ),
             run: () => {
               setIsCommandPaletteOpen(false);
-              navigate('/projects/analytics');
+              navigate('/projects/overview');
             },
           },
         ]

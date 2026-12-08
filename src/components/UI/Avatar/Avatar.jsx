@@ -1,13 +1,9 @@
-// Import Dependencies
 import { forwardRef } from "react";
 import PropTypes from "prop-types";
 import clsx from "clsx";
 
-// Local Imports
 import { colorFromText } from "utils/colorFromText";
 import { setThisClass } from "utils/setThisClass";
-
-// ----------------------------------------------------------------------
 
 const variants = {
   filled: "bg-this text-white",

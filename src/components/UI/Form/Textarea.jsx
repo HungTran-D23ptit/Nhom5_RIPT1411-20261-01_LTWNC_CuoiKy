@@ -1,13 +1,9 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { forwardRef } from "react";
 import clsx from "clsx";
 
-// Local Imports
 import { useId } from "hooks";
 import { InputErrorMsg } from "./InputErrorMsg";
-
-// ----------------------------------------------------------------------
 
 const Textarea = forwardRef(
   (

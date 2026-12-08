@@ -14,8 +14,6 @@ export default function ProjectPolicySettings({ projectId }) {
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState('OPTIONAL');
   const [supplementDeadlineHours, setSupplementDeadlineHours] = useState(24);
-  const [requireOwnerApproval, setRequireOwnerApproval] = useState(true);
-  const [allowSelfApproval, setAllowSelfApproval] = useState(false);
 
   useEffect(() => {
     if (!projectId) return;
@@ -27,8 +25,6 @@ export default function ProjectPolicySettings({ projectId }) {
         const data = res?.data?.data || res?.data || {};
         setMode(data.mode || 'OPTIONAL');
         setSupplementDeadlineHours(data.supplementDeadlineHours || 24);
-        setRequireOwnerApproval(data.requireOwnerApproval ?? true);
-        setAllowSelfApproval(data.allowSelfApproval ?? false);
       })
       .catch(() => {})
       .finally(() => {
@@ -46,8 +42,8 @@ export default function ProjectPolicySettings({ projectId }) {
     try {
       const payload = {
         mode,
-        requireOwnerApproval,
-        allowSelfApproval,
+        requireOwnerApproval: true,
+        allowSelfApproval: false,
         ...(mode === 'SUPPLEMENT_AFTER_APPROVAL'
           ? { supplementDeadlineHours: Number(supplementDeadlineHours) || 24 }
           : {}),
@@ -61,7 +57,7 @@ export default function ProjectPolicySettings({ projectId }) {
   if (!projectId) {
     return (
       <div className="p-6 rounded-xl border border-dashed border-[#cbd5e1] dark:border-[#1e293b] text-center text-xs text-[#64748b]">
-        Hãy chọn hoặc tạo một dự án trên hệ thống để cấu hình chính sách duyệt task và minh chứng.
+        Hãy chọn hoặc tạo một dự án để cấu hình chính sách duyệt công việc và minh chứng.
       </div>
     );
   }
@@ -76,7 +72,7 @@ export default function ProjectPolicySettings({ projectId }) {
           Chính sách duyệt công việc & Yêu cầu minh chứng
         </h3>
         <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
-          Cấu hình quy tắc bắt buộc nộp minh chứng khi thành viên nộp kết quả công việc (đồng bộ trực tiếp với Board Service)
+          Quy định mức độ bắt buộc đính kèm minh chứng khi thành viên nộp kết quả và nghiệm thu công việc.
         </p>
       </div>
 
@@ -91,23 +87,25 @@ export default function ProjectPolicySettings({ projectId }) {
             {[
               {
                 value: 'OPTIONAL',
-                title: 'Không bắt buộc (OPTIONAL)',
+                title: 'Không bắt buộc',
                 desc: 'Thành viên có thể nộp kết quả công việc mà không cần đính kèm minh chứng.',
               },
               {
                 value: 'BEFORE_APPROVAL',
-                title: 'Bắt buộc trước khi duyệt (BEFORE_APPROVAL)',
-                desc: 'Bắt buộc đính kèm minh chứng hợp lệ trước khi người duyệt phê duyệt hoàn thành.',
+                title: 'Bắt buộc trước khi duyệt',
+                desc: 'Bắt buộc đính kèm minh chứng hợp lệ trước khi phê duyệt hoàn thành; không cho phép nộp thêm sau khi công việc đã hoàn thành.',
               },
               {
                 value: 'SUPPLEMENT_AFTER_APPROVAL',
-                title: 'Cho phép bổ sung sau duyệt (SUPPLEMENT_AFTER_APPROVAL)',
-                desc: 'Có thể duyệt trước và yêu cầu bổ sung minh chứng trong thời hạn quy định.',
+                title: 'Cho phép bổ sung sau duyệt',
+                desc: 'Có thể phê duyệt trước và cho phép thành viên bổ sung minh chứng trong thời hạn quy định.',
               },
             ].map((item) => (
               <label
                 key={item.value}
-                className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors ${
+                  canManagePolicy ? 'cursor-pointer' : 'cursor-default opacity-80'
+                } ${
                   mode === item.value
                     ? 'border-[#3f76ff] bg-[#3f76ff]/5'
                     : 'border-[#e2e8f0] dark:border-[#1e293b]'
@@ -151,46 +149,13 @@ export default function ProjectPolicySettings({ projectId }) {
             </div>
           )}
 
-          <div className="space-y-2.5 pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b]">
-            <label className="flex items-center justify-between gap-4 cursor-pointer">
-              <div>
-                <div className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                  Yêu cầu phê duyệt trước khi chuyển sang Hoàn thành (Done)
-                </div>
-                <div className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                  Chỉ Owner hoặc vai trò có quyền duyệt kết quả mới được xác nhận hoàn thành
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                disabled={!canManagePolicy}
-                checked={requireOwnerApproval}
-                onChange={(e) => setRequireOwnerApproval(e.target.checked)}
-                className="h-4 w-4 rounded border-[#cbd5e1] text-[#3f76ff] disabled:opacity-50"
-              />
-            </label>
-
-            <label className="flex items-center justify-between gap-4 cursor-pointer">
-              <div>
-                <div className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                  Cho phép tự duyệt công việc của chính mình
-                </div>
-                <div className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                  Tắt tùy chọn này để đảm bảo tách biệt giữa người thực hiện và người phê duyệt
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                disabled={!canManagePolicy}
-                checked={allowSelfApproval}
-                onChange={(e) => setAllowSelfApproval(e.target.checked)}
-                className="h-4 w-4 rounded border-[#cbd5e1] text-[#3f76ff] disabled:opacity-50"
-              />
-            </label>
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-300">
+            <span className="font-semibold text-slate-700 dark:text-slate-200">Quy tắc nghiệm thu mặc định: </span>
+            Chủ dự án phê duyệt kết quả công việc trước khi chuyển sang Hoàn thành và không thể tự phê duyệt bài nộp của chính mình.
           </div>
 
           {canManagePolicy && (
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end pt-1">
               <button
                 type="submit"
                 disabled={saving}

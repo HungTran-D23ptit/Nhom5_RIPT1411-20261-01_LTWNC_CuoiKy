@@ -8,7 +8,6 @@ export function useStep(maxStep) {
 
     const setStep = useCallback(
         step => {
-            // Allow value to be a function so we have the same API as useState
             const newStep = step instanceof Function ? step(currentStep) : step
 
             if (newStep >= 1 && newStep <= maxStep) {

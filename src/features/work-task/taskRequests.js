@@ -41,7 +41,6 @@ export async function createTask(projectId, values, config) {
   return task;
 }
 
-// The form keeps the last acknowledged write so a retry resumes at the failed step.
 export async function saveTaskDraft({ projectId, base, values, permissions, canSetLabels, columns, onCommit }) {
   const creating = !base;
   let task = base;
@@ -72,7 +71,6 @@ export async function saveTaskDraft({ projectId, base, values, permissions, canS
     if (latest.version !== task.version) {
       throw { status: 409, detail: { code: 'TASK_VERSION_CONFLICT', currentVersion: latest.version } };
     }
-    // This endpoint replaces the array and currently has no expected version in its DTO.
     await setDependencies(projectId, task.id, values.dependsOnTaskIds);
     remember({ dependsOnTaskIds: values.dependsOnTaskIds, version: null });
     remember(await readTask(projectId, task.id));

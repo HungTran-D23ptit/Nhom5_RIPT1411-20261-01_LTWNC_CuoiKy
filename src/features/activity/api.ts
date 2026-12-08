@@ -2,7 +2,6 @@ import axios from 'utils/axios';
 import { unwrapData, type Paginated } from 'src/features/shared/types/api';
 import type { Activity, ActivityListParams } from './types';
 
-/** Drop empty strings/undefined so the BE validation pipe never sees blank enums. */
 export function compactParams<T extends object>(params: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ''),

@@ -1,4 +1,3 @@
-// Import Dependencies
 import { useLocation } from "react-router";
 import { useRef, useState } from "react";
 import {
@@ -7,13 +6,10 @@ import {
 } from "hooks";
 import SimpleBar from "simplebar-react";
 
-// Local Imports
 import { navigation } from "app/navigation";
 import { Group } from "./Group";
 import { Accordion } from "components/ui";
 import { isRouteActive } from "utils/isRouteActive";
-
-// ----------------------------------------------------------------------
 
 export function Menu() {
   const { pathname } = useLocation();

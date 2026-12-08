@@ -18,7 +18,6 @@ export type ActivityEntityType = (typeof ACTIVITY_ENTITY_TYPES)[number];
 export type ActivityMetadataValue = string | number | boolean | null;
 export type ActivityMetadata = Record<string, ActivityMetadataValue>;
 
-/** Mirrors activity-service `ActivityResponse`. */
 export interface Activity {
   id: string;
   eventId: string;
@@ -35,7 +34,6 @@ export interface Activity {
   recordedAt: string;
 }
 
-/** Filters accepted by `GET /api/activities/projects/:projectId`. */
 export interface ActivityQuery {
   action?: string;
   source?: ActivitySource;

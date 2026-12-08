@@ -14,7 +14,6 @@ const STATUS = {
   CANCELLED: { tone: 'neutral', text: 'Đã hủy' },
 };
 
-/** Mục 45 — Xin gia hạn; Owner duyệt/từ chối (`canDecide`, backend vẫn tự kiểm tra quyền). */
 export default function ExtensionSection({ projectId, taskId, userId, canDecide = false, canRequest = true, canCancel = true, memberName, isOpen, onToggle, adding, setAdding, onChanged }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);

@@ -1,9 +1,6 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { forwardRef } from "react";
 import clsx from "clsx";
-
-// ----------------------------------------------------------------------
 
 const Table = forwardRef((props, ref) => {
   const {

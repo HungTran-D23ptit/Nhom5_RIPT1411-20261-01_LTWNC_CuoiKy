@@ -1,9 +1,6 @@
-// Local Imports
 import Authorize from "assets/illustrations/authorize.svg?react";
 import { Page } from "components/shared/Page";
 import { useThemeContext } from "app/contexts/theme/context";
-
-// ----------------------------------------------------------------------
 
 export default function Error401() {
   const {

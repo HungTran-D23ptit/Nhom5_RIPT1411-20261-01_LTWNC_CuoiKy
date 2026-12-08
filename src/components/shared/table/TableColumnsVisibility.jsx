@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Popover,
   PopoverButton,
@@ -9,10 +8,7 @@ import { ViewColumnsIcon } from "@heroicons/react/24/outline";
 import { Fragment } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Button, Checkbox } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 export function TableColumnVisibility({ table, description, header }) {
   return (

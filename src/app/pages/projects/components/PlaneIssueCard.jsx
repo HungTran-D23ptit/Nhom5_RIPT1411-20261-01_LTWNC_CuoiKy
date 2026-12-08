@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import dayjs from 'dayjs';
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { CalendarDaysIcon, EllipsisHorizontalIcon } from '@heroicons/react/20/solid';
@@ -11,17 +12,22 @@ import PlaneAvatar from './PlaneAvatar';
 import { useProject } from '../context/ProjectContext';
 import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 
-/**
- * @param {object} props
- * @param {any} props.issue
- * @param {any} [props.badge]
- * @param {boolean} [props.canWrite]
- * @param {import('react').DragEventHandler<HTMLElement>} [props.onDragStart]
- * @param {import('react').DragEventHandler<HTMLElement>} [props.onDragEnd]
- * @param {() => void} [props.onMove]
- * @param {() => void} [props.onCheckMove]
- */
-export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd, onMove, onCheckMove }) {
+export const PlaneIssueCardView = memo(function PlaneIssueCardView({
+  issue,
+  badge,
+  canWrite,
+  isDraggable,
+  canCheckMove,
+  canMove,
+  onDragStart,
+  onDragStartCard,
+  onDragEnd,
+  onMove,
+  onMoveCard,
+  onCheckMove,
+  onCheckMoveCard,
+  boardContext,
+}) {
   const {
     members,
     columns,
@@ -36,7 +42,7 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
     checklistProgressByTask,
     hasProjectPermission,
     isProjectClosed,
-  } = useProject();
+  } = boardContext;
   const permissions = permissionsForTask?.(issue);
   const checkPerm = (perm) =>
     typeof hasProjectPermission === 'function' ? hasProjectPermission(perm) : true;
@@ -64,6 +70,11 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
       : 'text-slate-500 dark:text-slate-400';
   const checklist = checklistProgressByTask?.get(issue.id);
   const openIssue = () => setActiveModalIssue(issue);
+  const draggableEnabled = Boolean(onDragStart || (isDraggable && onDragStartCard)) && canUpdatePerm;
+  const handleDragStart = onDragStart ?? (isDraggable && onDragStartCard ? (event) => onDragStartCard(event, issue) : undefined);
+  const handleCheckMove = onCheckMove ?? (canCheckMove && onCheckMoveCard ? () => onCheckMoveCard(issue) : undefined);
+  const handleMove = onMove ?? (canMove && onMoveCard ? () => onMoveCard(issue) : undefined);
+
   const stateBadge = (
     <span title={stateTitle} className="inline-flex min-w-0 items-center gap-1 rounded px-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
       <PlaneStatusIcon stateGroup={stateGroup} className="size-3.5" />
@@ -79,12 +90,12 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
 
   return (
     <article
-      draggable={Boolean(onDragStart) && canUpdatePerm}
-      onDragStart={onDragStart}
+      draggable={draggableEnabled}
+      onDragStart={handleDragStart}
       onDragEnd={onDragEnd}
-      onPointerEnter={onCheckMove}
+      onPointerEnter={handleCheckMove}
       onClick={openIssue}
-      className={`group relative ${onDragStart && canUpdatePerm ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} rounded-xl border border-slate-200 bg-white p-3 shadow-2xs transition-shadow hover:border-slate-300 hover:shadow-sm dark:border-slate-800 dark:bg-[#131b2e] dark:hover:border-slate-700`}
+      className={`group relative ${draggableEnabled ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} rounded-xl border border-slate-200 bg-white p-3 shadow-2xs transition-shadow hover:border-slate-300 hover:shadow-sm dark:border-slate-800 dark:bg-[#131b2e] dark:hover:border-slate-700`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -94,12 +105,12 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
         <div className="flex shrink-0 items-center gap-1" onClick={(event) => event.stopPropagation()}>
           <CardWaitingBadges status={issue.status} badge={badge} memberName={(id) => members.find((member) => member.id === id)?.name || id} />
           <Menu>
-            <MenuButton onFocus={onCheckMove} aria-label={`Thao tác cho ${issue.key}`} className="grid size-6 cursor-pointer place-items-center rounded text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-slate-400 dark:hover:bg-slate-800">
+            <MenuButton onFocus={handleCheckMove} aria-label={`Thao tác cho ${issue.key}`} className="grid size-6 cursor-pointer place-items-center rounded text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-slate-400 dark:hover:bg-slate-800">
               <EllipsisHorizontalIcon className="size-4" />
             </MenuButton>
             <MenuItems anchor="bottom end" className="z-50 mt-1 w-32 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg dark:border-slate-700 dark:bg-[#131b2e] dark:text-slate-100">
               <MenuItem><button type="button" onClick={openIssue} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Xem chi tiết</button></MenuItem>
-              {onMove && canChangeStatus && <MenuItem><button type="button" onClick={onMove} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Di chuyển thẻ</button></MenuItem>}
+              {handleMove && canChangeStatus && <MenuItem><button type="button" onClick={handleMove} className="w-full cursor-pointer rounded px-2 py-1.5 text-left data-focus:bg-slate-100 dark:data-focus:bg-slate-800">Di chuyển thẻ</button></MenuItem>}
               {writable && canDeleteTasks && canDeletePerm && <MenuItem><button type="button" onClick={() => requestTaskDeletion([issue])} className="w-full cursor-pointer rounded px-2 py-1.5 text-left text-red-600 data-focus:bg-red-50 dark:text-red-400">Xóa công việc</button></MenuItem>}
             </MenuItems>
           </Menu>
@@ -151,4 +162,9 @@ export function PlaneIssueCard({ issue, badge, canWrite, onDragStart, onDragEnd,
       </div>
     </article>
   );
-}
+});
+
+export const PlaneIssueCard = memo(function PlaneIssueCard(props) {
+  const boardContext = useProject();
+  return <PlaneIssueCardView {...props} boardContext={boardContext} />;
+});

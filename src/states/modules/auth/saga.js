@@ -12,11 +12,9 @@ import {setLocation} from "../app";
 import {getNotification} from "../../../utils/helper";
 
 function* loadRouteData () {
-  //
 }
 
 function* handleActions () {
-  //
 }
 
 export default function* loadAuthSaga() {

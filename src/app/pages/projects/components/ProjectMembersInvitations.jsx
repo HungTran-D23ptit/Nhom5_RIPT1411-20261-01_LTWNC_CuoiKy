@@ -64,7 +64,6 @@ export default function ProjectMembersInvitations({ projectId, onLeftProject }) 
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRoleId, setInviteRoleId] = useState('');
-  const [inviteHours, setInviteHours] = useState(72);
   const [latestToken, setLatestToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -165,8 +164,8 @@ export default function ProjectMembersInvitations({ projectId, onLeftProject }) 
   const handleTransferOwnership = (member) => {
     const memberLabel = member.displayName || member.email || member.userId;
     setConfirmState({
-      title: 'Chuyển quyền Chủ dự án (Owner)',
-      description: `Chuyển quyền Chủ dự án (Owner) cho "${memberLabel}"? Bạn sẽ chuyển về vai trò Thành viên (Member).`,
+      title: 'Chuyển quyền Chủ dự án',
+      description: `Chuyển quyền Chủ dự án cho "${memberLabel}"? Bạn sẽ chuyển về vai trò Thành viên.`,
       confirmText: 'Chuyển quyền Owner',
       tone: 'warning',
       onConfirm: async () => {
@@ -213,7 +212,6 @@ export default function ProjectMembersInvitations({ projectId, onLeftProject }) 
       const res = await createProjectInvitationApi(projectId, {
         email: inviteEmail.trim(),
         projectRoleId: inviteRoleId || undefined,
-        expiresInHours: Number(inviteHours) || 72,
       });
       const created = res?.data?.data;
       if (created?.token) {
@@ -340,7 +338,7 @@ export default function ProjectMembersInvitations({ projectId, onLeftProject }) 
                   <div className="flex flex-wrap items-center gap-2">
                     {isOwner ? (
                       <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                        {m.roleName || 'Chủ dự án (Owner)'}
+                        {m.roleName || 'Chủ dự án'}
                       </span>
                     ) : (
                       <>
@@ -401,7 +399,7 @@ export default function ProjectMembersInvitations({ projectId, onLeftProject }) 
               Lời mời tham gia dự án ({invitations.length})
             </h3>
             <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-0.5">
-              Các lời mời quá hạn được tự động chuyển sang trạng thái EXPIRED khi tải danh sách
+              Các lời mời quá hạn được tự động chuyển sang trạng thái Hết hạn khi tải danh sách
             </p>
           </div>
 
@@ -538,35 +536,25 @@ export default function ProjectMembersInvitations({ projectId, onLeftProject }) 
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold block mb-1">Vai trò trong dự án</label>
-                <PlaneDropdown
-                  value={inviteRoleId}
-                  onChange={setInviteRoleId}
-                  variant="select"
-                  showSearch={false}
-                  dropdownWidth="w-full min-w-[180px]"
-                  triggerClassName="h-9 py-1.5 rounded-lg"
-                  placeholder="Chọn vai trò"
-                  options={assignableRoles.map((r) => ({
-                    value: r._id,
-                    label: r.name,
-                    badge: r.code,
-                  }))}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold block mb-1">Hiệu lực (giờ)</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={720}
-                  value={inviteHours}
-                  onChange={(e) => setInviteHours(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#131b2e] px-3 text-xs"
-                />
-              </div>
+            <div>
+              <label className="text-xs font-semibold block mb-1">Vai trò trong dự án</label>
+              <PlaneDropdown
+                value={inviteRoleId}
+                onChange={setInviteRoleId}
+                variant="select"
+                showSearch={false}
+                dropdownWidth="w-full"
+                triggerClassName="h-9 py-1.5 rounded-lg"
+                placeholder="Chọn vai trò"
+                options={assignableRoles.map((r) => ({
+                  value: r._id,
+                  label: r.name,
+                  badge: r.code,
+                }))}
+              />
+              <p className="mt-1.5 text-[11px] text-[#64748b] dark:text-[#94a3b8]">
+                Lời mời có hiệu lực trong 72 giờ và có thể gửi lại bất kỳ lúc nào.
+              </p>
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-[#e2e8f0] dark:border-[#1e293b]">

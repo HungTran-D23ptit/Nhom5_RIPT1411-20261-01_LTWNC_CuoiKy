@@ -9,7 +9,6 @@ import type {
   UnreadCountResponse,
 } from './types';
 
-/** Drop empty strings/undefined so the BE validation pipe never sees blank values. */
 export function compactParams<T extends object>(params: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== ''),

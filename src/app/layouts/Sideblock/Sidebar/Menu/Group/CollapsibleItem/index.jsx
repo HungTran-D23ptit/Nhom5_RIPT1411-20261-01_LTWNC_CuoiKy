@@ -1,15 +1,11 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { ChevronRightIcon, ChevronLeftIcon } from "@heroicons/react/24/outline";
 import clsx from "clsx";
 import { useTranslation } from "react-i18next";
 
-// Local Imports
 import { AccordionButton, AccordionItem, AccordionPanel } from "components/ui";
 import { MenuItem } from "./MenuItem";
 import { useLocaleContext } from "app/contexts/locale/context";
-
-// ----------------------------------------------------------------------
 
 export function CollapsibleItem({ data }) {
   const { path, transKey, Icon, childs } = data;

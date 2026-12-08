@@ -56,7 +56,6 @@ export class Flatpickr extends Component {
 
     options = mergeHooks(options, this.props);
 
-    // Add prev ones too so we can compare against them later
     prevOptions = mergeHooks(prevOptions, prevProps);
 
     const optionsKeys = Object.getOwnPropertyNames(options);
@@ -65,7 +64,6 @@ export class Flatpickr extends Component {
       let value = options[key];
 
       if (value !== prevOptions[key]) {
-        // Hook handlers must be set as an array
         if (hooks.indexOf(key) !== -1 && !Array.isArray(value)) {
           value = [value];
         }
@@ -107,7 +105,6 @@ export class Flatpickr extends Component {
       ...this.props.options,
     };
 
-    // Add prop hooks to options
     options = mergeHooks(options, this.props);
 
     this.flatpickr = flatpickr(this.node, options);
@@ -141,7 +138,6 @@ export class Flatpickr extends Component {
     const { options, defaultValue, value, children, render, ...props } =
       this.props;
 
-    // Don't pass hooks and callbacks to dom node
     hooks.forEach((hook) => {
       delete props[hook];
     });

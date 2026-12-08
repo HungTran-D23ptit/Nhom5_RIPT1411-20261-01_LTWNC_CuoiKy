@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { assignProjectTaskApi } from 'api/board.api';
 import { getProjectMembersApi } from 'api/workspace.api';
+import { PlaneDropdown } from 'app/pages/projects/components/PlaneDropdown';
 import { errorCode, errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
 import { unwrapData } from 'src/features/shared/types/api';
 import { assigneeIds, eligibleAssignees, taskPermissions } from './taskFields';
@@ -8,6 +10,7 @@ import { readTask } from './taskRequests';
 import { buttonClass, inputClass, primaryClass } from './TaskDependencies';
 
 export function TaskAssignment({ projectId, task, project, onSaved, onCancel, onBusyChange }) {
+  const personSelectId = useId();
   const [base, setBase] = useState(task);
   const [person, setPerson] = useState(project.role === 'MEMBER' ? project.currentUser.id : '');
   const [reason, setReason] = useState('');
@@ -62,11 +65,14 @@ export function TaskAssignment({ projectId, task, project, onSaved, onCancel, on
         const saved = unwrapData((await assignProjectTaskApi(projectId, task.id, {
           version: base.version, assigneeId: person, ...(reason.trim() && { reason: reason.trim() }),
         })).data);
+        toast.success('Đã cập nhật người phụ trách');
         onSaved(saved);
       } catch (failure) {
         const status = errorStatus(failure);
         const code = errorCode(failure);
-        setError(kanbanErrorMessage(failure, 'Bạn hoặc người nhận hiện không đủ quyền để phân công công việc này.'));
+        const msg = kanbanErrorMessage(failure, 'Bạn hoặc người nhận hiện không đủ quyền để phân công công việc này.');
+        setError(msg);
+        toast.error(msg);
         if (status === 403 || status === 404) {
           setAttempt((value) => value + 1);
           project.reloadTaskAccess();
@@ -79,24 +85,41 @@ export function TaskAssignment({ projectId, task, project, onSaved, onCancel, on
     });
   };
 
-  return <form onSubmit={submit} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700" aria-label="Phân công công việc">
-    <h3 className="font-semibold">{project.role === 'MEMBER' ? 'Tự nhận công việc' : old.length ? 'Chuyển người phụ trách' : 'Giao việc'}</h3>
-    <p className="text-sm">Đang phụ trách: {old.map(name).join(', ') || 'Chưa giao'}</p>
-    {assign && members?.attempt !== attempt && <p role="status" className="text-sm">Đang tải thành viên dự án…</p>}
-    {assign && members?.attempt === attempt && members.error && <p role="alert" className="text-sm text-red-600">Không tải được thành viên dự án. <button type="button" className="underline" onClick={() => setAttempt(attempt + 1)}>Thử lại</button></p>}
-    {assign && <label className="block space-y-1 text-sm">Người nhận
-      <select className={inputClass} value={person} disabled={pending || reload || !options.length} onChange={(event) => setPerson(event.target.value)}>
-        <option value="">Chọn thành viên</option>
-        {options.map((member) => <option key={member.id} value={member.id}>{member.name}{member.email && member.email !== member.name ? ` · ${member.email}` : ''}</option>)}
-      </select>
-    </label>}
-    {claim && <p className="text-sm">Người nhận: {project.currentUser.name || name(person)}</p>}
-    <label className="block space-y-1 text-sm">Lý do (không bắt buộc)
-      <textarea className={inputClass} value={reason} maxLength={1000} rows={2} disabled={pending || (!assign && !claim)} onChange={(event) => setReason(event.target.value)} />
+  return <form onSubmit={submit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-700 dark:bg-slate-900" aria-label="Phân công công việc">
+    <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">{project.role === 'MEMBER' ? 'Tự nhận công việc' : old.length ? 'Chuyển người phụ trách' : 'Giao việc'}</h3>
+    <p className="text-xs text-slate-500 dark:text-slate-400">Đang phụ trách: <span className="font-medium text-slate-700 dark:text-slate-200">{old.map(name).join(', ') || 'Chưa giao'}</span></p>
+    {assign && members?.attempt !== attempt && <p role="status" className="text-xs text-slate-500">Đang tải thành viên dự án…</p>}
+    {assign && members?.attempt === attempt && members.error && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">Không tải được thành viên dự án. <button type="button" className="underline" onClick={() => setAttempt(attempt + 1)}>Thử lại</button></p>}
+    {assign && <div className="block space-y-1 text-xs">
+      <label htmlFor={personSelectId} className="block font-medium text-slate-600 dark:text-slate-300">Người nhận</label>
+      <PlaneDropdown
+        id={personSelectId}
+        value={person}
+        onChange={setPerson}
+        variant="select"
+        showSearch={options.length > 5}
+        searchPlaceholder="Tìm thành viên..."
+        disabled={pending || reload || !options.length}
+        placeholder="Chọn thành viên"
+        dropdownWidth="w-full"
+        triggerClassName="h-9 py-1.5 rounded-lg"
+        options={[
+          { value: '', label: 'Chọn thành viên' },
+          ...options.map((member) => ({
+            value: member.id,
+            label: member.name,
+            sublabel: member.email && member.email !== member.name ? member.email : undefined,
+          })),
+        ]}
+      />
+    </div>}
+    {claim && <p className="text-xs font-medium text-slate-700 dark:text-slate-200">Người nhận: {project.currentUser.name || name(person)}</p>}
+    <label className="block space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">Lý do (không bắt buộc)
+      <textarea className={inputClass} value={reason} maxLength={1000} rows={2} placeholder="Nhập lý do phân công..." disabled={pending || (!assign && !claim)} onChange={(event) => setReason(event.target.value)} />
     </label>
-    {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+    {error && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
     {reload && !latest && <button type="button" disabled={pending} className={buttonClass} onClick={() => run(load)}>Tải lại công việc</button>}
-    {latest && <div className="space-y-2 rounded-lg border border-amber-300 p-3 text-sm">
+    {latest && <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50/70 p-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
       <p>Phiên bản {latest.version} đang giao cho {assigneeIds(latest).map(name).join(', ') || 'chưa có người phụ trách'}. Hãy kiểm tra lại trước khi gửi.</p>
       <button type="button" className={buttonClass} disabled={pending} onClick={() => {
         setBase(latest); setLatest(null); setReload(false); setError('');

@@ -1,4 +1,3 @@
-// Import Dependencies
 import { FilePond as BaseFilePond, registerPlugin } from "react-filepond";
 import FilePondPluginImagePreview from "filepond-plugin-image-preview";
 import { forwardRef } from "react";
@@ -13,8 +12,6 @@ import {
   insertStylesToHead,
   makeStyleTag,
 } from "utils/dom/injectStylesToHead";
-
-// ----------------------------------------------------------------------
 
 registerPlugin(FilePondPluginImagePreview);
 

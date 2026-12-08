@@ -1,8 +1,6 @@
-// Import Dependencies
 import { forwardRef } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Box } from "components/ui";
 
 import { AccordionItemContextProvider } from "./AccordionItem.context";

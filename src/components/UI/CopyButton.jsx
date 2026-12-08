@@ -1,10 +1,6 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 
-// Local Import
 import { useClipboard } from "hooks";
-
-// ----------------------------------------------------------------------
 
 const CopyButton = ({ timeout, value, children, ...rest }) => {
   const clipboard = useClipboard({ timeout });

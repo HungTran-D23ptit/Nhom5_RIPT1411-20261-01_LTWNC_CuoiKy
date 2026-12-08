@@ -8,7 +8,6 @@ export interface ModalProps {
   title: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
-  /** `drawer` slides from the right on desktop and is full-screen on mobile. */
   variant?: 'dialog' | 'drawer';
   size?: 'md' | 'lg';
 }

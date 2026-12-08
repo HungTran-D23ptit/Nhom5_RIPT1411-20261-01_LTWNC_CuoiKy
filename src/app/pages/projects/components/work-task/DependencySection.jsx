@@ -24,10 +24,6 @@ function TaskLine({ title, status, children }) {
   );
 }
 
-/**
- * Mục 41–42 — Quan hệ phụ thuộc, hiển thị theo kiểu "Relations" của Plane:
- * nhóm "Bị chặn bởi" (task tiền đề) và "Đang chặn" (task chờ task này).
- */
 export default function DependencySection({ projectId, taskId, taskOptions = [], isOpen, onToggle, adding, setAdding, onChanged }) {
   const [view, setView] = useState(null);
   const [loading, setLoading] = useState(true);

@@ -1,13 +1,9 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { forwardRef } from "react";
 import clsx from 'clsx'
 
-// Local Imports
 import { Box } from "components/ui";
 import { useThemeContext } from "app/contexts/theme/context";
-
-// -------------------------------------------------------------
 
 const Card = forwardRef((props, ref) => {
   const { cardSkin } = useThemeContext();

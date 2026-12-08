@@ -98,15 +98,13 @@ export default function ModalUserForm({
       if (isEditing) {
         const userId = record.id || record._id;
         await updateUser(userId, payload);
-        toast.success(`Đã cập nhật tài khoản và phân quyền cho ${name.trim()}`);
       } else {
         await createUser(payload);
-        toast.success(`Đã tạo tài khoản ${name.trim()}`);
       }
       onSuccess?.();
       onClose?.();
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Lưu thông tin người dùng thất bại');
+    } catch {
+      return;
     } finally {
       setSaving(false);
     }

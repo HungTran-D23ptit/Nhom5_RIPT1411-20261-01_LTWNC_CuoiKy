@@ -4,7 +4,6 @@ import { buttonClass, formatDateTime, inputClass } from './format';
 import { Badge, EmptyText, InlineError, WidgetSection } from './ui';
 import { CheckIcon, PlusIcon } from './icons';
 
-/** Mục 44 — Blocker thủ công: báo, xem, giải quyết. */
 export default function BlockerSection({ projectId, taskId, memberName, isOpen, onToggle, adding, setAdding, onChanged }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);

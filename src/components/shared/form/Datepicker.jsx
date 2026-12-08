@@ -1,5 +1,3 @@
-/* eslint-disable no-unused-vars */
-// Import Dependencies
 import { CalendarIcon } from "@heroicons/react/24/solid";
 import clsx from "clsx";
 import {
@@ -12,7 +10,6 @@ import {
 
 import flatpickrCSS from "flatpickr/dist/themes/light.css?inline";
 
-// Local Imports
 import { Input } from "components/ui";
 import { useLocaleContext } from "app/contexts/locale/context";
 import { useMergedRef } from "hooks";
@@ -23,8 +20,6 @@ import {
   insertStylesToHead,
   makeStyleTag,
 } from "utils/dom/injectStylesToHead";
-
-// ----------------------------------------------------------------------
 
 const styles = `@layer vendor {
   ${flatpickrCSS}
@@ -57,7 +52,7 @@ const DatePicker = forwardRef(
           const loadedLocale = await load();
           setLocaleData(loadedLocale);
         } else {
-          setLocaleData(null); // Fallback if no locale is found
+          setLocaleData(null);
         }
       };
 

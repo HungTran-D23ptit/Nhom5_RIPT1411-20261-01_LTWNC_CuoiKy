@@ -1,13 +1,9 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { NavLink } from "react-router";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
 import clsx from "clsx";
 
-// Local Imports
 import { useLocaleContext } from "app/contexts/locale/context";
-
-// ----------------------------------------------------------------------
 
 function Breadcrumbs({ items = [], className, ...rest }) {
   const { isRtl } = useLocaleContext();

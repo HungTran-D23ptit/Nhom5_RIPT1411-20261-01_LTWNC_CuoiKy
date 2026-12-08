@@ -1,9 +1,7 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { useMemo, useState } from "react";
 import SimpleBar from "simplebar-react";
 
-// Local Imports
 import { isRouteActive } from "utils/isRouteActive";
 import {
   useDataScrollOverflow,
@@ -20,12 +18,9 @@ import {
   NAV_TYPE_ITEM,
 } from "constants/app.constant";
 
-// ----------------------------------------------------------------------
-
 export function Menu({ nav, pathname }) {
   const initialActivePath = useMemo(() => {
     return nav.find((item) => isRouteActive(item.path, pathname))?.path;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const { ref, recalculate } = useDataScrollOverflow();

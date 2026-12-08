@@ -1,4 +1,3 @@
-/* Vendors Styles */
 @import "./vendors/simplebar.css";
 @import "./vendors/datepicker.css";
 @import "./vendors/quill.css";
@@ -6,7 +5,6 @@
 @import "./vendors/sonner.css";
 @import "./vendors/apexchart.css";
 
-/* Forms Styles */
 @import "./forms/input.css";
 @import "./forms/select.css";
 @import "./forms/range.css";
@@ -15,7 +13,6 @@
 @import "./forms/switch.css";
 @import "./forms/swap.css";
 
-/* Components Styles */
 @import "./components/steps.css";
 @import "./components/timeline.css";
 @import "./components/pagination.css";

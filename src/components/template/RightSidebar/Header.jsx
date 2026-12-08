@@ -1,13 +1,9 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import dayjs from "dayjs";                  
 import { CalendarIcon, XMarkIcon } from "@heroicons/react/24/outline";
 
-// Local Imports
 import { Button } from "components/ui";
 import { useLocaleContext } from "app/contexts/locale/context";
-
-// ----------------------------------------------------------------------
 
 export function Header({ close }) {
   const { locale } = useLocaleContext();

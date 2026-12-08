@@ -1,23 +1,13 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { forwardRef, useEffect, useMemo, useRef } from "react";
 import clsx from "clsx";
 import { ChevronDownIcon } from "@heroicons/react/20/solid";
 import invariant from "tiny-invariant";
 
-// Local Imports
 import { mergeRefs, useId } from "hooks";
 import { InputErrorMsg } from "./InputErrorMsg";
 import { useThemeContext } from "app/contexts/theme/context";
 
-// ----------------------------------------------------------------------
-
-/**
- * Finds the nearest parent element with a non-transparent background color.
- *
- * @param {HTMLElement} element - The starting element to check.
- * @returns {string|null} - The background color of the nearest parent or `null` if none is found.
- */
 function findNearestBackgroundColor(element) {
   if (!(element instanceof HTMLElement)) {
     throw new TypeError("The input must be an HTMLElement.");
@@ -28,7 +18,6 @@ function findNearestBackgroundColor(element) {
   while (current && current !== document.documentElement) {
     const bgColor = window.getComputedStyle(current).backgroundColor;
 
-    // Check if background color is not transparent or unset
     if (
       bgColor &&
       bgColor !== "rgba(0, 0, 0, 0)" &&
@@ -37,10 +26,10 @@ function findNearestBackgroundColor(element) {
       return bgColor;
     }
 
-    current = current.parentElement; // Move to the parent
+    current = current.parentElement;
   }
 
-  return null; // No parent with a background color found
+  return null;
 }
 
 const Select = forwardRef((props, ref) => {

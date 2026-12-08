@@ -3,29 +3,19 @@ import { useAuthContext } from 'app/contexts/auth/context';
 import BlockerSection from './work-task/BlockerSection';
 import DependencySection from './work-task/DependencySection';
 import ExtensionSection from './work-task/ExtensionSection';
-import TimeTrackingSection from './work-task/TimeTrackingSection';
 import { currentUserId } from './work-task/format';
-import { BlockerIcon, CalendarIcon, ClockIcon, LinkIcon } from './work-task/icons';
+import { BlockerIcon, CalendarIcon, LinkIcon } from './work-task/icons';
 
 const TOOLBAR = [
-  { key: 'time', label: 'Bấm giờ', Icon: ClockIcon },
-  { key: 'dependencies', label: 'Tiền đề', Icon: LinkIcon, adds: true },
-  { key: 'blockers', label: 'Blocker', Icon: BlockerIcon, adds: true },
-  { key: 'extensions', label: 'Gia hạn', Icon: CalendarIcon, adds: true },
+  { key: 'dependencies', label: 'Tiền đề', Icon: LinkIcon },
+  { key: 'blockers', label: 'Blocker', Icon: BlockerIcon },
+  { key: 'extensions', label: 'Gia hạn', Icon: CalendarIcon },
 ];
 
-/**
- * Tab "Theo dõi" trong chi tiết task (mục 40–45), bố cục theo widget của Plane:
- * thanh công cụ nhanh + các khối thu gọn (Thời gian, Phụ thuộc, Blocker, Gia hạn).
- * Gắn trong PlanePeekOverview: <WorkTaskPanel projectId={projectId} taskId={taskId} />
- *
- * Props tùy chọn: members [{ id, name }], taskOptions [{ id, title, key? }],
- * canDecideExtensions (Owner), onChanged (làm mới nhãn trên thẻ Kanban).
- */
 export default function WorkTaskPanel({ projectId, taskId, members = [], taskOptions = [], canDecideExtensions = false, onChanged }) {
   const { user } = useAuthContext();
   const userId = currentUserId(user);
-  const [open, setOpen] = useState({ time: true, dependencies: true, blockers: true, extensions: true });
+  const [open, setOpen] = useState({ dependencies: true, blockers: true, extensions: true });
   const [adding, setAdding] = useState(null);
 
   const names = useMemo(() => new Map(members.map((m) => [m.id, m.name])), [members]);
@@ -48,7 +38,7 @@ export default function WorkTaskPanel({ projectId, taskId, members = [], taskOpt
     return (
       <div className="rounded-lg border border-dashed border-[#e2e8f0] px-4 py-6 text-center dark:border-[#1e293b]">
         <p className="text-xs font-medium text-[#0f172a] dark:text-[#f8fafc]">Chưa có dữ liệu theo dõi</p>
-        <p className="mt-1 text-xs text-[#94a3b8]">Lưu task lên hệ thống để dùng bấm giờ, phụ thuộc, blocker và gia hạn.</p>
+        <p className="mt-1 text-xs text-[#94a3b8]">Lưu task lên hệ thống để dùng phụ thuộc, blocker và gia hạn.</p>
       </div>
     );
   }
@@ -60,7 +50,7 @@ export default function WorkTaskPanel({ projectId, taskId, members = [], taskOpt
           <button
             key={item.key}
             type="button"
-            onClick={() => (item.adds ? startAdding(item.key) : setOpen((o) => ({ ...o, time: true })))}
+            onClick={() => startAdding(item.key)}
             className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-[#475569] transition-colors hover:bg-white hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] dark:hover:text-[#f8fafc]"
           >
             <item.Icon className="size-3.5 text-[#94a3b8]" />
@@ -70,15 +60,6 @@ export default function WorkTaskPanel({ projectId, taskId, members = [], taskOpt
       </div>
 
       <div className="flex flex-col">
-        <TimeTrackingSection
-          projectId={projectId}
-          taskId={taskId}
-          userId={userId}
-          memberName={memberName}
-          isOpen={open.time}
-          onToggle={() => toggle('time')}
-          onChanged={changed}
-        />
         <DependencySection projectId={projectId} taskId={taskId} taskOptions={taskOptions} onChanged={changed} {...addingProps('dependencies')} />
         <BlockerSection projectId={projectId} taskId={taskId} memberName={memberName} onChanged={changed} {...addingProps('blockers')} />
         <ExtensionSection

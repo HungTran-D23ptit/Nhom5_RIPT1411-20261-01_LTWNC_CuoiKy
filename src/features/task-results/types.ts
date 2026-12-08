@@ -1,6 +1,5 @@
 import type { PageParams } from 'src/features/shared/types/api';
 
-/** Mirrors board-service `task-results/schemas/task-result.schema.ts`. */
 export const TASK_RESULT_STATUSES = ['PENDING', 'APPROVED', 'CHANGES_REQUESTED'] as const;
 export type TaskResultStatus = (typeof TASK_RESULT_STATUSES)[number];
 
@@ -49,7 +48,6 @@ export interface TaskResult {
   updatedAt: string;
 }
 
-/** Filters accepted by `GET .../tasks/:taskId/results` (TaskResultQueryDto). */
 export interface TaskResultQuery {
   status?: TaskResultStatus;
 }

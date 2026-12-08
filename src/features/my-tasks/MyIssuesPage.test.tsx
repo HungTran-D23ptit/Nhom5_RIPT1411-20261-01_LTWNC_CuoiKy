@@ -53,7 +53,8 @@ it('applies project and text filters, then opens the task in its own project', a
   </MemoryRouter>);
 
   await screen.findByRole('link', { name: /Đọc báo cáo/ });
-  await user.selectOptions(screen.getByLabelText('Lọc dự án'), 'p2');
+  await user.click(screen.getByLabelText('Lọc dự án'));
+  await user.click(screen.getByRole('option', { name: /Dự án B/ }));
   await user.type(screen.getByRole('searchbox'), 'TASK');
   await waitFor(() => expect(loadProject.mock.lastCall?.[1].get('q')).toBe('TASK'));
   expect(loadProject.mock.lastCall?.[0]).toBe('p2');

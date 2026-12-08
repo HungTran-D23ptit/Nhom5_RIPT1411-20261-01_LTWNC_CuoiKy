@@ -3,11 +3,9 @@ import {
 } from "redux-saga/effects";
 
 function* loadRouteData () {
-  //
 }
 
 function* handleActions () {
-  //
 }
 
 export default function* appSaga() {

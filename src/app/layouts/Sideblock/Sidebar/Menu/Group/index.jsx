@@ -1,17 +1,13 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { useTranslation } from "react-i18next";
 import clsx from "clsx";
 
-// Local Imports
 import { Collapse } from "components/ui";
 import { NAV_TYPE_COLLAPSE, NAV_TYPE_ITEM } from "constants/app.constant";
 import { useDisclosure } from "hooks";
 import { CollapsibleItem } from "./CollapsibleItem";
 import { MenuItem } from "./MenuItem";
 import { useThemeContext } from "app/contexts/theme/context";
-
-// ----------------------------------------------------------------------
 
 export function Group({ data }) {
   const [isOpened, { toggle }] = useDisclosure(true);

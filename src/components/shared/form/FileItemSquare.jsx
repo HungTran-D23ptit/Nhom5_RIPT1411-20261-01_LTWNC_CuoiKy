@@ -1,11 +1,7 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { XMarkIcon, DocumentTextIcon } from "@heroicons/react/24/solid";
 
-// Local Imports
 import { Button } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 export function FileItemSquare({ file, handleRemove, ...rest }) {
   const { type, name } = file;

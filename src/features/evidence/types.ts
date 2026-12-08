@@ -1,6 +1,5 @@
 import type { PageParams } from 'src/features/shared/types/api';
 
-/** Mirrors board-service `requirements-evidence/schemas/evidence.schema.ts`. */
 export const EVIDENCE_STATUSES = ['SUBMITTED', 'NEEDS_SUPPLEMENT', 'APPROVED', 'WITHDRAWN', 'REPLACED'] as const;
 export type EvidenceStatus = (typeof EVIDENCE_STATUSES)[number];
 
@@ -49,7 +48,6 @@ export interface Evidence {
   updatedAt: string;
 }
 
-/** Filters accepted by `GET /work/projects/:projectId/evidence` (EvidenceQueryDto). */
 export interface EvidenceQuery {
   status?: EvidenceStatus;
   type?: EvidenceType;
@@ -62,7 +60,6 @@ export interface EvidenceQuery {
 
 export type EvidenceListParams = EvidenceQuery & PageParams;
 
-/** UI filter state: server filters + client-side text search (BE has no `q`). */
 export interface EvidenceFilterState {
   search: string;
   status: EvidenceStatus | '';
@@ -91,10 +88,8 @@ export interface SubmitLinkEvidenceBody extends EvidenceMetaBody {
   url: string;
 }
 
-/** Discriminated union: the `kind` decides endpoint and encoding (multipart vs JSON). */
 export type SubmitEvidenceBody = SubmitFileEvidenceBody | SubmitLinkEvidenceBody;
 
-/** EvidenceUpdateDto: at least one field; never both `file` and `url`. */
 export interface UpdateEvidenceBody {
   title?: string;
   description?: string;

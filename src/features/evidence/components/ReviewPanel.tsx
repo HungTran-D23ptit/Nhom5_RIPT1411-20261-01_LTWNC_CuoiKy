@@ -13,7 +13,6 @@ export interface ReviewPanelProps {
 
 export const REVIEW_DISCLAIMER = 'Xác nhận minh chứng không tự động hoàn thành task.';
 
-/** Rendered only for the project Owner (wrapped in RoleGate by the drawer). */
 export function ReviewPanel({ projectId, evidence, onReviewed }: ReviewPanelProps) {
   const [comment, setComment] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);

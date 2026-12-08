@@ -22,7 +22,7 @@ export const projects = {
       id: 'projects.list',
       path: '/projects/list',
       type: NAV_TYPE_ITEM,
-      title: 'Dạng bảng (List)',
+      title: 'Dạng bảng',
       transKey: 'nav.projects.list',
       Icon: TableCellsIcon,
     },

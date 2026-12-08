@@ -40,7 +40,6 @@ function findElementAncestor(element, selector) {
     return _element;
 }
 
-/** Validates that target element is on the same level as sibling, used to filter out children that have the same sibling selector */
 function onSameLevel(
     target,
     sibling,
@@ -51,21 +50,6 @@ function onSameLevel(
     );
 }
 
-/**
- * Creates a scoped keydown handler for navigating or interacting with elements
- * within a specified parent container based on keyboard input.
- *
- * @param {Object} options - Configuration options for the keydown handler.
- * @param {string} options.parentSelector - The CSS selector for the parent container.
- * @param {string} options.siblingSelector - The CSS selector for sibling elements to navigate between.
- * @param {function} options.onKeyDown - A callback function that will be called for every keydown event.
- * @param {boolean} [options.loop=true] - Whether navigation should loop around when reaching the first or last element.
- * @param {boolean} [options.activateOnFocus=false] - Whether to activate elements (e.g., simulate a click) when they are focused.
- * @param {string} [options.dir=document.documentElement.dir] - The text direction ('ltr' or 'rtl') to determine navigation behavior.
- * @param {string} [options.orientation] - The navigation orientation ('horizontal', 'vertical').
- * 
- * @returns {function(KeyboardEvent): void} A keydown event handler function.
- */
 export function createScopedKeydownHandler({
     parentSelector,
     siblingSelector,

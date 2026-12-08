@@ -1,9 +1,3 @@
-/**
- * End-to-end smoke for Evidence #48–51 through the API Gateway.
- * Seeds a project for admin@ / member@, then exercises list/submit/edit/withdraw/replace/review.
- *
- * Usage: node scripts/evidence-e2e.mjs
- */
 import { createRequire } from 'node:module';
 const require = createRequire(
   new URL('../../../BE/group-work-backend/board-service/package.json', import.meta.url),
@@ -85,7 +79,6 @@ async function seed(ownerId, memberId) {
     { upsert: true },
   );
 
-  // Ensure a default kanban board so task creation can place a card.
   await work.collection('project_kanban').updateOne(
     { projectId: pid },
     {
@@ -140,11 +133,9 @@ async function main() {
   const taskId = task.json?.id || task.json?._id || task.json?.data?.id;
   if (!taskId) throw new Error(`task create failed: ${task.text}`);
 
-  // #48 list (empty)
   const empty = await api(member.token, 'GET', `/api/work/projects/${projectId}/evidence?page=1&limit=20`);
   log(empty.status, 'list empty', empty.json);
 
-  // #49 submit link (member)
   const submitted = await api(member.token, 'POST', `/api/work/projects/${projectId}/evidence/link`, {
     title: 'Biên bản họp sprint',
     description: 'Link Google Drive',
@@ -156,38 +147,32 @@ async function main() {
   const evidenceId = submitted.json?.id;
   if (!evidenceId) throw new Error('submit failed');
 
-  // #48 list + filter
   const listed = await api(member.token, 'GET', `/api/work/projects/${projectId}/evidence?status=SUBMITTED&taskId=${taskId}`);
   log(listed.status, 'list filtered', listed.json);
 
-  // #50 update while SUBMITTED
   const updated = await api(member.token, 'PATCH', `/api/work/projects/${projectId}/evidence/${evidenceId}`, {
     title: 'Biên bản họp sprint (bản sửa)',
     description: 'Đã bổ sung chữ ký',
   });
   log(updated.status, 'update', updated.json);
 
-  // #51 Owner needs supplement
   const needs = await api(owner.token, 'POST', `/api/work/projects/${projectId}/evidence/${evidenceId}/reviews`, {
     decision: 'NEEDS_SUPPLEMENT',
     comment: 'Thiếu chữ ký của Owner dự án',
   });
   log(needs.status, 'needs supplement', needs.json);
 
-  // Member edits after supplement request
   const resubmit = await api(member.token, 'PATCH', `/api/work/projects/${projectId}/evidence/${evidenceId}`, {
     description: 'Đã có đủ chữ ký Owner',
   });
   log(resubmit.status, 'resubmit after supplement', resubmit.json);
 
-  // #51 Owner approves
   const approved = await api(owner.token, 'POST', `/api/work/projects/${projectId}/evidence/${evidenceId}/reviews`, {
     decision: 'APPROVED',
     comment: 'Đạt. Xác nhận minh chứng không hoàn thành task.',
   });
   log(approved.status, 'approve', approved.json);
 
-  // #50 replace approved
   const replaced = await api(member.token, 'POST', `/api/work/projects/${projectId}/evidence/${evidenceId}/replacements`, {
     title: 'Biên bản họp sprint (thay thế)',
     description: 'Bản cuối',
@@ -196,7 +181,6 @@ async function main() {
   log(replaced.status, 'replace', replaced.json);
   const replacementId = replaced.json?.id;
 
-  // withdraw a fresh submission
   const other = await api(member.token, 'POST', `/api/work/projects/${projectId}/evidence/link`, {
     title: 'Minh chứng sẽ rút',
     url: 'https://example.com/withdraw.pdf',
@@ -210,13 +194,11 @@ async function main() {
   );
   log(withdrawn.status, 'withdraw', withdrawn.json);
 
-  // Viewer-like: member cannot review
   const forbidden = await api(member.token, 'POST', `/api/work/projects/${projectId}/evidence/${replacementId}/reviews`, {
     decision: 'APPROVED',
   });
   log(forbidden.status, 'member review forbidden', forbidden.json);
 
-  // Detail + history
   const detail = await api(owner.token, 'GET', `/api/work/projects/${projectId}/evidence/${evidenceId}`);
   log(detail.status, 'detail/history', {
     status: detail.json?.status,

@@ -1,16 +1,12 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { Children, forwardRef, useMemo } from "react";
 import clsx from "clsx";
 
-// Local Imports
 import { setThisClass } from "utils/setThisClass";
 import { COLORS } from "constants/app.constant";
 import { getPathStyles } from "./getPathStyles";
 import { useThemeContext } from "app/contexts/theme/context";
 import { randomId } from "utils/randomId";
-
-// ----------------------------------------------------------------------
 
 const Circlebar = forwardRef((props, ref) => {
   const {

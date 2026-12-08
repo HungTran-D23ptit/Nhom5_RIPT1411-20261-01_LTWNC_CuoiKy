@@ -1,11 +1,7 @@
-// Import Dependencies
 import { Navigate, useLocation, useOutlet } from "react-router";
 
-// Local Imports
 import { useAuthContext } from "app/contexts/auth/context";
 import { GHOST_ENTRY_PATH, REDIRECT_URL_KEY } from "../constants/app.constant";
-
-// ----------------------------------------------------------------------
 
 export default function AuthGuard() {
   const outlet = useOutlet();

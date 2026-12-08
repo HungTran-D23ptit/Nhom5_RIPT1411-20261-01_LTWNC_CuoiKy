@@ -1,12 +1,8 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { forwardRef } from "react";
 import clsx from "clsx";
 
-// Local Imports
 import { useDataScrollOverflow, mergeRefs } from "hooks";
-
-// ----------------------------------------------------------------------
 
 const ScrollShadow = forwardRef((props, ref) => {
   const {

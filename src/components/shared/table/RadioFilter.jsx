@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Combobox,
   ComboboxInput,
@@ -10,17 +9,13 @@ import clsx from "clsx";
 import { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Badge, Button, Input, Radio } from "components/ui";
 import { useBreakpointsContext } from "app/contexts/breakpoint/context";
 import { useFuse } from "hooks";
 import { ResponsiveFilter } from "./ResponsiveFilter";
 import { compareArrays } from "utils/compareArrays";
 
-// ----------------------------------------------------------------------
-
 export function RadioFilter({ column, options, title, Icon }) {
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => column?.setFilterValue(undefined), []);
 
   const selectedValue = column?.getFilterValue() || [];
@@ -66,7 +61,6 @@ function Content({ column, title, options }) {
 
   useEffect(() => {
     !smAndDown && inputRef.current.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

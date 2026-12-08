@@ -13,13 +13,6 @@ const colors = {
     9: "info",
 };
 
-/**
- * Maps a text input to a color based on its first character.
- *
- * @param {string} text - The input string to determine the color.
- * @returns {string} - A color corresponding to the first character of the input string.
- * @throws {TypeError} - If the input is not a string.
- */
 export function colorFromText(text) {
     if (!isString(text)) {
         throw new TypeError("Input must be a string.");
@@ -29,6 +22,6 @@ export function colorFromText(text) {
     }
 
     const charCode = text.toLowerCase().charCodeAt(0);
-    const lastDigit = charCode % 10; // Get the last digit more efficiently
+    const lastDigit = charCode % 10;
     return colors[lastDigit];
 }

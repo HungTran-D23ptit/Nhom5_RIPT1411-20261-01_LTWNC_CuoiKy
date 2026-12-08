@@ -57,17 +57,13 @@ export default function ModalRoleForm({ open, role, onClose, onSuccess }) {
       if (isEditing) {
         const id = role._id || role.id;
         await updateRole(id, payload);
-        toast.success(`Đã cập nhật vai trò ${name}`);
       } else {
         await createRole(payload);
-        toast.success(`Đã tạo vai trò mới ${name}`);
       }
       onSuccess?.();
       onClose?.();
-    } catch (err) {
-      toast.error(
-        err?.response?.data?.message || 'Thao tác lưu vai trò thất bại'
-      );
+    } catch {
+      return;
     } finally {
       setSaving(false);
     }
@@ -129,7 +125,7 @@ export default function ModalRoleForm({ open, role, onClose, onSuccess }) {
 
                   <div>
                     <label className="block text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] mb-1">
-                      Mã vai trò (Code)
+                      Mã vai trò
                     </label>
                     <input
                       type="text"

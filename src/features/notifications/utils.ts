@@ -66,7 +66,6 @@ export function businessClass(type: string): string {
   return BUSINESS_CLASS[businessKind(type)];
 }
 
-/** Heroicon-friendly glyph key per notification type (rendered in NotificationItem). */
 export type NotificationIconKind =
   | 'evidence'
   | 'result'
@@ -108,10 +107,6 @@ export function formatDateTime(iso: string | null | undefined): string {
   return date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 }
 
-/**
- * Deep-link path after a successful open (or optimistic local navigation).
- * EVIDENCE / DOCUMENT stay project-scoped; TASK / TASK_RESULT open the kanban peek.
- */
 export function deepLinkForTarget(projectId: string, target: NotificationTarget): string {
   switch (target.type) {
     case 'EVIDENCE':

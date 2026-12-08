@@ -1,13 +1,9 @@
-// Import Dependencies
 import { useEffect, useRef } from "react";
 import clsx from "clsx";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Button, Input } from "components/ui";
 import { ResponsiveFilter } from "./ResponsiveFilter";
-
-// ----------------------------------------------------------------------
 
 export function RangeFilter({
   column,
@@ -17,7 +13,6 @@ export function RangeFilter({
   MaxPrefixIcon,
   buttonText,
 }) {
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => column?.setFilterValue(undefined), []);
 
   const selectedValues = column?.getFilterValue() || [];

@@ -4,22 +4,6 @@ export function currentUserId(user) {
   return user?.id || user?._id || null;
 }
 
-export function formatDuration(totalSeconds = 0) {
-  const s = Math.max(0, Math.floor(totalSeconds));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  if (h > 0) return `${h}g ${String(m).padStart(2, '0')}p`;
-  if (m > 0) return `${m}p ${String(sec).padStart(2, '0')}s`;
-  return `${sec}s`;
-}
-
-export function formatClock(totalSeconds = 0) {
-  const s = Math.max(0, Math.floor(totalSeconds));
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
-}
-
 export function formatDateTime(value) {
   return value ? dayjs(value).format('HH:mm, DD/MM/YYYY') : '—';
 }
@@ -28,7 +12,6 @@ export function formatDate(value) {
   return value ? dayjs(value).format('DD/MM/YYYY') : '—';
 }
 
-/** Trạng thái task backend -> nhóm trạng thái của PlaneStatusIcon. */
 export const STATUS_GROUP = {
   BACKLOG: 'backlog',
   TODO: 'unstarted',
@@ -45,7 +28,6 @@ export const STATUS_LABEL = {
   DONE: 'Done',
 };
 
-// Kiểu nút theo Plane (h-7, bo 6px, chữ 12px).
 export const buttonClass = {
   primary:
     'inline-flex h-7 items-center justify-center gap-1.5 rounded-md bg-[#3f76ff] px-3 text-xs font-medium text-white transition-colors hover:bg-[#2b64f3] disabled:cursor-not-allowed disabled:opacity-50',

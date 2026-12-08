@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createKanbanColumnApi, getKanbanColumnTasksApi, getProjectKanbanApi, moveKanbanTaskApi, renameKanbanColumnApi,
 } from 'api/board.api';
+import store from 'states/configureStore';
 import { useKanbanBoard } from './useKanbanBoard';
 
 vi.mock('api/board.api', () => ({
@@ -187,5 +188,81 @@ describe('Kanban task placement', () => {
     });
     expect(onSaved).not.toHaveBeenCalled();
     expect(result.current.boardIssues.find(({ id }) => id === task.id)).toMatchObject({ columnId: 'todo', version: 1 });
+  });
+
+  it('syncs Redux normalized state on optimistic move, rolls back on API failure, and supports undo/redo', async () => {
+    const { result } = startBoard();
+    await waitFor(() => expect(result.current.boardStatus).toBe('success'));
+    expect(store.getState().kanban.tasks.entities.second?.columnId).toBe('todo');
+
+    const failError = { status: 500, message: 'Server error' };
+    const onError = vi.fn();
+    vi.mocked(moveKanbanTaskApi).mockRejectedValueOnce(failError);
+    await act(async () => {
+      await result.current.placeTask(result.current.boardIssues[1], 'progress', null, { onError });
+    });
+    expect(onError).toHaveBeenCalledWith(failError);
+    expect(store.getState().kanban.tasks.entities.second?.columnId).toBe('todo');
+    expect(result.current.canUndo).toBe(false);
+
+    const movedSaved = { ...secondCard, columnId: 'progress', status: 'IN_PROGRESS', version: 2, position: 1024 };
+    const boardAfterMove = {
+      ...placementBoard,
+      columns: [
+        { ...todo, taskCount: 2, cards: [card, thirdCard] },
+        { ...inProgress, taskCount: 1, cards: [movedSaved] },
+      ],
+    };
+    vi.mocked(moveKanbanTaskApi).mockResolvedValueOnce(ok(movedSaved));
+    vi.mocked(getProjectKanbanApi).mockResolvedValueOnce(ok(boardAfterMove));
+    await act(async () => {
+      await result.current.placeTask(result.current.boardIssues[1], 'progress', null);
+    });
+    expect(result.current.canUndo).toBe(true);
+    expect(result.current.canRedo).toBe(false);
+    expect(store.getState().kanban.tasks.entities.second?.columnId).toBe('progress');
+
+    const undoneSaved = { ...secondCard, columnId: 'todo', status: 'TODO', version: 3, position: 2048 };
+    const boardAfterUndo = {
+      ...placementBoard,
+      columns: [
+        { ...todo, taskCount: 3, cards: [card, undoneSaved, thirdCard] },
+        { ...inProgress, taskCount: 0, cards: [] },
+      ],
+    };
+    vi.mocked(moveKanbanTaskApi).mockResolvedValueOnce(ok(undoneSaved));
+    vi.mocked(getProjectKanbanApi).mockResolvedValueOnce(ok(boardAfterUndo));
+    await act(async () => {
+      await result.current.undoMove();
+    });
+    expect(moveKanbanTaskApi).toHaveBeenLastCalledWith(
+      'pid',
+      'second',
+      { version: 2, targetColumnId: 'todo', beforeTaskId: 'third' },
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.canRedo).toBe(true);
+
+    const redoneSaved = { ...secondCard, columnId: 'progress', status: 'IN_PROGRESS', version: 4, position: 1024 };
+    vi.mocked(moveKanbanTaskApi).mockResolvedValueOnce(ok(redoneSaved));
+    vi.mocked(getProjectKanbanApi).mockResolvedValueOnce(ok({
+      ...placementBoard,
+      columns: [
+        { ...todo, taskCount: 2, cards: [card, thirdCard] },
+        { ...inProgress, taskCount: 1, cards: [redoneSaved] },
+      ],
+    }));
+    await act(async () => {
+      await result.current.redoMove();
+    });
+    expect(moveKanbanTaskApi).toHaveBeenLastCalledWith(
+      'pid',
+      'second',
+      { version: 3, targetColumnId: 'progress', beforeTaskId: null },
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(result.current.canUndo).toBe(true);
+    expect(result.current.canRedo).toBe(false);
   });
 });

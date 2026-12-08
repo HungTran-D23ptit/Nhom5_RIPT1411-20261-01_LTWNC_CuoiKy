@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Label,
   Listbox,
@@ -12,10 +11,7 @@ import clsx from "clsx";
 import { forwardRef, Fragment } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Input } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 const CustomListbox = forwardRef(
   (

@@ -1,4 +1,3 @@
-/** @param {{ data?: { id: string; name: string; value: number; color: string }[], size?: 'sm' | 'md' | 'lg' | 'xl', className?: string }} props */
 export function SegmentedProgress({ data = [], size = 'sm', className = '' }) {
   const sizeClasses = {
     sm: 'h-2',

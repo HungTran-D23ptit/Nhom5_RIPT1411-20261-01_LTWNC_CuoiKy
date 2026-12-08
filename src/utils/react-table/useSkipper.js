@@ -1,4 +1,3 @@
-
 import {
     useCallback,
     useEffect,
@@ -9,7 +8,6 @@ export function useSkipper() {
     const shouldSkipRef = useRef(true);
     const shouldSkip = shouldSkipRef.current;
 
-    // Wrap a function with this to skip a pagination reset temporarily
     const skip = useCallback(() => {
         shouldSkipRef.current = false;
     }, []);

@@ -6,7 +6,6 @@ import { ACTIVE_PROJECT_STORAGE_KEY } from '../constants';
 
 type State = { status: 'loading' } | { status: 'ready'; projectId: string | null } | { status: 'error'; message: string };
 
-/** `/projects/documents` (and `/projects/pages`) → last active project, else first membership. */
 export default function DocumentsProjectRedirect() {
   const [state, setState] = useState<State>({ status: 'loading' });
 

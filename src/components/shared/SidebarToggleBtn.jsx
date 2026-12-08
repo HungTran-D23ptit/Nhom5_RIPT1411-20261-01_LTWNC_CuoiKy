@@ -1,10 +1,6 @@
-// Import Dependencies
 import clsx from "clsx";
 
-// Local Imports
 import { useSidebarContext } from "app/contexts/sidebar/context";
-
-// ----------------------------------------------------------------------
 
 export function SidebarToggleBtn() {
   const { toggle, isExpanded } = useSidebarContext();

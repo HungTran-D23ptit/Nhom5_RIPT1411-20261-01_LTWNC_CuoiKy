@@ -9,7 +9,6 @@ import { useUnreadCount } from 'src/features/notifications/hooks/useUnreadCount'
 import { PlaneIssueModal } from '../components/PlaneIssueModal';
 import { PlanePeekOverview } from '../components/PlanePeekOverview';
 import { PlaneCommandPalette } from '../components/PlaneCommandPalette';
-import { PlaneShortcutsModal } from '../components/PlaneShortcutsModal';
 import { PlaneDisplayPopover, PlaneFiltersPopover } from '../components/PlaneDisplayFiltersPopover';
 import { PlaneDropdown } from '../components/PlaneDropdown';
 import { PlaneLogo } from '../components/PlaneLogo';
@@ -44,9 +43,7 @@ function PlaneSidebar({ onProjectChange }) {
     role,
     setIsCreateModalOpen,
     setIsCommandPaletteOpen,
-    setIsShortcutsOpen,
     projectMeta,
-    features,
     hasProjectPermission,
     isProjectClosed,
   } = useProject();
@@ -129,14 +126,10 @@ function PlaneSidebar({ onProjectChange }) {
     PROJECT_PERMISSION.PROJECT_READ,
     PROJECT_PERMISSION.REQUIREMENT_MANAGE,
   ]);
-  const canReadModules = hasProjectPermission([
-    PROJECT_PERMISSION.TASK_READ,
-    PROJECT_PERMISSION.PROJECT_READ,
-  ]);
   const canReadDocument = hasProjectPermission(PROJECT_PERMISSION.DOCUMENT_READ);
-  const canReadAnalytics = hasProjectPermission(PROJECT_PERMISSION.ANALYTICS_READ);
   const canReadReports = hasProjectPermission([
     PROJECT_PERMISSION.REPORT_READ,
+    PROJECT_PERMISSION.REPORT_READ_MEMBER,
     PROJECT_PERMISSION.REPORT_MANAGE,
   ]);
   const canListRole = hasPermission(authUser, [PERMISSION.LIST_ROLE]);
@@ -425,7 +418,7 @@ function PlaneSidebar({ onProjectChange }) {
                   <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
                     <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
                   </svg>
-                  <span>Công việc (Work items)</span>
+                  <span>Công việc</span>
                 </NavLink>
               )}
 
@@ -506,61 +499,7 @@ function PlaneSidebar({ onProjectChange }) {
                 </NavLink>
               )}
 
-              {features.cycles && canReadTask && (
-                <NavLink
-                  to="/projects/cycles"
-                  className={({ isActive }) =>
-                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                      isActive
-                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                    }`
-                  }
-                >
-                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
-                  </svg>
-                  <span>Chu kỳ (Cycles)</span>
-                </NavLink>
-              )}
-
-              {features.modules && canReadModules && (
-                <NavLink
-                  to="/projects/modules"
-                  className={({ isActive }) =>
-                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                      isActive
-                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                    }`
-                  }
-                >
-                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                    <path d="M11 17a1 1 0 001.447.894l4-2A1 1 0 0017 15V9.236a1 1 0 00-1.447-.894l-4 2a1 1 0 00-.553.894V17zM15.211 6.276a1 1 0 000-1.788l-4.764-2.382a1 1 0 00-.894 0L4.789 4.488a1 1 0 000 1.788l4.764 2.382a1 1 0 00.894 0l4.764-2.382zM9 11.236l-4-2A1 1 0 003 9.236V15a1 1 0 00.553.894l4 2A1 1 0 009 17v-5.764z" />
-                  </svg>
-                  <span>Phân hệ (Modules)</span>
-                </NavLink>
-              )}
-
-              {features.views && canReadTask && (
-                <NavLink
-                  to="/projects/views"
-                  className={({ isActive }) =>
-                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                      isActive
-                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                    }`
-                  }
-                >
-                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                    <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
-                  </svg>
-                  <span>Chế độ xem (Views)</span>
-                </NavLink>
-              )}
-
-              {features.pages && canReadDocument && (
+              {canReadDocument && (
                 <NavLink
                   to={documentsPath}
                   className={() =>
@@ -575,24 +514,6 @@ function PlaneSidebar({ onProjectChange }) {
                     <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
                   </svg>
                   <span>Kho tài liệu</span>
-                </NavLink>
-              )}
-
-              {features.analytics && canReadAnalytics && (
-                <NavLink
-                  to="/projects/analytics"
-                  className={({ isActive }) =>
-                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                      isActive
-                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                    }`
-                  }
-                >
-                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                    <path d="M2 11a1 1 0 011-1h2a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5zM8 7a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zM14 4a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z" />
-                  </svg>
-                  <span>Phân tích</span>
                 </NavLink>
               )}
 
@@ -716,14 +637,6 @@ function PlaneSidebar({ onProjectChange }) {
 
           <div className="flex items-center gap-1 shrink-0">
             <button
-              onClick={() => setIsShortcutsOpen(true)}
-              title="Xem bảng phím tắt (?)"
-              className="h-7 w-7 rounded-md flex items-center justify-center text-[#64748b] hover:bg-[#e2e8f0] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] dark:hover:text-white cursor-pointer transition-colors"
-            >
-              <kbd className="font-mono text-xs font-bold">?</kbd>
-            </button>
-
-            <button
               onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
               title={isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
               className="h-7 w-7 rounded-md flex items-center justify-center text-[#64748b] hover:bg-[#e2e8f0] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#1e293b] dark:hover:text-white cursor-pointer transition-colors"
@@ -771,7 +684,6 @@ function PlaneTopBar({ mobileMenu }) {
     workItemTotal,
     taskFilters,
     setIsCreateModalOpen,
-    setIsShortcutsOpen,
     projectMeta,
     hasProjectPermission,
     isProjectClosed,
@@ -798,14 +710,11 @@ function PlaneTopBar({ mobileMenu }) {
     if (matchPath(PROJECT_PROGRESS_ROUTE, p)) return 'Tiến độ';
     if (p === '/projects/overview') return 'Tổng quan';
     if (p.includes('/home')) return 'Trang chủ & Dự án';
-    if (p.includes('/list')) return 'Công việc (List)';
+    if (p.includes('/list')) return 'Danh sách công việc';
     if (isTimeline) return 'Timeline';
-    if (p.includes('/calendar')) return 'Công việc (Calendar)';
-    if (p.includes('/kanban') || p === '/projects') return 'Công việc (Kanban)';
+    if (p.includes('/calendar')) return 'Lịch công việc';
+    if (p.includes('/kanban') || p === '/projects') return 'Bảng Kanban';
     if (p.includes('/requirements')) return 'Yêu cầu dự án';
-    if (p.includes('/cycles')) return 'Chu kỳ (Cycles)';
-    if (p.includes('/modules')) return 'Phân hệ (Modules)';
-    if (p.includes('/views')) return 'Chế độ xem (Views)';
     if (p.includes('/documents') || p.includes('/pages')) return 'Kho tài liệu';
     if (p.includes('/reports')) return 'Báo cáo';
     if (p.includes('/analytics')) return 'Phân tích';
@@ -879,7 +788,7 @@ function PlaneTopBar({ mobileMenu }) {
             <button
               type="button"
               onClick={() => openWorkView('/projects/list')}
-              title="Dạng bảng (List)"
+              title="Dạng bảng"
               className={`p-1.5 rounded text-xs transition-colors cursor-pointer ${
                 p.includes('/list')
                   ? 'bg-white text-[#0f172a] shadow-xs dark:bg-[#0c111d] dark:text-[#f8fafc]'
@@ -911,7 +820,7 @@ function PlaneTopBar({ mobileMenu }) {
             <button
               type="button"
               onClick={() => openWorkView('/projects/calendar')}
-              title="Lịch biểu (Calendar)"
+              title="Lịch biểu"
               className={`p-1.5 rounded text-xs transition-colors cursor-pointer ${
                 p.includes('/calendar')
                   ? 'bg-white text-[#0f172a] shadow-xs dark:bg-[#0c111d] dark:text-[#f8fafc]'
@@ -973,14 +882,6 @@ function PlaneTopBar({ mobileMenu }) {
             <PlaneDisplayPopover isList={isList} isKanban={isKanban} />
           </>
         )}
-
-        <button
-          onClick={() => setIsShortcutsOpen(true)}
-          title="Xem danh sách phím tắt (?)"
-          className="h-8 w-8 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] flex items-center justify-center text-[#64748b] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] cursor-pointer transition-colors shrink-0"
-        >
-          <kbd className="font-mono font-bold text-xs">?</kbd>
-        </button>
 
         <button
           onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
@@ -1094,7 +995,6 @@ function PlaneLayoutInner() {
         disabled={!canDeleteTasks || isManagingColumns || isPlacingTask} onClose={closeTaskDeletion}
         onRemoved={onTasksRemoved} onAccessChanged={reloadTaskAccess} onRefresh={refreshBoard} />}
       <PlaneCommandPalette />
-      <PlaneShortcutsModal />
     </div>
   );
 }

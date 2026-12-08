@@ -1,11 +1,7 @@
-// Import Dependencies
 import { useNProgress } from "@tanem/react-nprogress";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { useThemeContext } from "app/contexts/theme/context";
-
-// ----------------------------------------------------------------------
 
 function NProgress({ isAnimating }) {
   const { primaryColorScheme: primary, isDark } = useThemeContext();

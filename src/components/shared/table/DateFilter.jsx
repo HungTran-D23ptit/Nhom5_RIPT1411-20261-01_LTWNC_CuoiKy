@@ -1,21 +1,16 @@
-// Import Dependencies
 import { useEffect } from "react";
 import { CalendarIcon } from "@heroicons/react/20/solid";
 import clsx from "clsx";
 import dayjs from "dayjs";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Button } from "components/ui";
 import { useLocaleContext } from "app/contexts/locale/context";
 import { DatePicker } from "../form/Datepicker";
 import { useBreakpointsContext } from "app/contexts/breakpoint/context";
 import { ResponsiveFilter } from "./ResponsiveFilter";
 
-// ----------------------------------------------------------------------
-
 export function DateFilter({ column, title, config }) {
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => column?.setFilterValue(undefined), []);
   const { smAndDown } = useBreakpointsContext();
   const selectedValues = column?.getFilterValue();

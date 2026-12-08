@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Popover,
   PopoverButton,
@@ -12,11 +11,8 @@ import {
 import { TbCoins, TbUser } from "react-icons/tb";
 import { Link } from "react-router";
 
-// Local Imports
 import { Avatar, AvatarDot, Button } from "components/ui";
 import { useAuthContext } from "app/contexts/auth/context";
-
-// ----------------------------------------------------------------------
 
 const links = [
   {

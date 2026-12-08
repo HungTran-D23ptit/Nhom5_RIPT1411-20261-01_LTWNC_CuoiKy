@@ -20,7 +20,6 @@ import { INITIAL_FILTERS, filtersReducer, matchesSearch, toEvidenceQuery } from 
 export { ACTIVE_PROJECT_STORAGE_KEY };
 
 const PAGE_SIZE = 20;
-/** BE has no text search; when searching we pull the max page (100) and filter on the client. */
 const SEARCH_PAGE_SIZE = 100;
 
 function EvidenceWorkspace() {

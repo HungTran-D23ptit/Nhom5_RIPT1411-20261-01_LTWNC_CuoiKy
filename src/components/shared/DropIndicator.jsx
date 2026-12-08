@@ -1,8 +1,5 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import clsx from "clsx";
-
-// ----------------------------------------------------------------------
 
 export function DropIndicator({ edge, gap = "0px" }) {
   const lineOffset = `calc(-0.5 * (${gap} + 1px))`;

@@ -17,6 +17,5 @@ export function useDidUpdate(fn, dependencies) {
 
         mounted.current = true;
         return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, dependencies);
 }

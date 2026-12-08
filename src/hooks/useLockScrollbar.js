@@ -1,7 +1,5 @@
-// Import Dependencies
 import { useCallback, useEffect, useRef } from "react";
 
-// Local Imports
 import { getScrollbarWidth } from "utils/dom/getScrollbarWidth";
 import {
     injectStyles,
@@ -9,8 +7,6 @@ import {
     makeStyleTag,
     removeStylesFromHead,
 } from "utils/dom/injectStylesToHead";
-
-// ----------------------------------------------------------------------
 
 export function useLockScrollbar(
     lock,
@@ -49,12 +45,10 @@ export function useLockScrollbar(
         }
 
         return unlockScroll;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [lock]);
 
     return [lockScroll, unlockScroll];
 }
-
 
 export const getLockStyles = ({ disableBodyPadding }) => {
     const scrollWidth = disableBodyPadding ? null : getScrollbarWidth();

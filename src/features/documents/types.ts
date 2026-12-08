@@ -1,7 +1,6 @@
 import type { PageParams } from 'src/features/shared/types/api';
 import type { Evidence } from 'src/features/evidence/types';
 
-/** Mirrors board-service `DocumentSortField`. */
 export const DOCUMENT_SORT_FIELDS = ['createdAt', 'updatedAt', 'title', 'sizeBytes'] as const;
 export type DocumentSortField = (typeof DOCUMENT_SORT_FIELDS)[number];
 
@@ -18,7 +17,6 @@ export interface DocumentRevision {
   changedAt: string;
 }
 
-/** Mirrors board-service `DocumentResponse`. */
 export interface ProjectDocument {
   id: string;
   projectId: string;
@@ -35,7 +33,6 @@ export interface ProjectDocument {
   updatedAt: string;
 }
 
-/** Filters accepted by `GET /work/projects/:projectId/documents` (DocumentQueryDto). */
 export interface DocumentQuery {
   q?: string;
   mimeType?: string;

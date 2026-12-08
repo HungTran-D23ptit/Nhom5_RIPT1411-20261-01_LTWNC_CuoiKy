@@ -1,11 +1,7 @@
-// Import Dependencies
 import { useState } from 'react'
 
-// Local Imports
 import { isServer } from 'utils/isServer'
 import { useIsomorphicEffect } from './useIsomorphicEffect'
-
-// ----------------------------------------------------------------------
 
 export function useMediaQuery(
     query,
@@ -28,7 +24,6 @@ export function useMediaQuery(
         return defaultValue
     })
 
-    // Handles the change event of the media query.
     function handleChange() {
         setMatches(getMatches(query))
     }
@@ -36,10 +31,8 @@ export function useMediaQuery(
     useIsomorphicEffect(() => {
         const matchMedia = window.matchMedia(query)
 
-        // Triggered at the first client-side load and if query changes
         handleChange()
 
-        // Use deprecated `addListener` and `removeListener` to support Safari < 14 (#135)
         if (matchMedia.addListener) {
             matchMedia.addListener(handleChange)
         } else {

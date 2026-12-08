@@ -1,15 +1,11 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import clsx from "clsx";
 import { NavLink, useRouteLoaderData } from "react-router";
 import { useTranslation } from "react-i18next";
 
-// Local Imports
 import { Badge } from "components/ui";
 import { useBreakpointsContext } from "app/contexts/breakpoint/context";
 import { useSidebarContext } from "app/contexts/sidebar/context";
-
-// ----------------------------------------------------------------------
 
 export function MenuItem({ data }) {
   const { Icon, path, id, transKey } = data;

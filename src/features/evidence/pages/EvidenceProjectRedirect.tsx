@@ -6,7 +6,6 @@ import { ACTIVE_PROJECT_STORAGE_KEY } from '../constants';
 
 type State = { status: 'loading' } | { status: 'ready'; projectId: string | null } | { status: 'error'; message: string };
 
-/** `/projects/evidence` → last active project, else first project the user belongs to. */
 export default function EvidenceProjectRedirect() {
   const [state, setState] = useState<State>({ status: 'loading' });
 

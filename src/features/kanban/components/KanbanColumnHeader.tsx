@@ -38,7 +38,7 @@ export function KanbanColumnHeader({ column, columns, count, canManage, disabled
             <div className="flex min-w-0 items-center gap-1.5">
               <PlaneStatusIcon columnId={column.id} stateGroup={column.statusGroup} />
               <h3 className="truncate text-[13px] font-semibold" title={column.title}>{column.title}</h3>
-              <span className="shrink-0 rounded-md bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">{count}</span>
+              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-slate-200/80 px-1.5 text-[11px] font-semibold leading-none tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">{count}</span>
             </div>
             <span className="ml-[22px] text-[10px] font-medium text-slate-500 dark:text-slate-400">{group.label}</span>
           </>

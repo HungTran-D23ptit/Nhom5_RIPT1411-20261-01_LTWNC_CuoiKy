@@ -11,13 +11,11 @@ export interface EvidenceProjectValue {
   role: ProjectRole | null;
   permissions: string[];
   userId: string | null;
-  /** True when the role was guessed from endpoint probing (gateway has no membership route). */
   roleIsProbed: boolean;
   tasks: TaskOption[];
   requirements: RequirementOption[];
   taskLabel: (id: string | null | undefined) => string;
   requirementLabel: (id: string) => string;
-  /** Display name for a user id (Người nộp, lịch sử…). */
   userLabel: (id: string | null | undefined) => string;
 }
 

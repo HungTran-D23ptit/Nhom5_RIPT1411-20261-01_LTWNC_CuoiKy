@@ -11,7 +11,6 @@ export interface SourceInputProps {
   value: SourceValue;
   onChange: (value: SourceValue) => void;
   error?: string | null;
-  /** Edit mode allows leaving the source untouched. */
   optional?: boolean;
   disabled?: boolean;
 }

@@ -27,12 +27,6 @@ function RequirementIcon({ className = 'size-4' }) {
   );
 }
 
-/**
- * Mục 46 — Yêu cầu dự án, bố cục theo trang danh sách của Plane:
- * thanh tiêu đề (tên trang + số lượng, tìm kiếm, lọc, nút thêm), danh sách dòng có thuộc tính bên phải,
- * hộp thoại tạo/sửa ở giữa màn hình.
- * Owner thêm/sửa/xóa (backend kiểm tra quyền); đã nghiệm thu thì khóa sửa; còn minh chứng thì không xóa.
- */
 export default function RequirementsPage({ projectId }) {
   const { hasProjectPermission, isProjectClosed } = useProject();
   const canManageRequirements =
@@ -111,7 +105,6 @@ export default function RequirementsPage({ projectId }) {
 
   return (
     <div className="flex h-full min-h-full flex-col bg-white dark:bg-[#0c111d]">
-      {/* Thanh tiêu đề kiểu Plane */}
       <header className="flex min-h-[52px] flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] px-4 py-2 dark:border-[#1e293b]">
         <div className="flex items-center gap-2">
           <span className="text-[#64748b] dark:text-[#94a3b8]">
@@ -167,7 +160,6 @@ export default function RequirementsPage({ projectId }) {
         </div>
       )}
 
-      {/* Danh sách dòng kiểu Plane */}
       <div className="flex-1 overflow-y-auto">
         {loading ? (
           <div className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b]">

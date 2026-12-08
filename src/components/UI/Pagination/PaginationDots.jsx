@@ -1,12 +1,8 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { EllipsisHorizontalIcon } from "@heroicons/react/20/solid";
 import clsx from "clsx";
 
-// Local Imports
 import { usePaginationContext } from "./Pagination.context";
-
-// ----------------------------------------------------------------------
 
 const PaginationDots = ({ icon }) => {
   const Icon = icon || EllipsisHorizontalIcon;

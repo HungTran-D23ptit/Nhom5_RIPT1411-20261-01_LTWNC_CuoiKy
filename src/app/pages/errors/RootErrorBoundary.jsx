@@ -1,11 +1,7 @@
-// Import Depndencies
 import { isRouteErrorResponse, useRouteError } from "react-router";
 import { lazy } from "react";
 
-// Local Imports
 import { Loadable } from "components/shared/Loadable";
-
-// ----------------------------------------------------------------------
 
 const app = {
   401: lazy(() => import("./401")),

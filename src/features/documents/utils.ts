@@ -15,7 +15,6 @@ export const MAX_DESCRIPTION_LENGTH = 4000;
 export const MAX_TAG_LENGTH = 30;
 export const MAX_TAGS = 10;
 
-/** Same whitelist as board-service `MIME_EXTENSIONS`. */
 export const ALLOWED_DOCUMENT_MIME_TYPES: Readonly<Record<string, string>> = {
   'application/pdf': 'PDF',
   'image/jpeg': 'JPG',
@@ -41,7 +40,6 @@ export const ALLOWED_DOCUMENT_EXTENSIONS = [
 
 export const DOCUMENT_FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.zip,.txt';
 
-/** Evidence statuses that lock delete / file replace (ACTIVE_EVIDENCE_STATUSES on BE). */
 export const ACTIVE_EVIDENCE_STATUSES: ReadonlySet<EvidenceStatus> = new Set([
   'SUBMITTED',
   'NEEDS_SUPPLEMENT',
@@ -162,7 +160,6 @@ export function lockReason(
   return 'Không khả dụng';
 }
 
-/** Delete / replace-file are locked when any linked evidence is still active. */
 export function hasActiveEvidenceRefs(
   refs: ReadonlyArray<{ status: EvidenceStatus }> | null | undefined,
 ): boolean {
@@ -218,8 +215,6 @@ export function validateTags(tags: string[]): ValidationResult {
   }
   return { ok: true };
 }
-
-/* ---------------------------------- filters ---------------------------------- */
 
 export const INITIAL_FILTERS: DocumentFilterState = {
   q: '',

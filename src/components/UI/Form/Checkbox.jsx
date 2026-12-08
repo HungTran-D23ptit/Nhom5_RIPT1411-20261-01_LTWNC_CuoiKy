@@ -1,14 +1,10 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { forwardRef, useEffect, useRef } from "react";
 import clsx from "clsx";
 
-// Local Imports
 import { ApplyWrapper } from "components/shared/ApplyWrapper";
 import { mergeRefs } from "hooks";
 import { setThisClass } from "utils/setThisClass";
-
-// ----------------------------------------------------------------------
 
 const disabledClass =
   "before:[mask-image:var(--tw-thumb)] before:bg-gray-400 border-gray-150 bg-gray-150 pointer-events-none select-none opacity-70 dark:bg-dark-450 dark:border-dark-450 dark:before:bg-dark-800 dark:opacity-60";

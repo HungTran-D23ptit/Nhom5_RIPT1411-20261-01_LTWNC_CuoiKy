@@ -1,11 +1,7 @@
-// Import Dependencies
 import { Outlet } from "react-router";
 
-// Local Imports
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
-
-// ----------------------------------------------------------------------
 
 export default function Sideblock() {
   return (

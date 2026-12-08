@@ -7,7 +7,6 @@ export const MAX_LINKS = 10;
 export const MAX_EVIDENCE_IDS = 20;
 export const MAX_REVIEW_REASON_LENGTH = 2000;
 
-/** MongoDB ObjectId used by board-service task / result ids. */
 export const MONGO_OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
 
 export const isMongoObjectId = (value: unknown): value is string =>
@@ -15,7 +14,7 @@ export const isMongoObjectId = (value: unknown): value is string =>
 
 export const STATUS_LABELS: Record<TaskResultStatus, string> = {
   PENDING: 'Chờ duyệt',
-  APPROVED: 'Đã duyệt (Done)',
+  APPROVED: 'Đã duyệt',
   CHANGES_REQUESTED: 'Yêu cầu chỉnh sửa',
 };
 
@@ -37,7 +36,6 @@ export const POLICY_HINTS: Record<EvidencePolicyMode, string> = {
   SUPPLEMENT_AFTER_APPROVAL: 'Được nộp thêm minh chứng sau khi task hoàn thành trong thời hạn cho phép.',
 };
 
-/** Approving a result marks the task Done; evidence review remains a separate flow. */
 export const RESULT_REVIEW_DISCLAIMER =
   'Duyệt kết quả sẽ đánh dấu task Done. Xác nhận minh chứng là quy trình riêng và không thay thế bước này.';
 
@@ -123,7 +121,6 @@ export function validateSummary(value: string): ValidationResult {
   return { ok: true };
 }
 
-/** Same URL rules as evidence: http(s) + real domain (TLD). */
 export function validateResultUrl(value: string): ValidationResult {
   const trimmed = value.trim();
   if (!trimmed) return { ok: false, message: 'Vui lòng nhập đường dẫn' };
@@ -162,7 +159,6 @@ export function validateReviewReason(decision: 'APPROVED' | 'CHANGES_REQUESTED',
   return { ok: true };
 }
 
-/** Prefer a 24-hex Mongo id on the issue, otherwise `backendTaskId`. */
 export function resolveBackendTaskId(issue: { id?: unknown; backendTaskId?: unknown } | null | undefined): string {
   if (!issue) return '';
   if (isMongoObjectId(issue.id)) return issue.id;

@@ -1,4 +1,3 @@
-/** Mirrors `ProjectRole` in board-service `common/access/project-access.types.ts`. */
 export const PROJECT_ROLES = ['OWNER', 'MEMBER', 'VIEWER'] as const;
 
 export type ProjectRole = (typeof PROJECT_ROLES)[number];

@@ -1,10 +1,6 @@
-// Import Dependencies
 import { useCallback } from 'react';
 
-// Local Imports
 import { assignRef } from 'utils/dom/assignRef';
-
-// ----------------------------------------------------------------------
 
 function mergeRefs(...refs) {
     return (node) => {
@@ -13,7 +9,6 @@ function mergeRefs(...refs) {
 }
 
 function useMergedRef(...refs) {
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     return useCallback(mergeRefs(...refs), refs);
 }
 

@@ -1,12 +1,8 @@
-// Import Dependencies
 import { forwardRef } from "react";
 import PropTypes from "prop-types";
 import clsx from "clsx";
 
-// Local Imports
 import { Spinner } from "..";
-
-// ----------------------------------------------------------------------
 
 const GhostSpinner = forwardRef((props, ref) => {
   const { variant = "default", className, ...rest } = props;

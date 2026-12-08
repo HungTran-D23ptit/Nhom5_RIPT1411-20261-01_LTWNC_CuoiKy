@@ -1,14 +1,10 @@
-// Import Dependencies
 import PropTypes from "prop-types";
 import { useRef, useEffect } from "react";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import clsx from "clsx";
 
-// Local Imports
 import { useDisclosure } from "hooks";
 import { Button, Input } from "components/ui";
-
-// ----------------------------------------------------------------------
 
 export function CollapsibleSearch({
   defaultState,

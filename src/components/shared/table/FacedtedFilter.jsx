@@ -1,4 +1,3 @@
-// Import Dependencies
 import {
   Combobox,
   ComboboxInput,
@@ -10,13 +9,10 @@ import clsx from "clsx";
 import { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 
-// Local Imports
 import { Badge, Button, Checkbox, Input } from "components/ui";
 import { useFuse } from "hooks";
 import { ResponsiveFilter } from "./ResponsiveFilter";
 import { useBreakpointsContext } from "app/contexts/breakpoint/context";
-
-// ----------------------------------------------------------------------
 
 export function FacedtedFilter({
   column,
@@ -28,7 +24,6 @@ export function FacedtedFilter({
   renderPrefix,
   showCheckbox = true,
 }) {
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => column?.setFilterValue(undefined), []);
 
   const selectedValues = column?.getFilterValue() || [];
@@ -109,7 +104,6 @@ function ComboboxFilter({
 
   useEffect(() => {
     smAndUp && inputRef.current.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

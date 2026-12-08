@@ -1,11 +1,7 @@
-// Import Dependencies
 import { useState, useRef } from 'react';
 import { flushSync } from 'react-dom';
 
-// Local Imports
 import { mergeRefs, useDidUpdate } from 'hooks';
-
-// ----------------------------------------------------------------------
 
 function getAutoHeightDuration(height) {
     if (!height || typeof height === 'string') {

@@ -19,7 +19,6 @@ export function useDebounceValue(
         options,
     )
 
-    // Update the debounced value if the initial value changes
     if (!eq(previousValueRef.current, unwrappedInitialValue)) {
         updateDebouncedValue(unwrappedInitialValue)
         previousValueRef.current = unwrappedInitialValue

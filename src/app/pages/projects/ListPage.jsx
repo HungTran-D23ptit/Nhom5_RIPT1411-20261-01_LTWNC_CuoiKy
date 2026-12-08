@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { daysUntilDue, STATUS_GROUPS } from 'src/features/kanban/constants';
 import { errorStatus, kanbanErrorMessage } from 'src/features/kanban/errors';
 import { getListSections } from 'src/features/kanban/taskList';
 import { useListChecklistProgress } from 'src/features/kanban/hooks/useListChecklistProgress';
 import { Pager } from 'src/features/shared/components/Pager';
+import { useVirtualList } from 'src/features/shared/hooks/useVirtualList';
 import { assigneeIds, eligibleAssignees, priorities } from 'src/features/work-task/taskFields';
 import { useProject } from './context/ProjectContext';
 import { PROJECT_PERMISSION } from 'constants/projectPermissions';
@@ -161,6 +162,31 @@ function ProjectTaskList() {
 
   const names = new Map(members.map(({ id, name }) => [id, name]));
   const sections = getListSections(filteredIssues, list?.groups ?? []);
+  const virtualRows = useMemo(() => {
+    const rows = [];
+    for (const section of sections) {
+      if (section.count > 0) {
+        rows.push({ type: 'group', key: `group-${section.offset ?? section.key ?? 'all'}`, section });
+      }
+      for (const issue of section.items) {
+        rows.push({ type: 'issue', key: issue.id, issue });
+      }
+    }
+    return rows;
+  }, [sections]);
+  const {
+    containerRef: listScrollRef,
+    onScroll: handleListScroll,
+    topPadding,
+    bottomPadding,
+    visibleItems: visibleVirtualRows,
+  } = useVirtualList({
+    items: virtualRows,
+    itemHeight: 54,
+    overscan: 12,
+    defaultViewportHeight: 640,
+  });
+  const totalColSpan = 8 + (canBulkSelect ? 1 : 0) + (canDeleteTask ? 1 : 0);
 
   if (!activeProjectId) return <section className="p-6 text-sm">
     Chưa chọn dự án. <Link className="font-medium underline" to="/projects/home">Đi tới trang dự án</Link>
@@ -192,9 +218,14 @@ function ProjectTaskList() {
         {[403, 404].includes(queryStatus) ? <Link className="underline" to="/projects/home">Về trang dự án</Link>
           : <button type="button" className="cursor-pointer font-medium underline" onClick={retryTaskRows}>Thử lại</button>}
       </p>}
-      <div className="rounded-2xl border border-[#e2e8f0] bg-white shadow-2xs dark:border-[#1e293b] dark:bg-[#131b2e] min-h-[460px]">
+      <div
+        ref={listScrollRef}
+        onScroll={handleListScroll}
+        data-testid="virtualized-list-container"
+        className="max-h-[calc(100vh-240px)] min-h-[460px] overflow-auto rounded-2xl border border-[#e2e8f0] bg-white shadow-2xs dark:border-[#1e293b] dark:bg-[#131b2e]"
+      >
         <table className="w-full text-left border-collapse text-xs">
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[11px] font-semibold text-[#64748b] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-[#94a3b8]">
               {canBulkSelect && (
                 <th className="w-10 px-4 py-3.5">
@@ -219,33 +250,44 @@ function ProjectTaskList() {
               {canDeleteTask && <th className="w-12 px-3 py-3.5 text-right"></th>}
             </tr>
           </thead>
-          {sections.map((section) => <tbody key={section.offset ?? 'all'} className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b] font-medium">
-            {section.count > 0 && <tr>
-              <th scope="rowgroup" colSpan={10} className="bg-slate-100 px-4 py-2 text-xs font-semibold dark:bg-slate-800">
-                {groupTitle(section, listOrder.groupBy, names)} <span className="ml-2 font-normal text-slate-500 dark:text-slate-400">{section.count}</span>
-              </th>
-            </tr>}
-            {section.items.map((issue) => {
-              const permissions = permissionsForTask(issue);
-              const assigneeText = assigneeIds(issue).map((id) => names.get(id) || id).join(', ') || 'Chưa giao';
-              const cachedChecklist = checklistProgressByTask?.get(issue.id);
-              const checklist = cachedChecklist?.version === issue.version ? cachedChecklist : null;
-              const checklistError = checklistErrors.get(issue.id);
-              const isSelected = selectedIssueIds.includes(issue.id);
-              const currentCol = columns.find((c) => c.id === issue.columnId);
-              const canChangeStatus =
-                canUpdateTask && (issue.status !== 'DONE' || canReopenTask);
+          {virtualRows.length > 0 && (
+            <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b] font-medium">
+              {topPadding > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={totalColSpan} style={{ height: `${topPadding}px`, padding: 0, border: 0 }} />
+                </tr>
+              )}
+              {visibleVirtualRows.map(({ item: row }) => {
+                if (row.type === 'group') {
+                  return (
+                    <tr key={row.key}>
+                      <th scope="rowgroup" colSpan={totalColSpan} className="bg-slate-100 px-4 py-2 text-xs font-semibold dark:bg-slate-800">
+                        {groupTitle(row.section, listOrder.groupBy, names)} <span className="ml-2 font-normal text-slate-500 dark:text-slate-400">{row.section.count}</span>
+                      </th>
+                    </tr>
+                  );
+                }
+                const { issue } = row;
+                const permissions = permissionsForTask(issue);
+                const assigneeText = assigneeIds(issue).map((id) => names.get(id) || id).join(', ') || 'Chưa giao';
+                const cachedChecklist = checklistProgressByTask?.get(issue.id);
+                const checklist = cachedChecklist?.version === issue.version ? cachedChecklist : null;
+                const checklistError = checklistErrors.get(issue.id);
+                const isSelected = selectedIssueIds.includes(issue.id);
+                const currentCol = columns.find((c) => c.id === issue.columnId);
+                const canChangeStatus =
+                  canUpdateTask && (issue.status !== 'DONE' || canReopenTask);
 
-              return (
-                <tr
-                  key={issue.id}
-                  onClick={() => setActiveModalIssue(issue)}
-                  className={`group cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-[#eff6ff]/70 dark:bg-[#1e293b]/70'
-                      : 'hover:bg-[#f1f5f9]/70 dark:hover:bg-[#1e293b]/50'
-                  }`}
-                >
+                return (
+                  <tr
+                    key={issue.id}
+                    onClick={() => setActiveModalIssue(issue)}
+                    className={`group cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'bg-[#eff6ff]/70 dark:bg-[#1e293b]/70'
+                        : 'hover:bg-[#f1f5f9]/70 dark:hover:bg-[#1e293b]/50'
+                    }`}
+                  >
                   {canBulkSelect && (
                     <td
                       className="w-10 px-4 py-3"
@@ -422,7 +464,13 @@ function ProjectTaskList() {
                 </tr>
               );
             })}
-          </tbody>)}
+              {bottomPadding > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={totalColSpan} style={{ height: `${bottomPadding}px`, padding: 0, border: 0 }} />
+                </tr>
+              )}
+            </tbody>
+          )}
           {list?.meta.total === 0 && !taskRowsLoading && <tbody>
               <tr>
                 <td colSpan={10} className="space-y-2 py-16 text-center text-xs text-slate-600 dark:text-slate-400">
