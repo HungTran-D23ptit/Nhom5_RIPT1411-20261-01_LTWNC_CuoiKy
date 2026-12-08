@@ -23,6 +23,7 @@ const PERMISSION_TYPES = [
   { key: 'create', label: 'Thêm mới' },
   { key: 'update', label: 'Cập nhật' },
   { key: 'delete', label: 'Xoá' },
+  { key: 'assign', label: 'Phân quyền' },
 ];
 
 export default function ModalPermission({ open, role, onClose, onSuccess }) {
@@ -269,13 +270,13 @@ export default function ModalPermission({ open, role, onClose, onSuccess }) {
                           <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b]">
                             {loading ? (
                               <tr>
-                                <td colSpan={6} className="py-16 text-center text-xs text-[#64748b]">
+                                <td colSpan={PERMISSION_TYPES.length + 1} className="py-16 text-center text-xs text-[#64748b]">
                                   Đang tải danh mục quyền...
                                 </td>
                               </tr>
                             ) : filteredGroups.length === 0 ? (
                               <tr>
-                                <td colSpan={6} className="py-12 text-center text-xs text-[#64748b]">
+                                <td colSpan={PERMISSION_TYPES.length + 1} className="py-12 text-center text-xs text-[#64748b]">
                                   Không tìm thấy nhóm chức năng nào
                                 </td>
                               </tr>
@@ -298,13 +299,8 @@ export default function ModalPermission({ open, role, onClose, onSuccess }) {
                                   >
                                     <td className="px-4 py-3.5">
                                       <div className="flex items-center justify-between gap-3">
-                                        <div>
-                                          <div className="font-semibold text-[#0f172a] dark:text-[#f8fafc] text-xs sm:text-sm">
-                                            {group.name || group.code}
-                                          </div>
-                                          <div className="text-[11px] text-[#94a3b8] font-mono mt-0.5">
-                                            {group.code}
-                                          </div>
+                                        <div className="font-semibold text-[#0f172a] dark:text-[#f8fafc] text-xs sm:text-sm">
+                                          {group.name || group.code}
                                         </div>
                                         {validPermIds.length > 1 && (
                                           <button

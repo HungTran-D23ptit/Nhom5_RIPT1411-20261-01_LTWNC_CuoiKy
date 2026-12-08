@@ -102,7 +102,8 @@ describe('DocumentsPage', () => {
     expect(screen.getByText('Thành viên')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tải tài liệu lên/ })).toBeEnabled();
 
-    await user.selectOptions(screen.getByLabelText('Loại tệp'), 'application/pdf');
+    await user.click(screen.getByLabelText('Loại tệp'));
+    await user.click(screen.getByRole('option', { name: 'PDF' }));
     await waitFor(() =>
       expect(mockedApi.listDocuments).toHaveBeenLastCalledWith(
         PROJECT_ID,
@@ -121,11 +122,11 @@ describe('DocumentsPage', () => {
     );
   });
 
-  it('locks upload for viewers', async () => {
+  it('hides upload for viewers', async () => {
     mockedProjects.resolveProjectRole.mockResolvedValue({ role: 'VIEWER', source: 'probe' });
     mockedApi.listDocuments.mockResolvedValue(page([]));
     renderPage();
     expect(await screen.findByText('Chưa có tài liệu nào khớp bộ lọc.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Tải tài liệu lên/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Tải tài liệu lên/ })).not.toBeInTheDocument();
   });
 });

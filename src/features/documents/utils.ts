@@ -1,4 +1,5 @@
 import type { ProjectRole } from 'src/features/shared/types/project';
+import { PROJECT_PERMISSION, checkProjectPermission } from 'constants/projectPermissions';
 import type { EvidenceStatus } from 'src/features/evidence/types';
 import type {
   DocumentAction,
@@ -107,6 +108,7 @@ export function fileExtension(name: string): string {
 export interface DocumentPermissionContext {
   role: ProjectRole | null;
   userId: string | null;
+  permissions?: readonly string[];
 }
 
 export function canPerform(
@@ -114,6 +116,24 @@ export function canPerform(
   document: ProjectDocument | null,
   ctx: DocumentPermissionContext,
 ): boolean {
+  if (ctx.permissions !== undefined) {
+    switch (action) {
+      case 'upload':
+        return checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.DOCUMENT_UPLOAD);
+      case 'useAsEvidence':
+        return checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.EVIDENCE_SUBMIT);
+      case 'download':
+        return checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.DOCUMENT_READ);
+      case 'edit':
+        if (!document) return false;
+        if (!checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.DOCUMENT_UPLOAD)) return false;
+        if (ctx.role === 'OWNER') return true;
+        return ctx.userId !== null && document.uploadedBy === ctx.userId;
+      case 'delete':
+        if (!document) return false;
+        return checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.DOCUMENT_DELETE);
+    }
+  }
   const isWriter = ctx.role === 'OWNER' || ctx.role === 'MEMBER';
   switch (action) {
     case 'upload':

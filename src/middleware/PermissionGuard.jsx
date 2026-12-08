@@ -31,11 +31,11 @@ export default function PermissionGuard({ permissions = [], children }) {
         </p>
         <div className="mt-6">
           <Link
-            to="/projects/kanban"
+            to="/projects/home"
             className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#3f76ff] text-white text-xs font-semibold hover:bg-[#3465e0] transition-colors shadow-xs"
           >
             <ArrowLeftIcon className="h-4 w-4 stroke-2" />
-            <span>Quay lại bảng Kanban</span>
+            <span>Quay lại trang chủ dự án</span>
           </Link>
         </div>
       </div>

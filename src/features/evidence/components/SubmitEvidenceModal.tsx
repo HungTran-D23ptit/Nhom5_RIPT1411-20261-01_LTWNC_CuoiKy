@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { PlaneDropdown } from 'app/pages/projects/components/PlaneDropdown';
 import { Modal } from 'src/features/shared/components/Modal';
 import { useApiMutation } from 'src/features/shared/hooks/useApiMutation';
 import { submitEvidence } from '../api';
@@ -147,14 +148,24 @@ export function SubmitEvidenceModal({ open, onClose, onSubmitted, defaultTaskId 
             <label htmlFor="evidence-task" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-200">
               Gắn với task
             </label>
-            <select id="evidence-task" value={taskId} onChange={(event) => setTaskId(event.target.value)} className={input}>
-              <option value="">— Không gắn task —</option>
-              {tasks.map((task) => (
-                <option key={task.id} value={task.id}>
-                  {[task.code, task.title].filter(Boolean).join(' · ')}
-                </option>
-              ))}
-            </select>
+            <PlaneDropdown
+              id="evidence-task"
+              variant="select"
+              position="top"
+              value={taskId}
+              onChange={(val) => setTaskId(val)}
+              showSearch={tasks.length > 5}
+              searchPlaceholder="Tìm task..."
+              dropdownWidth="w-full"
+              triggerClassName="rounded-md py-1.5 text-sm font-normal"
+              options={[
+                { value: '', label: '— Không gắn task —' },
+                ...tasks.map((task) => ({
+                  value: task.id,
+                  label: [task.code, task.title].filter(Boolean).join(' · '),
+                })),
+              ]}
+            />
           </div>
           <div>
             <span className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-200">Yêu cầu liên quan</span>

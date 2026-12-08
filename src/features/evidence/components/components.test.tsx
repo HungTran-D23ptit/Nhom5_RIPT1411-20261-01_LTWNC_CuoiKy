@@ -83,7 +83,8 @@ describe('SubmitEvidenceModal', () => {
     await user.type(screen.getByLabelText(/Tiêu đề/), 'Link báo cáo');
     await user.click(screen.getByRole('tab', { name: 'Dán liên kết' }));
     await user.type(screen.getByLabelText('Đường dẫn minh chứng'), 'https://drive.google.com/x');
-    await user.selectOptions(screen.getByLabelText('Gắn với task'), await screen.findByRole('option', { name: 'T-1 · Thiết kế' }));
+    await user.click(screen.getByLabelText('Gắn với task'));
+    await user.click(await screen.findByRole('option', { name: 'T-1 · Thiết kế' }));
     await user.click(screen.getByRole('checkbox', { name: /REQ-1/ }));
     await user.click(screen.getByRole('button', { name: 'Nộp minh chứng' }));
 
@@ -142,6 +143,6 @@ describe('EvidenceDetailDrawer', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(mockedApi.withdrawEvidence).toHaveBeenCalledWith(PROJECT_ID, makeEvidence().id);
     expect(await screen.findByText('Đã rút')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sửa' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Sửa' })).not.toBeInTheDocument();
   });
 });

@@ -5,6 +5,8 @@ import { PlaneDropdown } from './components/PlaneDropdown';
 import { buttonClass, formatDate } from './components/work-task/format';
 import { Badge, InlineError, Modal, PropertyChip } from './components/work-task/ui';
 import { PaperclipIcon, PencilIcon, TrashIcon } from './components/work-task/icons';
+import { useProject } from './context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 
 const PRIORITIES = [
   { value: 'URGENT', label: 'Khẩn cấp' },
@@ -32,6 +34,9 @@ function RequirementIcon({ className = 'size-4' }) {
  * Owner thêm/sửa/xóa (backend kiểm tra quyền); đã nghiệm thu thì khóa sửa; còn minh chứng thì không xóa.
  */
 export default function RequirementsPage({ projectId }) {
+  const { hasProjectPermission, isProjectClosed } = useProject();
+  const canManageRequirements =
+    hasProjectPermission(PROJECT_PERMISSION.REQUIREMENT_MANAGE) && !isProjectClosed;
   const [query, setQuery] = useState({ q: '', priority: '', page: 1 });
   const [data, setData] = useState({ items: [], meta: { total: 0, page: 1, totalPages: 1 } });
   const [loading, setLoading] = useState(true);
@@ -148,9 +153,11 @@ export default function RequirementsPage({ projectId }) {
               })),
             ]}
           />
-          <button type="button" className={buttonClass.primary} onClick={() => setModal({ ...EMPTY_FORM })}>
-            + Thêm yêu cầu
-          </button>
+          {canManageRequirements && (
+            <button type="button" className={buttonClass.primary} onClick={() => setModal({ ...EMPTY_FORM })}>
+              + Thêm yêu cầu
+            </button>
+          )}
         </div>
       </header>
 
@@ -180,7 +187,7 @@ export default function RequirementsPage({ projectId }) {
             <p className="mt-1 max-w-sm text-xs text-[#64748b] dark:text-[#94a3b8]">
               {filtered ? 'Thử đổi từ khóa hoặc bỏ bộ lọc.' : 'Ghi lại các yêu cầu dự án cần đáp ứng để liên kết với task và minh chứng.'}
             </p>
-            {!filtered && (
+            {!filtered && canManageRequirements && (
               <button type="button" className={`${buttonClass.primary} mt-4`} onClick={() => setModal({ ...EMPTY_FORM })}>
                 + Thêm yêu cầu đầu tiên
               </button>
@@ -206,26 +213,30 @@ export default function RequirementsPage({ projectId }) {
                   </PropertyChip>
                   {r.accepted ? <Badge tone="success">Đã nghiệm thu</Badge> : <Badge>Chưa nghiệm thu</Badge>}
                   <span className="hidden w-20 text-right text-[11px] text-[#94a3b8] sm:inline">{formatDate(r.updatedAt)}</span>
-                  <button
-                    type="button"
-                    className={`${buttonClass.icon} sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100`}
-                    disabled={r.accepted}
-                    title={r.accepted ? 'Đã nghiệm thu, không sửa được' : 'Sửa'}
-                    aria-label={`Sửa ${r.code}`}
-                    onClick={() => setModal({ id: r.id, title: r.title, description: r.description || '', priority: r.priority })}
-                  >
-                    <PencilIcon />
-                  </button>
-                  <button
-                    type="button"
-                    className={`${buttonClass.icon} hover:!text-[#ef4444] sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100`}
-                    disabled={r.evidenceLinkCount > 0}
-                    title={r.evidenceLinkCount > 0 ? 'Còn minh chứng liên kết, cần gỡ trước khi xóa' : 'Xóa'}
-                    aria-label={`Xóa ${r.code}`}
-                    onClick={() => setConfirmDelete(r)}
-                  >
-                    <TrashIcon />
-                  </button>
+                  {canManageRequirements && (
+                    <>
+                      <button
+                        type="button"
+                        className={`${buttonClass.icon} sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100`}
+                        disabled={r.accepted}
+                        title={r.accepted ? 'Đã nghiệm thu, không sửa được' : 'Sửa'}
+                        aria-label={`Sửa ${r.code}`}
+                        onClick={() => setModal({ id: r.id, title: r.title, description: r.description || '', priority: r.priority })}
+                      >
+                        <PencilIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className={`${buttonClass.icon} hover:!text-[#ef4444] sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100`}
+                        disabled={r.evidenceLinkCount > 0}
+                        title={r.evidenceLinkCount > 0 ? 'Còn minh chứng liên kết, cần gỡ trước khi xóa' : 'Xóa'}
+                        aria-label={`Xóa ${r.code}`}
+                        onClick={() => setConfirmDelete(r)}
+                      >
+                        <TrashIcon />
+                      </button>
+                    </>
+                  )}
                 </div>
               </li>
             ))}
@@ -247,9 +258,8 @@ export default function RequirementsPage({ projectId }) {
         </nav>
       )}
 
-      {/* Hộp thoại tạo/sửa kiểu Plane: tiêu đề lớn, mô tả, hàng thuộc tính, nút ở chân */}
       <Modal
-        open={Boolean(modal)}
+        open={canManageRequirements && Boolean(modal)}
         onClose={closeModal}
         title={modal?.id ? 'Sửa yêu cầu' : 'Tạo yêu cầu'}
         footer={
@@ -305,7 +315,7 @@ export default function RequirementsPage({ projectId }) {
       </Modal>
 
       <Modal
-        open={Boolean(confirmDelete)}
+        open={canManageRequirements && Boolean(confirmDelete)}
         onClose={() => setConfirmDelete(null)}
         title="Xóa yêu cầu"
         width="max-w-md"

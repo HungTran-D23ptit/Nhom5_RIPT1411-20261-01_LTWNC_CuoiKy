@@ -18,6 +18,10 @@ import { useThemeContext } from 'app/contexts/theme/context';
 import { useAuthContext } from 'app/contexts/auth/context';
 import { hasPermission } from 'utils/helper';
 import { PERMISSION } from 'utils/constains';
+import {
+  PROJECT_PERMISSION,
+  PROJECT_SETTINGS_ANY_PERMISSIONS,
+} from 'constants/projectPermissions';
 import { APP_NAME } from 'constants/app.constant';
 import { useDocumentTitle } from 'hooks';
 import { MY_TASKS_PATH, myTasksPath, myTasksScopeParams } from 'src/features/my-tasks/myTasksQuery';
@@ -43,6 +47,8 @@ function PlaneSidebar({ onProjectChange }) {
     setIsShortcutsOpen,
     projectMeta,
     features,
+    hasProjectPermission,
+    isProjectClosed,
   } = useProject();
   const { isDark, setThemeMode } = useThemeContext();
   const { user: authUser, logout } = useAuthContext();
@@ -68,16 +74,21 @@ function PlaneSidebar({ onProjectChange }) {
     ? projects.filter((p) => p.workspaceId === activeWorkspaceId)
     : projects;
 
-  const handleWorkspaceChange = (nextWsId) => {
-    setActiveWorkspaceId(nextWsId);
-    const firstProj = projects.find((p) => p.workspaceId === nextWsId);
-    selectProject(firstProj?._id || '');
-  };
+  const routeProjectMatch = location.pathname.match(
+    /^\/projects\/([^/]+)\/(evidence|documents|activity)/,
+  );
+  const routeProjectId = routeProjectMatch?.[1] ?? null;
+  const routeProjectSection = routeProjectMatch?.[2] ?? null;
 
   const isKanbanPath = /\/kanban$/.test(location.pathname);
+
   const selectProject = (id) => {
     setActiveProjectId(id);
     onProjectChange?.();
+    if (id && routeProjectSection) {
+      navigate(`/projects/${id}/${routeProjectSection}`);
+      return;
+    }
     if (isKanbanPath && location.pathname !== '/projects/kanban') navigate('/projects/kanban');
     if (myTasksProject && id !== myTasksProject.params.projectId) {
       const params = myTasksScopeParams(location.search);
@@ -94,10 +105,43 @@ function PlaneSidebar({ onProjectChange }) {
       navigate(id ? projectProgressPath(id) : '/projects/home');
     }
   };
-  const canCreateTask = canCreateTasks && projectIsActive;
-  const canReadAnalytics = hasPermission(authUser, [PERMISSION.READ_ANALYTICS]);
+
+  const handleWorkspaceChange = (nextWsId) => {
+    setActiveWorkspaceId(nextWsId);
+    const firstProj = projects.find((p) => p.workspaceId === nextWsId);
+    selectProject(firstProj?._id || '');
+  };
+
+  const canCreateTask =
+    canCreateTasks &&
+    projectIsActive &&
+    hasProjectPermission(PROJECT_PERMISSION.TASK_CREATE) &&
+    !isProjectClosed;
+  const canReadOverview = hasProjectPermission(PROJECT_PERMISSION.PROJECT_READ);
+  const canReadTask = hasProjectPermission(PROJECT_PERMISSION.TASK_READ);
+  const canReadEvidence = hasProjectPermission([
+    PROJECT_PERMISSION.TASK_READ,
+    PROJECT_PERMISSION.EVIDENCE_SUBMIT,
+    PROJECT_PERMISSION.EVIDENCE_REVIEW,
+  ]);
+  const canReadActivity = hasProjectPermission(PROJECT_PERMISSION.ACTIVITY_READ);
+  const canReadRequirements = hasProjectPermission([
+    PROJECT_PERMISSION.PROJECT_READ,
+    PROJECT_PERMISSION.REQUIREMENT_MANAGE,
+  ]);
+  const canReadModules = hasProjectPermission([
+    PROJECT_PERMISSION.TASK_READ,
+    PROJECT_PERMISSION.PROJECT_READ,
+  ]);
+  const canReadDocument = hasProjectPermission(PROJECT_PERMISSION.DOCUMENT_READ);
+  const canReadAnalytics = hasProjectPermission(PROJECT_PERMISSION.ANALYTICS_READ);
+  const canReadReports = hasProjectPermission([
+    PROJECT_PERMISSION.REPORT_READ,
+    PROJECT_PERMISSION.REPORT_MANAGE,
+  ]);
   const canListRole = hasPermission(authUser, [PERMISSION.LIST_ROLE]);
   const canListUser = hasPermission(authUser, [PERMISSION.LIST_USER]);
+  const canOpenSettings = hasProjectPermission(PROJECT_SETTINGS_ANY_PERMISSIONS);
 
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
   const isWorkItemsActive =
@@ -105,8 +149,6 @@ function PlaneSidebar({ onProjectChange }) {
     isKanbanPath ||
     location.pathname === '/projects/list' ||
     location.pathname === '/projects/calendar' || isTimeline;
-  const routeProjectId =
-    location.pathname.match(/^\/projects\/([^/]+)\/(?:evidence|documents|activity)/)?.[1] ?? null;
   const resolvedProjectId =
     routeProjectId || activeProjectId || localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || '';
   useEffect(() => {
@@ -353,36 +395,41 @@ function PlaneSidebar({ onProjectChange }) {
             )}
 
             <div className="pl-3 pt-1 space-y-0.5">
-              <NavLink
-                to="/projects/overview"
-                className={({ isActive }) =>
-                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    isActive
-                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                      : 'text-[#475569] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#131b2e]'
-                  }`
-                }
-              >
-                <Squares2X2Icon className="size-4 shrink-0" aria-hidden="true" />
-                Tổng quan
-              </NavLink>
-              <NavLink
-                to="/projects/kanban"
-                className={() =>
-                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    isWorkItemsActive
-                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                  }`
-                }
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
-                </svg>
-                <span>Công việc (Work items)</span>
-              </NavLink>
+              {canReadOverview && (
+                <NavLink
+                  to="/projects/overview"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] hover:bg-[#f1f5f9] dark:text-[#94a3b8] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <Squares2X2Icon className="size-4 shrink-0" aria-hidden="true" />
+                  Tổng quan
+                </NavLink>
+              )}
 
-              {activeProjectId && canViewProjectProgress(role) && (
+              {canReadTask && (
+                <NavLink
+                  to="/projects/kanban"
+                  className={() =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isWorkItemsActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
+                  </svg>
+                  <span>Công việc (Work items)</span>
+                </NavLink>
+              )}
+
+              {activeProjectId && canViewProjectProgress(role) && canReadTask && (
                 <NavLink
                   to={projectProgressPath(activeProjectId)}
                   onClick={onProjectChange}
@@ -397,63 +444,69 @@ function PlaneSidebar({ onProjectChange }) {
                 </NavLink>
               )}
 
-              <NavLink
-                to={evidencePath}
-                className={() =>
-                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    isEvidenceActive
-                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                  }`
-                }
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                  <path
-                    fillRule="evenodd"
-                    d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm9.707 5.707a1 1 0 00-1.414-1.414L9 11.586 7.707 10.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>Minh chứng</span>
-              </NavLink>
+              {canReadEvidence && (
+                <NavLink
+                  to={evidencePath}
+                  className={() =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isEvidenceActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path
+                      fillRule="evenodd"
+                      d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm9.707 5.707a1 1 0 00-1.414-1.414L9 11.586 7.707 10.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  <span>Minh chứng</span>
+                </NavLink>
+              )}
 
-              <NavLink
-                to={activityPath}
-                className={() =>
-                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    isActivityActive
-                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                  }`
-                }
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                  <path
-                    fillRule="evenodd"
-                    d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>Nhật ký</span>
-              </NavLink>
+              {canReadActivity && (
+                <NavLink
+                  to={activityPath}
+                  className={() =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActivityActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path
+                      fillRule="evenodd"
+                      d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  <span>Nhật ký</span>
+                </NavLink>
+              )}
 
-              <NavLink
-                to="/projects/requirements"
-                className={({ isActive }) =>
-                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    isActive
-                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                  }`
-                }
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm5.707 8.707a1 1 0 00-1.414-1.414L9 10.586l-.293-.293a1 1 0 00-1.414 1.414l1 1a1 1 0 001.414 0l2-2z" clipRule="evenodd" />
-                </svg>
-                <span>Yêu cầu dự án</span>
-              </NavLink>
+              {canReadRequirements && (
+                <NavLink
+                  to="/projects/requirements"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm5.707 8.707a1 1 0 00-1.414-1.414L9 10.586l-.293-.293a1 1 0 00-1.414 1.414l1 1a1 1 0 001.414 0l2-2z" clipRule="evenodd" />
+                  </svg>
+                  <span>Yêu cầu dự án</span>
+                </NavLink>
+              )}
 
-              {features.cycles && (
+              {features.cycles && canReadTask && (
                 <NavLink
                   to="/projects/cycles"
                   className={({ isActive }) =>
@@ -471,7 +524,7 @@ function PlaneSidebar({ onProjectChange }) {
                 </NavLink>
               )}
 
-              {features.modules && (
+              {features.modules && canReadModules && (
                 <NavLink
                   to="/projects/modules"
                   className={({ isActive }) =>
@@ -489,7 +542,7 @@ function PlaneSidebar({ onProjectChange }) {
                 </NavLink>
               )}
 
-              {features.views && (
+              {features.views && canReadTask && (
                 <NavLink
                   to="/projects/views"
                   className={({ isActive }) =>
@@ -507,7 +560,7 @@ function PlaneSidebar({ onProjectChange }) {
                 </NavLink>
               )}
 
-              {features.pages && (
+              {features.pages && canReadDocument && (
                 <NavLink
                   to={documentsPath}
                   className={() =>
@@ -524,7 +577,6 @@ function PlaneSidebar({ onProjectChange }) {
                   <span>Kho tài liệu</span>
                 </NavLink>
               )}
-
 
               {features.analytics && canReadAnalytics && (
                 <NavLink
@@ -544,40 +596,45 @@ function PlaneSidebar({ onProjectChange }) {
                 </NavLink>
               )}
 
-              <NavLink
-                to="/projects/reports"
-                className={({ isActive }) =>
-                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    isActive
-                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                  }`
-                }
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                  <path
-                    fillRule="evenodd"
-                    d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm2 10a1 1 0 10-2 0v3a1 1 0 102 0v-3zm2-3a1 1 0 011 1v5a1 1 0 11-2 0v-5a1 1 0 011-1zm4-1a1 1 0 10-2 0v7a1 1 0 102 0V8z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>Báo cáo</span>
-              </NavLink>
-              <NavLink
-                to="/projects/settings"
-                className={({ isActive }) =>
-                  `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    isActive
-                      ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
-                      : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
-                  }`
-                }
-              >
-                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
-                </svg>
-                <span>Cài đặt dự án</span>
-              </NavLink>
+              {canReadReports && (
+                <NavLink
+                  to="/projects/reports"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path
+                      fillRule="evenodd"
+                      d="M6 2a2 2 0 00-2 2v12a2 2 0 002 2h8a2 2 0 002-2V7.414A2 2 0 0015.414 6L12 2.586A2 2 0 0010.586 2H6zm2 10a1 1 0 10-2 0v3a1 1 0 102 0v-3zm2-3a1 1 0 011 1v5a1 1 0 11-2 0v-5a1 1 0 011-1zm4-1a1 1 0 10-2 0v7a1 1 0 102 0V8z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  <span>Báo cáo</span>
+                </NavLink>
+              )}
+
+              {canOpenSettings && (
+                <NavLink
+                  to="/projects/settings"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#e0e7ff] text-[#3730a3] dark:bg-[#1e293b] dark:text-[#818cf8]'
+                        : 'text-[#475569] dark:text-[#94a3b8] hover:bg-[#f1f5f9] dark:hover:bg-[#131b2e]'
+                    }`
+                  }
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" />
+                  </svg>
+                  <span>Cài đặt dự án</span>
+                </NavLink>
+              )}
             </div>
           </div>
         </div>
@@ -716,6 +773,8 @@ function PlaneTopBar({ mobileMenu }) {
     setIsCreateModalOpen,
     setIsShortcutsOpen,
     projectMeta,
+    hasProjectPermission,
+    isProjectClosed,
   } = useProject();
 
   const { isDark, setThemeMode } = useThemeContext();
@@ -765,7 +824,13 @@ function PlaneTopBar({ mobileMenu }) {
   useDocumentTitle(`${currentTitle} - ${APP_NAME}`);
 
   const getPrimaryButtonConfig = () => {
-    if ((isWorkItems || isMyTasks) && canCreateTasks && projectIsActive) {
+    if (
+      (isWorkItems || isMyTasks) &&
+      canCreateTasks &&
+      projectIsActive &&
+      hasProjectPermission(PROJECT_PERMISSION.TASK_CREATE) &&
+      !isProjectClosed
+    ) {
       return {
         label: isGlobalMyTasks ? 'Thêm việc trong dự án đang xem' : 'Thêm thẻ mới',
         action: () => setIsCreateModalOpen(true),
@@ -797,7 +862,10 @@ function PlaneTopBar({ mobileMenu }) {
           <span className="font-semibold text-[#0f172a] dark:text-white">
             {getSubpathTitle()}
           </span>
-          {workItemTotal !== undefined && isWorkItems && !isTimeline && (
+          {workItemTotal !== undefined &&
+            isWorkItems &&
+            !isTimeline &&
+            hasProjectPermission(PROJECT_PERMISSION.TASK_READ) && (
             <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#f1f5f9] text-[#475569] dark:bg-[#1e293b] dark:text-[#94a3b8]">
               {workItemTotal}
             </span>

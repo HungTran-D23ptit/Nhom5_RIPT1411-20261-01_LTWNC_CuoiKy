@@ -1,4 +1,6 @@
 import { memo, type Dispatch } from 'react';
+import { PlaneDatePicker } from 'app/pages/projects/components/PlaneDatePicker';
+import { PlaneDropdown } from 'app/pages/projects/components/PlaneDropdown';
 import type { ActivityFilterState } from '../types';
 import { ACTION_LABELS, FILTER_ACTIONS, countActiveFilters, dateRangeError, type FilterAction } from '../utils';
 
@@ -13,42 +15,71 @@ export interface ActivityFiltersProps {
   actors?: ActorOption[];
 }
 
-const field =
-  'h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:border-indigo-400 focus:outline-none dark:border-slate-700 dark:bg-[#0b1220] dark:text-slate-200';
-
 function ActivityFiltersImpl({ value, dispatch, actors = [] }: ActivityFiltersProps) {
   const active = countActiveFilters(value);
   const rangeInvalid = dateRangeError(value) !== null;
-  const set = (name: keyof ActivityFilterState) => (event: { target: { value: string } }) =>
-    dispatch({ type: 'set', field: name, value: event.target.value });
+  const setVal = (name: keyof ActivityFilterState) => (nextValue: string) =>
+    dispatch({ type: 'set', field: name, value: nextValue });
 
   return (
     <section aria-label="Bộ lọc nhật ký" className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Người thực hiện" value={value.actorId} onChange={set('actorId')} className={`${field} max-w-[220px]`}>
-          <option value="">Mọi người</option>
-          {actors.map((actor) => (
-            <option key={actor.id} value={actor.id}>
-              {actor.name}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Hành động" value={value.action} onChange={set('action')} className={`${field} max-w-[240px]`}>
-          <option value="">Mọi hành động</option>
-          {FILTER_ACTIONS.map((action) => (
-            <option key={action} value={action}>
-              {ACTION_LABELS[action]}
-            </option>
-          ))}
-        </select>
-        <label className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
-          Từ
-          <input type="date" aria-label="Từ ngày" value={value.from} onChange={set('from')} className={field} />
-        </label>
-        <label className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
-          Đến
-          <input type="date" aria-label="Đến ngày" value={value.to} onChange={set('to')} className={field} />
-        </label>
+        <PlaneDropdown
+          ariaLabel="Người thực hiện"
+          value={value.actorId}
+          onChange={setVal('actorId')}
+          variant="select"
+          showSearch={actors.length > 5}
+          searchPlaceholder="Tìm thành viên..."
+          className="min-w-[150px] max-w-[220px]"
+          dropdownWidth="w-60"
+          triggerClassName="h-8 py-1 rounded-md"
+          options={[
+            { value: '', label: 'Mọi người' },
+            ...actors.map((actor) => ({
+              value: actor.id,
+              label: actor.name,
+            })),
+          ]}
+        />
+        <PlaneDropdown
+          ariaLabel="Hành động"
+          value={value.action}
+          onChange={setVal('action')}
+          variant="select"
+          searchPlaceholder="Tìm hành động..."
+          className="min-w-[180px] max-w-[260px]"
+          dropdownWidth="w-64"
+          triggerClassName="h-8 py-1 rounded-md"
+          options={[
+            { value: '', label: 'Mọi hành động' },
+            ...FILTER_ACTIONS.map((action) => ({
+              value: action,
+              label: ACTION_LABELS[action] ?? action,
+            })),
+          ]}
+        />
+        <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          <span>Từ</span>
+          <PlaneDatePicker
+            ariaLabel="Từ ngày"
+            value={value.from}
+            onChange={setVal('from')}
+            className="w-[148px]"
+            triggerClassName="h-8 py-1 rounded-md"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          <span>Đến</span>
+          <PlaneDatePicker
+            ariaLabel="Đến ngày"
+            value={value.to}
+            onChange={setVal('to')}
+            align="right"
+            className="w-[148px]"
+            triggerClassName="h-8 py-1 rounded-md"
+          />
+        </div>
         {active > 0 && (
           <button
             type="button"

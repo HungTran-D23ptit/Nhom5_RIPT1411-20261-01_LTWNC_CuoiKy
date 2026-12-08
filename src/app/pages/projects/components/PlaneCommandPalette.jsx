@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useProject } from '../context/ProjectContext';
 import { useThemeContext } from 'app/contexts/theme/context';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 import { PlaneStatusIcon } from './PlaneStatusIcon';
 import { PlanePriorityIcon } from './PlanePriorityIcon';
 import { MY_TASKS_PATH } from 'src/features/my-tasks/myTasksQuery';
@@ -15,6 +16,8 @@ export function PlaneCommandPalette() {
     setIsCreateModalOpen,
     canCreateTasks,
     projectIsActive,
+    hasProjectPermission,
+    isProjectClosed,
   } = useProject();
 
   const { isDark, setThemeMode } = useThemeContext();
@@ -33,119 +36,147 @@ export function PlaneCommandPalette() {
 
   if (!isCommandPaletteOpen) return null;
 
+  const canCreateTask =
+    canCreateTasks &&
+    projectIsActive &&
+    hasProjectPermission(PROJECT_PERMISSION.TASK_CREATE) &&
+    !isProjectClosed;
+  const canReadTask = hasProjectPermission(PROJECT_PERMISSION.TASK_READ);
+  const canReadModules = hasProjectPermission([
+    PROJECT_PERMISSION.TASK_READ,
+    PROJECT_PERMISSION.PROJECT_READ,
+  ]);
+  const canReadAnalytics = hasProjectPermission(PROJECT_PERMISSION.ANALYTICS_READ);
+
   const quickActions = [
-    {
-      id: 'act-create',
-      type: 'action',
-      title: 'Tạo thẻ công việc mới',
-      subtitle: 'Mở cửa sổ tạo thẻ nhanh (phím tắt C)',
-      badge: 'Action',
-      icon: (
-        <span className="w-5 h-5 rounded-md bg-[#3f76ff] text-white flex items-center justify-center text-xs font-bold shrink-0">
-          +
-        </span>
-      ),
-      run: () => {
-        setIsCommandPaletteOpen(false);
-        setIsCreateModalOpen(true);
-      },
-    },
-    {
-      id: 'act-kanban',
-      type: 'nav',
-      title: 'Đi tới Bảng Kanban',
-      subtitle: 'Xem luồng công việc dạng thẻ kéo thả',
-      badge: 'View',
-      icon: (
-        <span className="w-5 h-5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-xs shrink-0">
-          ⊞
-        </span>
-      ),
-      run: () => {
-        setIsCommandPaletteOpen(false);
-        navigate('/projects/kanban');
-      },
-    },
-    {
-      id: 'act-list',
-      type: 'nav',
-      title: 'Đi tới Dạng bảng (List)',
-      subtitle: 'Xem danh sách công việc dạng bảng chi tiết',
-      badge: 'View',
-      icon: (
-        <span className="w-5 h-5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-xs shrink-0">
-          ☰
-        </span>
-      ),
-      run: () => {
-        setIsCommandPaletteOpen(false);
-        navigate('/projects/list');
-      },
-    },
-    {
-      id: 'act-my',
-      type: 'nav',
-      title: 'Đi tới Việc của tôi',
-      subtitle: 'Các công việc được giao riêng cho bạn',
-      badge: 'Personal',
-      icon: (
-        <span className="w-5 h-5 rounded-md bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs shrink-0">
-          👤
-        </span>
-      ),
-      run: () => {
-        setIsCommandPaletteOpen(false);
-        navigate(MY_TASKS_PATH);
-      },
-    },
-    {
-      id: 'act-cycles',
-      type: 'nav',
-      title: 'Đi tới Chu kỳ phát triển (Cycles)',
-      subtitle: 'Quản lý sprints và tiến độ chu kỳ',
-      badge: 'Agile',
-      icon: (
-        <span className="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center text-xs shrink-0">
-          ⏱
-        </span>
-      ),
-      run: () => {
-        setIsCommandPaletteOpen(false);
-        navigate('/projects/cycles');
-      },
-    },
-    {
-      id: 'act-modules',
-      type: 'nav',
-      title: 'Đi tới Phân hệ tính năng (Modules)',
-      subtitle: 'Quản lý epics và phân hệ dự án',
-      badge: 'Agile',
-      icon: (
-        <span className="w-5 h-5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xs shrink-0">
-          ❖
-        </span>
-      ),
-      run: () => {
-        setIsCommandPaletteOpen(false);
-        navigate('/projects/modules');
-      },
-    },
-    {
-      id: 'act-analytics',
-      type: 'nav',
-      title: 'Đi tới Báo cáo & Phân tích',
-      subtitle: 'Biểu đồ tiến độ và khối lượng công việc',
-      badge: 'Reports',
-      icon: (
-        <span className="w-5 h-5 rounded-md bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xs shrink-0">
-          📊
-        </span>
-      ),
-      run: () => {
-        setIsCommandPaletteOpen(false);
-        navigate('/projects/analytics');
-      },
-    },
+    ...(canCreateTask
+      ? [
+          {
+            id: 'act-create',
+            type: 'action',
+            title: 'Tạo thẻ công việc mới',
+            subtitle: 'Mở cửa sổ tạo thẻ nhanh (phím tắt C)',
+            badge: 'Action',
+            icon: (
+              <span className="w-5 h-5 rounded-md bg-[#3f76ff] text-white flex items-center justify-center text-xs font-bold shrink-0">
+                +
+              </span>
+            ),
+            run: () => {
+              setIsCommandPaletteOpen(false);
+              setIsCreateModalOpen(true);
+            },
+          },
+        ]
+      : []),
+    ...(canReadTask
+      ? [
+          {
+            id: 'act-kanban',
+            type: 'nav',
+            title: 'Đi tới Bảng Kanban',
+            subtitle: 'Xem luồng công việc dạng thẻ kéo thả',
+            badge: 'View',
+            icon: (
+              <span className="w-5 h-5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-xs shrink-0">
+                ⊞
+              </span>
+            ),
+            run: () => {
+              setIsCommandPaletteOpen(false);
+              navigate('/projects/kanban');
+            },
+          },
+          {
+            id: 'act-list',
+            type: 'nav',
+            title: 'Đi tới Dạng bảng (List)',
+            subtitle: 'Xem danh sách công việc dạng bảng chi tiết',
+            badge: 'View',
+            icon: (
+              <span className="w-5 h-5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-xs shrink-0">
+                ☰
+              </span>
+            ),
+            run: () => {
+              setIsCommandPaletteOpen(false);
+              navigate('/projects/list');
+            },
+          },
+          {
+            id: 'act-my',
+            type: 'nav',
+            title: 'Đi tới Việc của tôi',
+            subtitle: 'Các công việc được giao riêng cho bạn',
+            badge: 'Personal',
+            icon: (
+              <span className="w-5 h-5 rounded-md bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs shrink-0">
+                👤
+              </span>
+            ),
+            run: () => {
+              setIsCommandPaletteOpen(false);
+              navigate(MY_TASKS_PATH);
+            },
+          },
+          {
+            id: 'act-cycles',
+            type: 'nav',
+            title: 'Đi tới Chu kỳ phát triển (Cycles)',
+            subtitle: 'Quản lý sprints và tiến độ chu kỳ',
+            badge: 'Agile',
+            icon: (
+              <span className="w-5 h-5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center text-xs shrink-0">
+                ⏱
+              </span>
+            ),
+            run: () => {
+              setIsCommandPaletteOpen(false);
+              navigate('/projects/cycles');
+            },
+          },
+        ]
+      : []),
+    ...(canReadModules
+      ? [
+          {
+            id: 'act-modules',
+            type: 'nav',
+            title: 'Đi tới Phân hệ tính năng (Modules)',
+            subtitle: 'Quản lý epics và phân hệ dự án',
+            badge: 'Agile',
+            icon: (
+              <span className="w-5 h-5 rounded-md bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-xs shrink-0">
+                ❖
+              </span>
+            ),
+            run: () => {
+              setIsCommandPaletteOpen(false);
+              navigate('/projects/modules');
+            },
+          },
+        ]
+      : []),
+    ...(canReadAnalytics
+      ? [
+          {
+            id: 'act-analytics',
+            type: 'nav',
+            title: 'Đi tới Báo cáo & Phân tích',
+            subtitle: 'Biểu đồ tiến độ và khối lượng công việc',
+            badge: 'Reports',
+            icon: (
+              <span className="w-5 h-5 rounded-md bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center text-xs shrink-0">
+                📊
+              </span>
+            ),
+            run: () => {
+              setIsCommandPaletteOpen(false);
+              navigate('/projects/analytics');
+            },
+          },
+        ]
+      : []),
     {
       id: 'act-theme',
       type: 'action',
@@ -164,17 +195,19 @@ export function PlaneCommandPalette() {
     },
   ];
 
-  const matchedIssues = issues
-    .filter((issue) => {
-      if (!query.trim()) return false;
-      const q = query.toLowerCase();
-      return (
-        issue.title.toLowerCase().includes(q) ||
-        issue.key.toLowerCase().includes(q) ||
-        (issue.description && issue.description.toLowerCase().includes(q))
-      );
-    })
-    .slice(0, 6);
+  const matchedIssues = canReadTask
+    ? issues
+        .filter((issue) => {
+          if (!query.trim()) return false;
+          const q = query.toLowerCase();
+          return (
+            issue.title.toLowerCase().includes(q) ||
+            issue.key.toLowerCase().includes(q) ||
+            (issue.description && issue.description.toLowerCase().includes(q))
+          );
+        })
+        .slice(0, 6)
+    : [];
 
   const matchedActions = quickActions.filter((a) => {
     if (a.id === 'act-create' && !(canCreateTasks && projectIsActive)) return false;

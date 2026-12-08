@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
 import {
   MagnifyingGlassIcon,
   PlusIcon,
@@ -9,25 +10,37 @@ import {
   EnvelopeOpenIcon,
   Cog6ToothIcon,
   Squares2X2Icon,
+  CheckIcon,
+  XMarkIcon,
 } from '@heroicons/react/24/outline';
 import {
   acceptProjectInvitationApi,
   createProjectApi,
   createWorkspaceApi,
+  declineProjectInvitationApi,
+  getMyPendingInvitationsApi,
   getWorkspaceHomeApi,
   updateWorkspaceApi,
 } from 'api/workspace.api';
+import { useAuthContext } from 'app/contexts/auth/context';
 import { useProject } from './context/ProjectContext';
 import { PlaneDropdown } from './components/PlaneDropdown';
 
 export default function WorkspacesHomePage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { logout } = useAuthContext();
   const { setActiveProjectId, refreshWorkspaceData } = useProject();
 
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [workspaces, setWorkspaces] = useState([]);
   const [projects, setProjects] = useState([]);
+  const [pendingInvitations, setPendingInvitations] = useState([]);
+  const [actingInviteId, setActingInviteId] = useState('');
+  const [inviteBannerError, setInviteBannerError] = useState('');
+  const [inviteBannerToken, setInviteBannerToken] = useState('');
+  const processedTokenRef = useRef('');
   const [summary, setSummary] = useState({
     workspaceCount: 0,
     projectCount: 0,
@@ -47,19 +60,22 @@ export default function WorkspacesHomePage() {
   const [projIdentifier, setProjIdentifier] = useState('');
   const [projDesc, setProjDesc] = useState('');
 
-  const [inviteModalOpen, setInviteModalOpen] = useState(false);
-  const [inviteToken, setInviteToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const loadHome = useCallback(async (keyword = '') => {
     setLoading(true);
     try {
-      const res = await getWorkspaceHomeApi(keyword, { skipToast: true });
+      const [res, invRes] = await Promise.all([
+        getWorkspaceHomeApi(keyword, { skipToast: true }),
+        getMyPendingInvitationsApi({ skipToast: true }).catch(() => null),
+      ]);
       const data = res?.data?.data || res?.data || {};
       const wsList = Array.isArray(data.workspaces) ? data.workspaces : [];
       const projList = Array.isArray(data.projects) ? data.projects : [];
+      const invList = Array.isArray(invRes?.data?.data) ? invRes.data.data : [];
       setWorkspaces(wsList);
       setProjects(projList);
+      setPendingInvitations(invList);
       setSummary(
         data.summary || {
           workspaceCount: wsList.length,
@@ -74,10 +90,51 @@ export default function WorkspacesHomePage() {
     } catch {
       setWorkspaces([]);
       setProjects([]);
+      setPendingInvitations([]);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    const tokenFromUrl = searchParams.get('inviteToken')?.trim();
+    if (!tokenFromUrl || processedTokenRef.current === tokenFromUrl) return;
+    processedTokenRef.current = tokenFromUrl;
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('inviteToken');
+    setSearchParams(nextParams, { replace: true });
+
+    (async () => {
+      setSubmitting(true);
+      setInviteBannerError('');
+      setInviteBannerToken('');
+      try {
+        const res = await acceptProjectInvitationApi(tokenFromUrl);
+        const accepted = res?.data?.data;
+        await Promise.all([loadHome(''), refreshWorkspaceData()]);
+        if (accepted?.projectId) {
+          setActiveProjectId(accepted.projectId);
+          navigate('/projects/kanban');
+        }
+      } catch (err) {
+        const msg =
+          err?.response?.data?.message ||
+          'Không thể chấp nhận lời mời. Liên kết có thể đã hết hạn hoặc thuộc email khác.';
+        setInviteBannerError(msg);
+        setInviteBannerToken(tokenFromUrl);
+      } finally {
+        setSubmitting(false);
+      }
+    })();
+  }, [
+    searchParams,
+    setSearchParams,
+    loadHome,
+    refreshWorkspaceData,
+    setActiveProjectId,
+    navigate,
+  ]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -153,19 +210,48 @@ export default function WorkspacesHomePage() {
     }
   };
 
-  const handleAcceptInvitation = async (e) => {
-    e.preventDefault();
-    if (!inviteToken.trim()) return;
-    setSubmitting(true);
+  const handleAcceptPendingInvitation = async (invitation) => {
+    setActingInviteId(invitation._id);
     try {
-      await acceptProjectInvitationApi(inviteToken.trim());
-      setInviteModalOpen(false);
-      setInviteToken('');
-      await loadHome(search.trim());
-      await refreshWorkspaceData();
+      const res = await acceptProjectInvitationApi(invitation.token);
+      const accepted = res?.data?.data;
+      await Promise.all([loadHome(search.trim()), refreshWorkspaceData()]);
+      if (accepted?.projectId) {
+        setActiveProjectId(accepted.projectId);
+        navigate('/projects/kanban');
+      }
+    } catch {
+      return;
     } finally {
-      setSubmitting(false);
+      setActingInviteId('');
     }
+  };
+
+  const handleDeclinePendingInvitation = async (invitation) => {
+    setActingInviteId(invitation._id);
+    try {
+      await declineProjectInvitationApi(invitation._id);
+      setPendingInvitations((prev) =>
+        prev.filter((item) => item._id !== invitation._id),
+      );
+    } catch {
+      return;
+    } finally {
+      setActingInviteId('');
+    }
+  };
+
+  const handleSwitchAccountForInvite = async () => {
+    const target = inviteBannerToken
+      ? `/projects/home?inviteToken=${encodeURIComponent(inviteBannerToken)}`
+      : '/projects/home';
+    try {
+      await logout();
+    } catch {
+      toast.error('Không thể đăng xuất, vui lòng thử lại');
+      return;
+    }
+    navigate(`/login?redirect=${encodeURIComponent(target)}`, { replace: true });
   };
 
   const handleSelectProject = (project, targetPath) => {
@@ -189,14 +275,6 @@ export default function WorkspacesHomePage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setInviteModalOpen(true)}
-              className="h-9 px-3 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] hover:bg-[#f1f5f9] text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-1.5 cursor-pointer"
-            >
-              <EnvelopeOpenIcon className="w-4 h-4 text-[#3f76ff]" />
-              <span>Nhập mã lời mời</span>
-            </button>
-            <button
-              type="button"
               onClick={openCreateWorkspace}
               className="h-9 px-3 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] hover:bg-[#f1f5f9] text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-1.5 cursor-pointer"
             >
@@ -214,6 +292,103 @@ export default function WorkspacesHomePage() {
             </button>
           </div>
         </div>
+
+        {inviteBannerError && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/90 dark:border-amber-800/70 dark:bg-amber-950/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-amber-900 dark:text-amber-100 leading-relaxed">
+              <p className="font-bold">Không thể chấp nhận lời mời</p>
+              <p className="mt-0.5">{inviteBannerError}</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {inviteBannerToken && (
+                <button
+                  type="button"
+                  onClick={handleSwitchAccountForInvite}
+                  className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Đăng xuất &amp; đổi tài khoản
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteBannerError('');
+                  setInviteBannerToken('');
+                }}
+                className="h-8 px-2.5 rounded-lg border border-amber-300 dark:border-amber-700 text-xs font-semibold text-amber-900 dark:text-amber-100 cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        )}
+
+        {pendingInvitations.length > 0 && (
+          <div className="rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/25 p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <EnvelopeOpenIcon className="w-4 h-4 text-[#3f76ff]" />
+              <h2 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
+                Lời mời tham gia dự án đang chờ ({pendingInvitations.length})
+              </h2>
+            </div>
+
+            <div className="space-y-2.5">
+              {pendingInvitations.map((inv) => {
+                const isBusy = actingInviteId === inv._id;
+                return (
+                  <div
+                    key={inv._id}
+                    className="rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {inv.projectIdentifier && (
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#3f76ff]/10 text-[#3f76ff]">
+                            {inv.projectIdentifier}
+                          </span>
+                        )}
+                        <span className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
+                          {inv.projectName}
+                        </span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+                          {inv.roleName || inv.role}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
+                        {inv.inviterName ? `Người mời: ${inv.inviterName} · ` : ''}
+                        Hết hạn:{' '}
+                        {inv.expiresAt
+                          ? new Date(inv.expiresAt).toLocaleString('vi-VN')
+                          : '-'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={Boolean(actingInviteId)}
+                        onClick={() => handleDeclinePendingInvitation(inv)}
+                        className="h-8 px-3 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#0c111d] hover:bg-[#f1f5f9] dark:hover:bg-[#1e293b] text-xs font-semibold text-[#64748b] dark:text-[#cbd5e1] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <XMarkIcon className="w-3.5 h-3.5" />
+                        <span>Từ chối</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(actingInviteId)}
+                        onClick={() => handleAcceptPendingInvitation(inv)}
+                        className="h-8 px-3.5 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer shadow-2xs"
+                      >
+                        <CheckIcon className="w-3.5 h-3.5 stroke-[2.5]" />
+                        <span>{isBusy ? 'Đang xử lý...' : 'Chấp nhận'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
@@ -312,7 +487,7 @@ export default function WorkspacesHomePage() {
 
           {projects.length === 0 ? (
             <div className="p-6 rounded-xl border border-dashed border-[#cbd5e1] dark:border-[#1e293b] text-center text-xs text-[#64748b]">
-              Chưa có dự án nào phù hợp. Hãy tạo dự án mới hoặc nhập mã lời mời để tham gia.
+              Chưa có dự án nào phù hợp. Hãy tạo dự án mới hoặc chấp nhận lời mời tham gia dự án.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -533,46 +708,6 @@ export default function WorkspacesHomePage() {
                 className="px-4 py-1.5 rounded-lg bg-[#3f76ff] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 {submitting ? 'Đang khởi tạo...' : 'Tạo dự án'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {inviteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <form
-            onSubmit={handleAcceptInvitation}
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0c111d] border border-[#e2e8f0] dark:border-[#1e293b] p-6 shadow-2xl space-y-4"
-          >
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
-              Chấp nhận lời mời tham gia dự án
-            </h3>
-            <div>
-              <label className="text-xs font-semibold block mb-1">Mã lời mời (Token) *</label>
-              <input
-                type="text"
-                required
-                value={inviteToken}
-                onChange={(e) => setInviteToken(e.target.value)}
-                placeholder="Dán mã token nhận được từ email..."
-                className="w-full h-9 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#131b2e] px-3 text-xs font-mono"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setInviteModalOpen(false)}
-                className="px-3 py-1.5 rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] text-xs font-semibold cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-4 py-1.5 rounded-lg bg-[#3f76ff] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                {submitting ? 'Đang xác nhận...' : 'Tham gia dự án'}
               </button>
             </div>
           </form>

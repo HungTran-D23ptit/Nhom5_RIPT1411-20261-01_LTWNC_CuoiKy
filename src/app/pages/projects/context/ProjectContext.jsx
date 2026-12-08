@@ -18,10 +18,17 @@ import { useProjectLabels } from 'src/features/work-task/useProjectLabels';
 import { PROJECT_PROGRESS_ROUTE } from 'src/features/work-progress/progress';
 import { useAuthContext } from 'app/contexts/auth/context';
 import {
+  getMyProjectMembershipApi,
   getProjectMembersApi,
   getProjectsApi,
   getWorkspacesApi,
 } from 'api/workspace.api';
+import {
+  PROJECT_PERMISSION,
+  checkProjectPermission,
+  getDefaultPermissionsForRole,
+} from 'constants/projectPermissions';
+import { clearProjectRoleCache } from 'features/shared/hooks/useProjectRole';
 import {
   assignProjectTaskApi,
   moveKanbanTaskApi,
@@ -69,10 +76,13 @@ export function ProjectProvider({ children }) {
 
   const [workspaceCatalog, setWorkspaceCatalog] = useState(null);
   const [myTasksRevision, setMyTasksRevision] = useState(0);
+  const [workspaceLoading, setWorkspaceLoading] = useState(true);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState('');
   const [selectedProjectId, setActiveProjectIdState] = useState(
     () => localStorage.getItem('activeBackendProjectId') || '',
   );
+  const [myProjectMembership, setMyProjectMembership] = useState(null);
+  const [projectPermissionsLoading, setProjectPermissionsLoading] = useState(false);
 
   const requestedProjectId = routeProjectId || selectedProjectId;
   const activeProjectId = isAuthenticated ? requestedProjectId : '';
@@ -171,6 +181,8 @@ export function ProjectProvider({ children }) {
       setWorkspaceCatalog(null);
       setActiveWorkspaceId('');
       setActiveProjectId('');
+      setMyProjectMembership(null);
+      setWorkspaceLoading(false);
       return;
     }
 
@@ -178,6 +190,7 @@ export function ProjectProvider({ children }) {
     workspaceRequest.current = controller;
     const options = { skipToast: true, signal: controller.signal };
     const isCurrent = () => !controller.signal.aborted && activeUserRef.current === currentUser.id;
+    setWorkspaceLoading(true);
     try {
       const [wsRes, projRes] = await Promise.allSettled([
         getWorkspacesApi('', options),
@@ -217,6 +230,8 @@ export function ProjectProvider({ children }) {
     } catch {
       if (!isCurrent()) return;
       setWorkspaceCatalog(null);
+    } finally {
+      if (isCurrent()) setWorkspaceLoading(false);
     }
   }, [isAuthenticated, currentUser.id, setActiveProjectId]);
 
@@ -269,6 +284,71 @@ export function ProjectProvider({ children }) {
   }, [activeProject]);
 
   useEffect(() => { setTaskDeletion(null); }, [activeProjectId, currentUser.id]);
+
+  const refreshMyProjectMembership = useCallback(async () => {
+    if (!isAuthenticated || !activeProjectId) {
+      setMyProjectMembership(null);
+      setProjectPermissionsLoading(false);
+      return null;
+    }
+
+    setProjectPermissionsLoading(true);
+    try {
+      const res = await getMyProjectMembershipApi(activeProjectId, {
+        params: { includeProjectStatus: true },
+        skipToast: true,
+      });
+      const payload = res?.data?.data || res?.data || null;
+      if (payload && payload.role) {
+        const resolvedPermissions = Array.isArray(payload.permissions)
+          ? payload.permissions
+          : getDefaultPermissionsForRole(payload.role);
+        const normalized = {
+          userId: payload.userId || '',
+          role: payload.role,
+          projectRoleId: payload.projectRoleId || null,
+          roleName: payload.roleName || payload.role,
+          roleCode: payload.roleCode || payload.role,
+          permissions: resolvedPermissions,
+          projectStatus: payload.projectStatus || null,
+        };
+        setMyProjectMembership(normalized);
+        clearProjectRoleCache();
+        return normalized;
+      }
+      setMyProjectMembership(null);
+      return null;
+    } catch {
+      setMyProjectMembership(null);
+      return null;
+    } finally {
+      setProjectPermissionsLoading(false);
+    }
+  }, [isAuthenticated, activeProjectId]);
+
+  useEffect(() => {
+    refreshMyProjectMembership();
+  }, [refreshMyProjectMembership]);
+
+  const projectRole = myProjectMembership?.role || null;
+  const projectRoleName = myProjectMembership?.roleName || '';
+  const projectRoleCode = myProjectMembership?.roleCode || '';
+  const projectPermissions = useMemo(
+    () => (Array.isArray(myProjectMembership?.permissions) ? myProjectMembership.permissions : []),
+    [myProjectMembership],
+  );
+  const isProjectOwner = projectRole === 'OWNER';
+  const isProjectClosed =
+    activeProject?.status === 'CLOSED' || myProjectMembership?.projectStatus === 'CLOSED';
+
+  const hasProjectPermission = useCallback(
+    (required, mode = 'any') => {
+      if (!activeProjectId || !myProjectMembership) return false;
+      return checkProjectPermission(myProjectMembership.permissions, required, mode);
+    },
+    [activeProjectId, myProjectMembership],
+  );
+
   const {
     labels, labelsStatus, labelsError, refreshLabels, saveLabel, removeLabel, lastRemovedLabel,
   } = useProjectLabels(activeProjectId, currentUser.id);
@@ -393,12 +473,23 @@ export function ProjectProvider({ children }) {
   }, [activeProjectId, currentUser.id]);
 
   const refreshActiveProjectData = useCallback(
-    () => Promise.all([refreshProjectMetadata(), refreshLabels(), refreshBoard()]),
-    [refreshProjectMetadata, refreshLabels, refreshBoard],
+    () =>
+      Promise.all([
+        refreshMyProjectMembership(),
+        refreshProjectMetadata(),
+        refreshLabels(),
+        refreshBoard(),
+      ]),
+    [refreshMyProjectMembership, refreshProjectMetadata, refreshLabels, refreshBoard],
   );
 
-  const reloadTaskAccess = useCallback(() => { reloadAccess(); void refreshProjectMetadata(); }, [reloadAccess, refreshProjectMetadata]);
-  const permissionsForTask = (issue) => taskPermissions(issue, { role, currentUser, canWriteTasks, isReadOnly, isManagingColumns });
+  const reloadTaskAccess = useCallback(() => {
+    reloadAccess();
+    void refreshMyProjectMembership();
+    void refreshProjectMetadata();
+  }, [reloadAccess, refreshMyProjectMembership, refreshProjectMetadata]);
+  const permissionsForTask = (issue) =>
+    taskPermissions(issue, { role, currentUser, canWriteTasks, isReadOnly, isManagingColumns });
 
   useEffect(() => {
     refreshProjectMetadata();
@@ -485,8 +576,10 @@ export function ProjectProvider({ children }) {
         !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) &&
         !document.activeElement?.isContentEditable
       ) {
-        e.preventDefault();
-        setIsCreateModalOpen(true);
+        if (hasProjectPermission(PROJECT_PERMISSION.TASK_CREATE) && !isProjectClosed) {
+          e.preventDefault();
+          setIsCreateModalOpen(true);
+        }
       } else if (
         e.key === '?' &&
         !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) &&
@@ -498,7 +591,7 @@ export function ProjectProvider({ children }) {
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [canCreateTasks, projectIsActive]);
+  }, [canCreateTasks, projectIsActive, hasProjectPermission, isProjectClosed]);
 
   const moveTask = (issueId, targetColumnId, placement) => {
     const task = issues.find(({ id }) => id === issueId);
@@ -707,12 +800,23 @@ export function ProjectProvider({ children }) {
       value={{
         workspaces,
         projects,
+        workspaceLoading,
         activeWorkspaceId,
         setActiveWorkspaceId,
         activeWorkspace,
         activeProjectId,
         setActiveProjectId,
         activeProject,
+        myProjectMembership,
+        projectRole,
+        projectRoleName,
+        projectRoleCode,
+        projectPermissions,
+        isProjectOwner,
+        isProjectClosed,
+        projectPermissionsLoading,
+        hasProjectPermission,
+        refreshMyProjectMembership,
         refreshWorkspaceData,
         refreshActiveProjectData,
         columns,

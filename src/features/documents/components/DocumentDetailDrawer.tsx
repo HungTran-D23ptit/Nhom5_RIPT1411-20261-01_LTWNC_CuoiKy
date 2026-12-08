@@ -5,7 +5,6 @@ import { EvidenceStatusBadge } from 'src/features/evidence/components/EvidenceSt
 import { evidenceCode, STATUS_LABELS } from 'src/features/evidence/utils';
 import type { Evidence } from 'src/features/evidence/types';
 import { Modal } from 'src/features/shared/components/Modal';
-import { RoleGate } from 'src/features/shared/components/RoleGate';
 import { useApiMutation } from 'src/features/shared/hooks/useApiMutation';
 import { getErrorMessage, isAbortError } from 'src/features/shared/types/api';
 import {
@@ -58,7 +57,7 @@ const input =
   'w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-indigo-400 focus:outline-none dark:border-slate-700 dark:bg-[#0b1220] dark:text-slate-100';
 
 export function DocumentDetailDrawer({ documentId, onClose, onChanged }: DocumentDetailDrawerProps) {
-  const { projectId, role, userId, userLabel } = useDocumentsProject();
+  const { projectId, role, permissions, userId, userLabel } = useDocumentsProject();
   const [doc, setDoc] = useState<ProjectDocument | null>(null);
   const [refs, setRefs] = useState<Evidence[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -135,7 +134,7 @@ export function DocumentDetailDrawer({ documentId, onClose, onChanged }: Documen
     },
   });
 
-  const ctx = { role, userId };
+  const ctx = { role, userId, permissions };
   const gate = (action: DocumentAction) =>
     doc
       ? { allowed: canPerform(action, doc, ctx), reason: lockReason(action, doc, ctx) }
@@ -303,60 +302,42 @@ export function DocumentDetailDrawer({ documentId, onClose, onChanged }: Documen
             )}
 
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={download} disabled={downloading || !gate('download').allowed} className={actionBtn}>
-                <ArrowDownTrayIcon className="h-4 w-4" />
-                {downloading ? 'Đang tải…' : 'Tải xuống'}
-              </button>
-              <RoleGate role={role} allow={['OWNER', 'MEMBER']}>
-                {({ allowed, reason }) => (
-                  <button
-                    type="button"
-                    disabled={!allowed || !gate('useAsEvidence').allowed}
-                    title={reason ?? undefined}
-                    onClick={() => setUseAsEvidenceOpen(true)}
-                    className={actionBtn}
-                  >
-                    Dùng làm minh chứng
-                  </button>
-                )}
-              </RoleGate>
-              <RoleGate role={role} allow={['OWNER', 'MEMBER']}>
-                {({ allowed, reason }) => {
-                  const canEdit = allowed && gate('edit').allowed;
-                  return (
-                    <button
-                      type="button"
-                      disabled={!canEdit || editing}
-                      title={!canEdit ? gate('edit').reason ?? reason ?? undefined : undefined}
-                      onClick={() => setEditing(true)}
-                      className={actionBtn}
-                    >
-                      <PencilSquareIcon className="h-4 w-4" /> Sửa
-                    </button>
-                  );
-                }}
-              </RoleGate>
-              <RoleGate role={role} allow={['OWNER', 'MEMBER']}>
-                {({ allowed, reason }) => {
-                  const canDelete = allowed && gate('delete').allowed && !activeLocked;
-                  const deleteTitle = activeLocked
-                    ? activeEvidenceLockMessage(activeCount)
-                    : !canDelete
-                      ? gate('delete').reason ?? reason ?? undefined
-                      : undefined;
-                  return (
-                    <button
-                      type="button"
-                      disabled={!canDelete}
-                      title={deleteTitle}
-                      onClick={() => setConfirmDelete(true)}
-                      className={`${actionBtn} border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300`}
-                    >
-                      <TrashIcon className="h-4 w-4" /> Xóa
-                    </button>
-                  );
-                }}
-              </RoleGate>
+              {gate('download').allowed && (
+                <button type="button" onClick={download} disabled={downloading} className={actionBtn}>
+                  <ArrowDownTrayIcon className="h-4 w-4" />
+                  {downloading ? 'Đang tải…' : 'Tải xuống'}
+                </button>
+              )}
+              {gate('useAsEvidence').allowed && (
+                <button
+                  type="button"
+                  onClick={() => setUseAsEvidenceOpen(true)}
+                  className={actionBtn}
+                >
+                  Dùng làm minh chứng
+                </button>
+              )}
+              {gate('edit').allowed && (
+                <button
+                  type="button"
+                  disabled={editing}
+                  onClick={() => setEditing(true)}
+                  className={actionBtn}
+                >
+                  <PencilSquareIcon className="h-4 w-4" /> Sửa
+                </button>
+              )}
+              {gate('delete').allowed && (
+                <button
+                  type="button"
+                  disabled={activeLocked}
+                  title={activeLocked ? activeEvidenceLockMessage(activeCount) : undefined}
+                  onClick={() => setConfirmDelete(true)}
+                  className={`${actionBtn} border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300`}
+                >
+                  <TrashIcon className="h-4 w-4" /> Xóa
+                </button>
+              )}
             </div>
 
             {confirmDelete && (

@@ -5,6 +5,7 @@ import { unwrapData } from 'src/features/shared/types/api';
 import { buttonClass, formatDateTime, inputClass } from './format';
 import { Badge, EmptyText, InlineError, WidgetSection } from './ui';
 import { PlusIcon } from './icons';
+import { PlaneDatePicker } from '../PlaneDatePicker';
 
 const STATUS = {
   PENDING: { tone: 'warning', text: 'Chờ duyệt' },
@@ -90,13 +91,15 @@ export default function ExtensionSection({ projectId, taskId, userId, canDecide 
             <label className="shrink-0 text-xs text-[#64748b]" htmlFor={`ext-date-${taskId}`}>
               Hạn mới
             </label>
-            <input
+            <PlaneDatePicker
               id={`ext-date-${taskId}`}
-              type="datetime-local"
-              className={inputClass}
+              ariaLabel="Hạn mới"
+              enableTime
               value={form.requestedDueDate}
               min={dayjs().format('YYYY-MM-DDTHH:mm')}
-              onChange={(e) => setForm((f) => ({ ...f, requestedDueDate: e.target.value }))}
+              onChange={(val) => setForm((f) => ({ ...f, requestedDueDate: val }))}
+              className="flex-1"
+              triggerClassName="h-8 py-1 rounded-lg"
             />
           </div>
           <textarea

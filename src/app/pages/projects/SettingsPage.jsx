@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { useProject } from './context/ProjectContext';
-import { useAuthContext } from 'app/contexts/auth/context';
-import { hasPermission } from 'utils/helper';
-import { PERMISSION } from 'utils/constains';
+import {
+  PROJECT_PERMISSION,
+  PROJECT_SETTINGS_ANY_PERMISSIONS,
+} from 'constants/projectPermissions';
+import ProjectPermissionGuard from 'middleware/ProjectPermissionGuard';
 import {
   closeProjectApi,
   getProjectsApi,
@@ -13,9 +15,9 @@ import {
 import ProjectPolicySettings from './components/ProjectPolicySettings';
 import ProjectMembersInvitations from './components/ProjectMembersInvitations';
 import ProjectRolePermissionSettings from './components/ProjectRolePermissionSettings';
-import RolePermissionSettings from './components/RolePermissionSettings';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { ProjectLabelsPanel } from 'src/features/work-task/ProjectLabelsPanel';
+import { PlaneConfirmModal } from './components/PlaneConfirmModal';
 
 export default function SettingsPage() {
   const navigate = useNavigate();
@@ -29,12 +31,85 @@ export default function SettingsPage() {
     activeProjectId: selectedProjectId,
     setActiveProjectId,
     refreshWorkspaceData,
+    hasProjectPermission,
+    isProjectClosed,
   } = project;
 
-  const { user: authUser } = useAuthContext();
-  const canListRole = hasPermission(authUser, [PERMISSION.LIST_ROLE]);
+  const canUpdateProject =
+    hasProjectPermission(PROJECT_PERMISSION.PROJECT_UPDATE) && !isProjectClosed;
+  const canCloseProject = hasProjectPermission(PROJECT_PERMISSION.PROJECT_CLOSE);
+
+  const visibleTabs = useMemo(() => {
+    const list = [];
+    if (
+      hasProjectPermission([
+        PROJECT_PERMISSION.PROJECT_READ,
+        PROJECT_PERMISSION.PROJECT_UPDATE,
+        PROJECT_PERMISSION.PROJECT_CLOSE,
+      ])
+    ) {
+      list.push({ id: 'general', label: 'Chung (General)', icon: '⚙' });
+    }
+    if (
+      hasProjectPermission([
+        PROJECT_PERMISSION.PROJECT_READ,
+        PROJECT_PERMISSION.PROJECT_UPDATE,
+      ])
+    ) {
+      list.push({ id: 'features', label: 'Tính năng (Features)', icon: '✨' });
+    }
+    if (
+      hasProjectPermission([
+        PROJECT_PERMISSION.PROJECT_READ,
+        PROJECT_PERMISSION.PROJECT_POLICY_MANAGE,
+      ])
+    ) {
+      list.push({ id: 'policies', label: 'Chính sách & Minh chứng', icon: '📋' });
+    }
+    if (
+      hasProjectPermission([
+        PROJECT_PERMISSION.MEMBER_LIST,
+        PROJECT_PERMISSION.MEMBER_INVITE,
+        PROJECT_PERMISSION.MEMBER_ROLE_ASSIGN,
+        PROJECT_PERMISSION.MEMBER_REMOVE,
+      ])
+    ) {
+      list.push({ id: 'members', label: 'Thành viên & Lời mời', icon: '👥' });
+    }
+    if (
+      hasProjectPermission([
+        PROJECT_PERMISSION.PROJECT_ROLE_MANAGE,
+        PROJECT_PERMISSION.MEMBER_LIST,
+      ])
+    ) {
+      list.push({ id: 'project-roles', label: 'Vai trò dự án (RBAC)', icon: '🔑' });
+    }
+    if (
+      hasProjectPermission([
+        PROJECT_PERMISSION.KANBAN_MANAGE,
+        PROJECT_PERMISSION.TASK_READ,
+      ])
+    ) {
+      list.push({ id: 'states', label: 'Trạng thái (States)', icon: '🔄' });
+    }
+    if (
+      hasProjectPermission([
+        PROJECT_PERMISSION.LABEL_MANAGE,
+        PROJECT_PERMISSION.TASK_READ,
+      ])
+    ) {
+      list.push({ id: 'labels', label: 'Nhãn dán (Labels)', icon: '🏷' });
+    }
+    return list;
+  }, [hasProjectPermission]);
 
   const [activeTab, setActiveTab] = useState('general');
+
+  useEffect(() => {
+    if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.id === activeTab)) {
+      setActiveTab(visibleTabs[0].id);
+    }
+  }, [visibleTabs, activeTab]);
   const [backendProjects, setBackendProjects] = useState([]);
   const [savingGeneral, setSavingGeneral] = useState(false);
 
@@ -93,15 +168,29 @@ export default function SettingsPage() {
     }
   };
 
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const [closingProject, setClosingProject] = useState(false);
+
   const handleToggleProjectStatus = async () => {
     if (!selectedProjectId || !activeBackendProject) return;
     if (activeBackendProject.status === 'CLOSED') {
       await reopenProjectApi(selectedProjectId);
+      await loadBackendProjects();
     } else {
-      if (!window.confirm('Đóng dự án sang chế độ chỉ đọc (CLOSED)?')) return;
-      await closeProjectApi(selectedProjectId);
+      setConfirmCloseOpen(true);
     }
-    await loadBackendProjects();
+  };
+
+  const handleConfirmCloseProject = async () => {
+    if (!selectedProjectId) return;
+    setClosingProject(true);
+    try {
+      await closeProjectApi(selectedProjectId);
+      await loadBackendProjects();
+      setConfirmCloseOpen(false);
+    } finally {
+      setClosingProject(false);
+    }
   };
 
   const handleToggleFeature = async (key) => {
@@ -128,7 +217,8 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="h-full flex flex-col bg-[#f8fafc] dark:bg-[#0c111d] overflow-y-auto select-none p-6">
+    <ProjectPermissionGuard permissions={PROJECT_SETTINGS_ANY_PERMISSIONS}>
+      <div className="h-full flex flex-col bg-[#f8fafc] dark:bg-[#0c111d] overflow-y-auto select-none p-6">
       <div className="max-w-5xl w-full mx-auto space-y-6">
         <div className="pb-4 border-b border-[#e2e8f0] dark:border-[#1e293b]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -171,16 +261,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="flex items-center gap-1 mt-4 overflow-x-auto pb-1">
-            {[
-              { id: 'general', label: 'Chung (General)', icon: '⚙' },
-              { id: 'features', label: 'Tính năng (Features)', icon: '✨' },
-              { id: 'policies', label: 'Chính sách & Minh chứng', icon: '📋' },
-              { id: 'members', label: 'Thành viên & Lời mời', icon: '👥' },
-              { id: 'project-roles', label: 'Vai trò dự án (RBAC)', icon: '🔑' },
-              ...(canListRole ? [{ id: 'roles', label: 'Vai trò hệ thống', icon: '🛡' }] : []),
-              { id: 'states', label: 'Trạng thái (States)', icon: '🔄' },
-              { id: 'labels', label: 'Nhãn', icon: '🏷' },
-            ].map((tab) => (
+            {visibleTabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
@@ -227,9 +308,10 @@ export default function SettingsPage() {
                   <input
                     type="text"
                     required
+                    disabled={!canUpdateProject}
                     value={projectName}
                     onChange={(e) => setProjectName(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-3 text-xs text-[#0f172a] dark:text-[#f8fafc] focus:border-[#3f76ff] focus:outline-hidden"
+                    className="w-full h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-3 text-xs text-[#0f172a] dark:text-[#f8fafc] focus:border-[#3f76ff] focus:outline-hidden disabled:opacity-60"
                   />
                 </div>
 
@@ -239,7 +321,7 @@ export default function SettingsPage() {
                   </label>
                   <input
                     type="text"
-                    disabled={Boolean(activeBackendProject)}
+                    disabled={Boolean(activeBackendProject) || !canUpdateProject}
                     value={projectIdentifier}
                     onChange={(e) => setProjectIdentifier(e.target.value.toUpperCase())}
                     className="w-full h-9 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] px-3 text-xs font-mono font-bold text-[#3f76ff] disabled:opacity-60 uppercase"
@@ -252,24 +334,27 @@ export default function SettingsPage() {
                   Mô tả dự án
                 </label>
                 <textarea
+                  disabled={!canUpdateProject}
                   value={projectDesc}
                   onChange={(e) => setProjectDesc(e.target.value)}
-                  className="w-full h-24 p-3 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:border-[#3f76ff] focus:outline-hidden resize-none leading-relaxed"
+                  className="w-full h-24 p-3 rounded-lg border border-[#e2e8f0] bg-[#fbfcfd] dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:border-[#3f76ff] focus:outline-hidden resize-none leading-relaxed disabled:opacity-60"
                 />
               </div>
 
-              <div className="pt-2 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={savingGeneral}
-                  className="px-4 py-2 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] disabled:opacity-50 text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
-                >
-                  {savingGeneral ? 'Đang lưu...' : 'Lưu thay đổi'}
-                </button>
-              </div>
+              {canUpdateProject && (
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingGeneral}
+                    className="px-4 py-2 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] disabled:opacity-50 text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
+                  >
+                    {savingGeneral ? 'Đang lưu...' : 'Lưu thay đổi'}
+                  </button>
+                </div>
+              )}
             </div>
 
-            {activeBackendProject && (
+            {activeBackendProject && canCloseProject && (
               <div className="p-6 rounded-xl border border-amber-300/60 bg-amber-50/50 dark:bg-amber-950/20 space-y-3">
                 <h3 className="text-sm font-bold text-amber-800 dark:text-amber-300">
                   Trạng thái đóng / mở dự án
@@ -327,8 +412,11 @@ export default function SettingsPage() {
 
                   <button
                     type="button"
-                    onClick={() => handleToggleFeature(feat.key)}
-                    className={`w-11 h-6 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+                    disabled={!canUpdateProject}
+                    onClick={() => canUpdateProject && handleToggleFeature(feat.key)}
+                    className={`w-11 h-6 rounded-full p-1 transition-colors shrink-0 ${
+                      canUpdateProject ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'
+                    } ${
                       features[feat.key] ? 'bg-[#3f76ff]' : 'bg-[#cbd5e1] dark:bg-[#334155]'
                     }`}
                   >
@@ -359,8 +447,6 @@ export default function SettingsPage() {
           <ProjectRolePermissionSettings externalProjectId={selectedProjectId} />
         )}
 
-        {activeTab === 'roles' && <RolePermissionSettings />}
-
         {activeTab === 'states' && (
           <div className="p-6 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#0c111d] shadow-2xs space-y-4">
             <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
@@ -377,8 +463,22 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {activeTab === 'labels' && <ProjectLabelsPanel key={`${project.currentUser.id}:${selectedProjectId}`} project={project} />}
+        {activeTab === 'labels' && (
+          <ProjectLabelsPanel key={`${project.currentUser.id}:${selectedProjectId}`} project={project} />
+        )}
       </div>
+
+      <PlaneConfirmModal
+        open={confirmCloseOpen}
+        title="Đóng dự án"
+        description="Đóng dự án sang chế độ chỉ đọc (CLOSED)? Các thành viên sẽ không thể tạo hoặc chỉnh sửa công việc cho đến khi dự án được mở lại."
+        confirmText="Đóng dự án"
+        tone="warning"
+        loading={closingProject}
+        onConfirm={handleConfirmCloseProject}
+        onClose={() => setConfirmCloseOpen(false)}
+      />
     </div>
+    </ProjectPermissionGuard>
   );
 }

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fetchUserDirectory } from 'src/features/shared/api/users';
 import type { ProjectRole } from 'src/features/shared/types/project';
+import { getDefaultPermissionsForRole } from 'constants/projectPermissions';
 import { shortUserId } from './utils';
 import { listRequirementOptions, listTaskOptions } from './api';
 import type { RequirementOption, TaskOption } from './types';
@@ -8,6 +9,7 @@ import type { RequirementOption, TaskOption } from './types';
 export interface EvidenceProjectValue {
   projectId: string;
   role: ProjectRole | null;
+  permissions: string[];
   userId: string | null;
   /** True when the role was guessed from endpoint probing (gateway has no membership route). */
   roleIsProbed: boolean;
@@ -30,6 +32,7 @@ export function useEvidenceProject(): EvidenceProjectValue {
 export interface EvidenceProjectProviderProps {
   projectId: string;
   role: ProjectRole | null;
+  permissions?: string[];
   userId: string | null;
   currentUserName?: string | null;
   roleIsProbed?: boolean;
@@ -39,6 +42,7 @@ export interface EvidenceProjectProviderProps {
 export function EvidenceProjectProvider({
   projectId,
   role,
+  permissions,
   userId,
   currentUserName = null,
   roleIsProbed = false,
@@ -65,9 +69,11 @@ export function EvidenceProjectProvider({
   const value = useMemo<EvidenceProjectValue>(() => {
     const taskMap = new Map(tasks.map((t) => [t.id, t]));
     const reqMap = new Map(requirements.map((r) => [r.id, r]));
+    const resolvedPermissions = permissions ?? getDefaultPermissionsForRole(role);
     return {
       projectId,
       role,
+      permissions: resolvedPermissions,
       userId,
       roleIsProbed,
       tasks,
@@ -88,7 +94,7 @@ export function EvidenceProjectProvider({
         return names.get(id) || shortUserId(id);
       },
     };
-  }, [projectId, role, userId, currentUserName, roleIsProbed, tasks, requirements, names]);
+  }, [projectId, role, permissions, userId, currentUserName, roleIsProbed, tasks, requirements, names]);
 
   return <EvidenceProjectContext value={value}>{children}</EvidenceProjectContext>;
 }

@@ -1,10 +1,9 @@
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useAuthContext } from 'app/contexts/auth/context';
 import { Pager } from 'src/features/shared/components/Pager';
-import { RoleGate } from 'src/features/shared/components/RoleGate';
-import { fetchMyProjects } from 'src/features/shared/api/projects';
+import { PROJECT_PERMISSION, checkProjectPermission } from 'constants/projectPermissions';
 import { usePaginatedQuery } from 'src/features/shared/hooks/usePaginatedQuery';
 import { useProjectRole } from 'src/features/shared/hooks/useProjectRole';
 import { PROJECT_ROLE_LABELS } from 'src/features/shared/types/project';
@@ -21,7 +20,8 @@ import { INITIAL_FILTERS, filtersReducer, toDocumentQuery } from '../utils';
 export { ACTIVE_PROJECT_STORAGE_KEY };
 
 function DocumentsWorkspace() {
-  const { projectId, role, userId, roleIsProbed } = useDocumentsProject();
+  const { projectId, role, permissions, userId, roleIsProbed } = useDocumentsProject();
+  const canUpload = checkProjectPermission(permissions, PROJECT_PERMISSION.DOCUMENT_UPLOAD);
   const [filters, dispatch] = useReducer(filtersReducer, INITIAL_FILTERS);
   const deferredQ = useDeferredValue(filters.q);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -71,19 +71,15 @@ function DocumentsWorkspace() {
             {roleIsProbed && <span className="text-slate-400"> (xác định qua quyền truy cập)</span>}
           </p>
         </div>
-        <RoleGate role={role} allow={['OWNER', 'MEMBER']}>
-          {({ allowed, reason }) => (
-            <button
-              type="button"
-              disabled={!allowed}
-              title={reason ?? undefined}
-              onClick={() => setUploadOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700"
-            >
-              <PlusIcon className="h-4 w-4" /> Tải tài liệu lên
-            </button>
-          )}
-        </RoleGate>
+        {canUpload && (
+          <button
+            type="button"
+            onClick={() => setUploadOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+          >
+            <PlusIcon className="h-4 w-4" /> Tải tài liệu lên
+          </button>
+        )}
       </header>
 
       <DocumentFilters value={filters} dispatch={dispatch} />
@@ -113,7 +109,7 @@ function DocumentsWorkspace() {
 
       {list.meta.total > 0 && <Pager meta={list.meta} page={list.page} onChange={list.setPage} disabled={list.isLoading} />}
 
-      {uploadOpen && (
+      {canUpload && uploadOpen && (
         <DocumentUploadModal
           open={uploadOpen}
           onClose={() => setUploadOpen(false)}
@@ -129,40 +125,10 @@ function DocumentsWorkspace() {
   );
 }
 
-function ProjectSwitcher({ projectId }: { projectId: string }) {
-  const navigate = useNavigate();
-  const [projectIds, setProjectIds] = useState<string[]>([]);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchMyProjects(controller.signal)
-      .then((mine) => setProjectIds(mine.projectIds))
-      .catch(() => setProjectIds([]));
-    return () => controller.abort();
-  }, []);
-  if (projectIds.length < 2) return null;
-  return (
-    <label className="flex items-center gap-2 px-4 pt-4 text-xs text-slate-500 sm:px-6">
-      Dự án
-      <select
-        value={projectId}
-        onChange={(event) => navigate(`/projects/${event.target.value}/documents`)}
-        className="h-8 rounded-md border border-slate-200 bg-white px-2 font-mono text-xs dark:border-slate-700 dark:bg-[#0b1220]"
-      >
-        {projectIds.map((id) => (
-          <option key={id} value={id}>
-            {id}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-/** Route-level RBAC: non-members never reach the documents workspace. */
 export default function DocumentsPage() {
   const { projectId = '' } = useParams<{ projectId: string }>();
   const { user: authUser } = useAuthContext();
-  const { role, userId, isLoading, error, source } = useProjectRole(projectId);
+  const { role, permissions, userId, isLoading, error, source, hasPermission } = useProjectRole(projectId);
 
   useEffect(() => {
     if (projectId) localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, projectId);
@@ -176,11 +142,11 @@ export default function DocumentsPage() {
       </p>
     );
   }
-  if (!role) {
+  if (!role || !hasPermission(PROJECT_PERMISSION.DOCUMENT_READ)) {
     return (
       <div className="p-6">
         <h1 className="text-base font-semibold text-slate-800 dark:text-slate-100">403 — Không có quyền truy cập</h1>
-        <p className="text-sm text-slate-500">Bạn không phải thành viên của dự án này.</p>
+        <p className="text-sm text-slate-500">Vai trò của bạn chưa được cấp quyền xem kho tài liệu của dự án này.</p>
       </div>
     );
   }
@@ -196,11 +162,11 @@ export default function DocumentsPage() {
       key={projectId}
       projectId={projectId}
       role={role}
+      permissions={permissions}
       userId={userId}
       currentUserName={currentUserName}
       roleIsProbed={source === 'probe'}
     >
-      <ProjectSwitcher projectId={projectId} />
       <DocumentsWorkspace />
     </DocumentsProjectProvider>
   );

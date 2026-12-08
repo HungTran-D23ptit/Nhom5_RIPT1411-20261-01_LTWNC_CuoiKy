@@ -17,6 +17,7 @@ import { PERMISSION } from 'utils/constains';
 import PlaneAvatar from './components/PlaneAvatar';
 import ModalUserForm from './components/ModalUserForm';
 import { PlaneDropdown } from './components/PlaneDropdown';
+import { PlaneConfirmModal } from './components/PlaneConfirmModal';
 import PermissionGuard from 'middleware/PermissionGuard';
 import { toast } from 'sonner';
 
@@ -43,7 +44,13 @@ function UsersPageContent() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  const canListRoles = hasPermission(currentUser, [PERMISSION.LIST_ROLE]);
+
   const loadRoles = useCallback(async () => {
+    if (!canListRoles) {
+      setRoles([]);
+      return;
+    }
     try {
       const res = await getRoles({ page: 1, limit: 100 });
       const payload = res?.data?.data || res?.data || {};
@@ -56,7 +63,7 @@ function UsersPageContent() {
     } catch {
       setRoles([]);
     }
-  }, []);
+  }, [canListRoles]);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -108,7 +115,10 @@ function UsersPageContent() {
     return map;
   }, [roles]);
 
-  const handleDelete = async (record) => {
+  const [deletingTarget, setDeletingTarget] = useState(null);
+  const [deletingLoading, setDeletingLoading] = useState(false);
+
+  const handleDelete = (record) => {
     const uid = record.id || record._id;
     if (uid === (currentUser?.id || currentUser?._id)) {
       toast.error('Không thể tự xóa tài khoản đang đăng nhập');
@@ -120,16 +130,21 @@ function UsersPageContent() {
       [record.firstName, record.lastName].filter(Boolean).join(' ').trim() ||
       record.email;
 
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa người dùng "${displayName}" không?`)) {
-      return;
-    }
+    setDeletingTarget({ uid, displayName });
+  };
 
+  const handleConfirmDelete = async () => {
+    if (!deletingTarget) return;
+    setDeletingLoading(true);
     try {
-      await deleteUser(uid);
-      toast.success(`Đã xóa người dùng ${displayName}`);
+      await deleteUser(deletingTarget.uid);
+      toast.success(`Đã xóa người dùng ${deletingTarget.displayName}`);
+      setDeletingTarget(null);
       loadUsers();
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Xóa người dùng thất bại');
+    } finally {
+      setDeletingLoading(false);
     }
   };
 
@@ -168,18 +183,9 @@ function UsersPageContent() {
       );
     }
 
-    if (record.role === 'ADMIN') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-          <ShieldCheckIcon className="h-3 w-3" />
-          <span>Super Admin</span>
-        </span>
-      );
-    }
-
     return (
       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#f1f5f9] text-[#64748b] dark:bg-[#1e293b] dark:text-[#94a3b8]">
-        Thành viên (Mặc định)
+        Người dùng (Mặc định)
       </span>
     );
   };
@@ -295,9 +301,6 @@ function UsersPageContent() {
                     Vai trò RBAC
                   </th>
                   <th className="w-28 px-4 py-3.5 text-center font-bold uppercase tracking-wider">
-                    Nhóm TK
-                  </th>
-                  <th className="w-28 px-4 py-3.5 text-center font-bold uppercase tracking-wider">
                     Thao tác
                   </th>
                 </tr>
@@ -306,13 +309,13 @@ function UsersPageContent() {
               <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b]">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="py-16 text-center text-[#64748b]">
+                    <td colSpan={5} className="py-16 text-center text-[#64748b]">
                       Đang tải danh sách người dùng...
                     </td>
                   </tr>
                 ) : users.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-16 text-center text-[#64748b]">
+                    <td colSpan={5} className="py-16 text-center text-[#64748b]">
                       {debouncedSearch
                         ? 'Không tìm thấy người dùng nào phù hợp'
                         : 'Chưa có dữ liệu người dùng'}
@@ -369,18 +372,6 @@ function UsersPageContent() {
 
                         <td className="px-4 py-4">
                           {renderUserRoleBadges(record)}
-                        </td>
-
-                        <td className="px-4 py-4 text-center whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[11px] font-bold ${
-                              record.role === 'ADMIN'
-                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
-                                : 'bg-[#f1f5f9] text-[#475569] dark:bg-[#0c111d] dark:text-[#94a3b8]'
-                            }`}
-                          >
-                            {record.role || 'USER'}
-                          </span>
                         </td>
 
                         <td className="px-4 py-4 text-center whitespace-nowrap">
@@ -457,9 +448,6 @@ function UsersPageContent() {
                           </div>
                         </div>
                       </div>
-                      <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#f1f5f9] dark:bg-[#0c111d] text-[#475569] dark:text-[#94a3b8]">
-                        {record.role || 'USER'}
-                      </span>
                     </div>
 
                     <div>{renderUserRoleBadges(record)}</div>
@@ -553,6 +541,21 @@ function UsersPageContent() {
         roleOptions={roles}
         onClose={() => setIsFormOpen(false)}
         onSuccess={loadUsers}
+      />
+
+      <PlaneConfirmModal
+        open={Boolean(deletingTarget)}
+        title="Xóa người dùng"
+        description={
+          deletingTarget
+            ? `Bạn có chắc chắn muốn xóa người dùng "${deletingTarget.displayName}" không?`
+            : ''
+        }
+        confirmText="Xóa người dùng"
+        tone="danger"
+        loading={deletingLoading}
+        onConfirm={handleConfirmDelete}
+        onClose={() => setDeletingTarget(null)}
       />
     </div>
   );

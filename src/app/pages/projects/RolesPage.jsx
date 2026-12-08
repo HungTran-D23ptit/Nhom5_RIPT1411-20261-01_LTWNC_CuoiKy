@@ -16,6 +16,7 @@ import { PERMISSION } from 'utils/constains';
 import ModalPermission from './components/ModalPermission';
 import ModalRoleForm from './components/ModalRoleForm';
 import { PlaneDropdown } from './components/PlaneDropdown';
+import { PlaneConfirmModal } from './components/PlaneConfirmModal';
 import PermissionGuard from 'middleware/PermissionGuard';
 import { toast } from 'sonner';
 
@@ -70,22 +71,29 @@ function RolesPageContent() {
     loadRoles();
   }, [loadRoles]);
 
-  const handleDeleteRole = async (role) => {
+  const [deletingRole, setDeletingRole] = useState(null);
+  const [deletingLoading, setDeletingLoading] = useState(false);
+
+  const handleDeleteRole = (role) => {
     if (role.can_delete === false || role.code === 'super-admin') {
       toast.error('Vai trò hệ thống không được phép xóa');
       return;
     }
+    setDeletingRole(role);
+  };
 
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa vai trò "${role.name}" không?`)) {
-      return;
-    }
-
+  const handleConfirmDeleteRole = async () => {
+    if (!deletingRole) return;
+    setDeletingLoading(true);
     try {
-      await deleteRole(role._id || role.id);
-      toast.success(`Đã xóa vai trò ${role.name}`);
+      await deleteRole(deletingRole._id || deletingRole.id);
+      toast.success(`Đã xóa vai trò ${deletingRole.name}`);
+      setDeletingRole(null);
       loadRoles();
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Xóa vai trò thất bại');
+    } finally {
+      setDeletingLoading(false);
     }
   };
 
@@ -470,6 +478,21 @@ function RolesPageContent() {
         role={activeFormRole}
         onClose={() => setIsFormOpen(false)}
         onSuccess={loadRoles}
+      />
+
+      <PlaneConfirmModal
+        open={Boolean(deletingRole)}
+        title="Xóa vai trò"
+        description={
+          deletingRole
+            ? `Bạn có chắc chắn muốn xóa vai trò "${deletingRole.name}" không?`
+            : ''
+        }
+        confirmText="Xóa vai trò"
+        tone="danger"
+        loading={deletingLoading}
+        onConfirm={handleConfirmDeleteRole}
+        onClose={() => setDeletingRole(null)}
       />
     </div>
   );

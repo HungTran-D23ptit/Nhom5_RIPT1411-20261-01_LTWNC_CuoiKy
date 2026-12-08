@@ -7,6 +7,8 @@ import { useListChecklistProgress } from 'src/features/kanban/hooks/useListCheck
 import { Pager } from 'src/features/shared/components/Pager';
 import { assigneeIds, eligibleAssignees, priorities } from 'src/features/work-task/taskFields';
 import { useProject } from './context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
+import ProjectPermissionGuard from 'middleware/ProjectPermissionGuard';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import { PlaneStatusIcon } from './components/PlaneStatusIcon';
@@ -63,7 +65,23 @@ function ProjectTaskList() {
     isPlacingTask,
     checklistProgressByTask,
     rememberChecklist,
+    hasProjectPermission,
+    isProjectClosed,
   } = useProject();
+
+  const checkPerm = (perm) =>
+    typeof hasProjectPermission === 'function' ? hasProjectPermission(perm) : true;
+  const canUpdateTask =
+    canWriteTasks &&
+    checkPerm(PROJECT_PERMISSION.TASK_UPDATE) &&
+    !isProjectClosed;
+  const canReopenTask =
+    checkPerm(PROJECT_PERMISSION.TASK_REOPEN) && !isProjectClosed;
+  const canDeleteTask =
+    canDeleteTasks &&
+    checkPerm(PROJECT_PERMISSION.TASK_DELETE) &&
+    !isProjectClosed;
+  const canBulkSelect = canUpdateTask || canDeleteTask;
 
   const [selected, setSelectedIssueIds] = useState([]);
   const selectedIssueIds = selected.filter((id) => filteredIssues.some((issue) => issue.id === id));
@@ -149,6 +167,7 @@ function ProjectTaskList() {
   </section>;
 
   return (
+    <ProjectPermissionGuard permissions={[PROJECT_PERMISSION.TASK_READ]}>
     <div className="h-full w-full overflow-auto p-4 lg:p-6 bg-[#f8fafc] dark:bg-[#0c111d] pb-40 select-none">
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -177,16 +196,18 @@ function ProjectTaskList() {
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[11px] font-semibold text-[#64748b] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-[#94a3b8]">
-              <th className="w-10 px-4 py-3.5">
-                <input
-                  type="checkbox"
-                  aria-label="Chọn tất cả công việc trên trang"
-                  disabled={!filteredIssues.length}
-                  checked={filteredIssues.length > 0 && selectedIssueIds.length === filteredIssues.length}
-                  onChange={toggleSelectAll}
-                  className="h-3.5 w-3.5 rounded border-[#cbd5e1] text-[#3f76ff] focus:ring-[#3f76ff] cursor-pointer"
-                />
-              </th>
+              {canBulkSelect && (
+                <th className="w-10 px-4 py-3.5">
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả công việc trên trang"
+                    disabled={!filteredIssues.length}
+                    checked={filteredIssues.length > 0 && selectedIssueIds.length === filteredIssues.length}
+                    onChange={toggleSelectAll}
+                    className="h-3.5 w-3.5 rounded border-[#cbd5e1] text-[#3f76ff] focus:ring-[#3f76ff] cursor-pointer"
+                  />
+                </th>
+              )}
               <th className="px-3 py-3.5">Mã</th>
               <th className="px-4 py-3.5">Tiêu đề công việc</th>
               <th className="px-4 py-3.5">Trạng thái</th>
@@ -195,7 +216,7 @@ function ProjectTaskList() {
               <th className="px-4 py-3.5">Ngày bắt đầu</th>
               <th className="px-4 py-3.5">Hạn chót</th>
               <th className="px-4 py-3.5">Checklist</th>
-              <th className="w-12 px-3 py-3.5 text-right"></th>
+              {canDeleteTask && <th className="w-12 px-3 py-3.5 text-right"></th>}
             </tr>
           </thead>
           {sections.map((section) => <tbody key={section.offset ?? 'all'} className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b] font-medium">
@@ -211,6 +232,9 @@ function ProjectTaskList() {
               const checklist = cachedChecklist?.version === issue.version ? cachedChecklist : null;
               const checklistError = checklistErrors.get(issue.id);
               const isSelected = selectedIssueIds.includes(issue.id);
+              const currentCol = columns.find((c) => c.id === issue.columnId);
+              const canChangeStatus =
+                canUpdateTask && (issue.status !== 'DONE' || canReopenTask);
 
               return (
                 <tr
@@ -222,18 +246,20 @@ function ProjectTaskList() {
                       : 'hover:bg-[#f1f5f9]/70 dark:hover:bg-[#1e293b]/50'
                   }`}
                 >
-                  <td
-                    className="w-10 px-4 py-3"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={`Chọn ${issue.key}`}
-                      checked={isSelected}
-                      onChange={() => toggleSelectOne(issue.id)}
-                      className="h-3.5 w-3.5 rounded border-[#cbd5e1] text-[#3f76ff] focus:ring-[#3f76ff] cursor-pointer"
-                    />
-                  </td>
+                  {canBulkSelect && (
+                    <td
+                      className="w-10 px-4 py-3"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn ${issue.key}`}
+                        checked={isSelected}
+                        onChange={() => toggleSelectOne(issue.id)}
+                        className="h-3.5 w-3.5 rounded border-[#cbd5e1] text-[#3f76ff] focus:ring-[#3f76ff] cursor-pointer"
+                      />
+                    </td>
+                  )}
 
                   <td className="px-3 py-3 font-mono text-[11px] font-semibold text-[#64748b] dark:text-[#94a3b8] whitespace-nowrap">
                     <button type="button" onClick={(event) => { event.stopPropagation(); setActiveModalIssue(issue); }} className="hover:underline">{issue.key}</button>
@@ -265,7 +291,7 @@ function ProjectTaskList() {
                   >
                     <PlaneDropdown
                       value={issue.columnId}
-                      disabled={!canWriteTasks || (role !== 'OWNER' && !permissions.edit)}
+                      disabled={!canChangeStatus || (role !== 'OWNER' && !permissions.edit)}
                       onChange={(newColId) => moveTask(issue.id, newColId)}
                       options={columnDropdownOptions}
                       searchPlaceholder="Tìm trạng thái..."
@@ -273,7 +299,7 @@ function ProjectTaskList() {
                       customTrigger={(selectedItem, isOpen) => (
                         <div className="inline-flex items-center gap-1.5 rounded-md border border-[#e2e8f0] bg-white px-2 py-1 text-xs font-medium text-[#0f172a] hover:border-[#cbd5e1] hover:bg-[#f8fafc] dark:border-[#1e293b] dark:bg-[#0c111d] dark:text-white cursor-pointer transition-colors shadow-2xs">
                           {selectedItem?.icon || <PlaneStatusIcon stateGroup={issue.status} />}
-                          <span title={selectedItem?.label}>{STATUS_GROUPS[issue.status]?.label || selectedItem?.label || issue.status || 'Chưa xếp cột'}</span>
+                          <span title={selectedItem?.label}>{STATUS_GROUPS[issue.status]?.label || selectedItem?.label || currentCol?.title || issue.status || 'Chưa xếp cột'}</span>
                           <svg
                             className={`w-3.5 h-3.5 text-[#64748b] transition-transform ${
                               isOpen ? 'rotate-180' : ''
@@ -298,7 +324,7 @@ function ProjectTaskList() {
                   >
                     <PlaneDropdown
                       value={issue.priority}
-                      disabled={!permissions.editPriority}
+                      disabled={!canUpdateTask || !permissions.editPriority}
                       onChange={(newPriority) => updateIssue(issue.id, { priority: newPriority })}
                       options={priorityDropdownOptions}
                       searchPlaceholder="Tìm mức ưu tiên..."
@@ -329,8 +355,18 @@ function ProjectTaskList() {
                     className="px-4 py-2.5"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {(permissions.assign || permissions.claim) ? <button type="button" className="cursor-pointer rounded-md border border-slate-200 px-2 py-1 text-xs hover:border-blue-400 dark:border-slate-700"
-                      aria-label={`Phân công ${issue.key}`} onClick={() => setActiveModalIssue({ ...issue, taskAction: 'assign' })}>{assigneeText}</button> : <span className="text-xs">{assigneeText}</span>}
+                    {canUpdateTask && (permissions.assign || permissions.claim) ? (
+                      <button
+                        type="button"
+                        className="cursor-pointer rounded-md border border-slate-200 px-2 py-1 text-xs hover:border-blue-400 dark:border-slate-700"
+                        aria-label={`Phân công ${issue.key}`}
+                        onClick={() => setActiveModalIssue({ ...issue, taskAction: 'assign' })}
+                      >
+                        {assigneeText}
+                      </button>
+                    ) : (
+                      <span className="text-xs">{assigneeText}</span>
+                    )}
                   </td>
 
                   <td className="whitespace-nowrap px-4 py-3 text-[#64748b] dark:text-[#94a3b8]">
@@ -365,22 +401,24 @@ function ProjectTaskList() {
                     ) : <span className="whitespace-nowrap">Đang tải…</span>}
                   </td>
 
-                  <td
-                    className="w-12 px-3 py-3 text-right"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {canDeleteTasks && <button
-                      type="button"
-                      disabled={isManagingColumns || isPlacingTask}
-                      onClick={() => requestTaskDeletion([issue], { onDeleted: removeSelection })}
-                      title="Xóa công việc"
-                      className="opacity-0 group-hover:opacity-100 p-1 text-[#94a3b8] hover:text-[#ef4444] transition-opacity cursor-pointer"
+                  {canDeleteTask && (
+                    <td
+                      className="w-12 px-3 py-3 text-right"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-                      </svg>
-                    </button>}
-                  </td>
+                      <button
+                        type="button"
+                        disabled={isManagingColumns || isPlacingTask}
+                        onClick={() => requestTaskDeletion([issue], { onDeleted: removeSelection })}
+                        title="Xóa công việc"
+                        className="opacity-0 group-hover:opacity-100 p-1 text-[#94a3b8] hover:text-[#ef4444] transition-opacity cursor-pointer"
+                      >
+                        <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                          <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                        </svg>
+                      </button>
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -400,7 +438,7 @@ function ProjectTaskList() {
         <Pager meta={list.meta} page={listPage} onChange={setListPage} />
       </div>}
 
-      {selectedIssueIds.length > 0 && (canWriteTasks || canDeleteTasks) && (
+      {canBulkSelect && selectedIssueIds.length > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-xl border border-[#e2e8f0] bg-white shadow-2xl dark:border-[#1e293b] dark:bg-[#131b2e] animate-in fade-in slide-in-from-bottom-4 duration-200">
           <div className="flex items-center gap-2 pr-3 border-r border-[#e2e8f0] dark:border-[#1e293b]">
             <span className="w-5 h-5 rounded-full bg-[#3f76ff] text-white flex items-center justify-center text-xs font-bold shrink-0">
@@ -411,47 +449,60 @@ function ProjectTaskList() {
             </span>
           </div>
 
-          {canWriteTasks && <PlaneDropdown
-            labelPrefix="Trạng thái:"
-            options={columnDropdownOptions}
-            onChange={(newColId) => {
-              bulkUpdateIssues(selectedIssueIds, { columnId: newColId });
-            }}
-            searchPlaceholder="Đổi trạng thái..."
-            dropdownWidth="w-56"
-            variant="ghost"
-          />}
+          {canUpdateTask && (
+            <PlaneDropdown
+              labelPrefix="Trạng thái:"
+              options={columnDropdownOptions}
+              onChange={(newColId) => {
+                bulkUpdateIssues(selectedIssueIds, { columnId: newColId });
+              }}
+              searchPlaceholder="Đổi trạng thái..."
+              dropdownWidth="w-56"
+              variant="ghost"
+            />
+          )}
 
-          {canWriteTasks && role === 'OWNER' && <PlaneDropdown
-            labelPrefix="Ưu tiên:"
-            options={priorityDropdownOptions}
-            onChange={(newPrio) => {
-              bulkUpdateIssues(selectedIssueIds, { priority: newPrio });
-            }}
-            searchPlaceholder="Đổi mức ưu tiên..."
-            dropdownWidth="w-56"
-            variant="ghost"
-          />}
+          {canUpdateTask && role === 'OWNER' && (
+            <PlaneDropdown
+              labelPrefix="Ưu tiên:"
+              options={priorityDropdownOptions}
+              onChange={(newPrio) => {
+                bulkUpdateIssues(selectedIssueIds, { priority: newPrio });
+              }}
+              searchPlaceholder="Đổi mức ưu tiên..."
+              dropdownWidth="w-56"
+              variant="ghost"
+            />
+          )}
 
-          {canWriteTasks && role === 'OWNER' && <PlaneDropdown
-            labelPrefix="Người làm:"
-            options={assigneeDropdownOptions}
-            onChange={(newAssigneeId) => {
-              bulkUpdateIssues(selectedIssueIds, { assigneeId: newAssigneeId });
-            }}
-            searchPlaceholder="Chuyển cho..."
-            dropdownWidth="w-64"
-            variant="ghost"
-          />}
+          {canUpdateTask && role === 'OWNER' && (
+            <PlaneDropdown
+              labelPrefix="Người làm:"
+              options={assigneeDropdownOptions}
+              onChange={(newAssigneeId) => {
+                bulkUpdateIssues(selectedIssueIds, { assigneeId: newAssigneeId });
+              }}
+              searchPlaceholder="Chuyển cho..."
+              dropdownWidth="w-64"
+              variant="ghost"
+            />
+          )}
 
-          {canDeleteTasks && <button
-            type="button"
-            disabled={isManagingColumns || isPlacingTask}
-            onClick={() => requestTaskDeletion(filteredIssues.filter(({ id }) => selectedIssueIds.includes(id)), { onDeleted: removeSelection })}
-            className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#ef4444] hover:bg-[#ef4444]/10 cursor-pointer transition-colors whitespace-nowrap"
-          >
-            Xóa {selectedIssueIds.length} thẻ
-          </button>}
+          {canDeleteTask && (
+            <button
+              type="button"
+              disabled={isManagingColumns || isPlacingTask}
+              onClick={() =>
+                requestTaskDeletion(
+                  filteredIssues.filter(({ id }) => selectedIssueIds.includes(id)),
+                  { onDeleted: removeSelection },
+                )
+              }
+              className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#ef4444] hover:bg-[#ef4444]/10 cursor-pointer transition-colors whitespace-nowrap"
+            >
+              Xóa {selectedIssueIds.length} thẻ
+            </button>
+          )}
 
           <button
             type="button"
@@ -466,5 +517,6 @@ function ProjectTaskList() {
         </div>
       )}
     </div>
+    </ProjectPermissionGuard>
   );
 }

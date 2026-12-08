@@ -5,6 +5,8 @@ import { kanbanErrorMessage } from 'src/features/kanban/errors';
 import { toIssue } from 'src/features/kanban/mappers';
 import { unwrapData } from 'src/features/shared/types/api';
 import { useProject } from './context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
+import ProjectPermissionGuard from 'middleware/ProjectPermissionGuard';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 
 const calendarDay = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -14,7 +16,21 @@ const currentCalendarMonth = () => {
 };
 
 export default function CalendarPage() {
-  const { activeProjectId, taskDataRevision, canCreateTasks, filteredIssues, columns, setActiveModalIssue, setIsCreateModalOpen } = useProject();
+  const {
+    activeProjectId,
+    taskDataRevision,
+    canCreateTasks,
+    filteredIssues,
+    columns,
+    setActiveModalIssue,
+    setIsCreateModalOpen,
+    hasProjectPermission,
+    isProjectClosed,
+  } = useProject();
+  const canCreateTask =
+    canCreateTasks &&
+    hasProjectPermission(PROJECT_PERMISSION.TASK_CREATE) &&
+    !isProjectClosed;
   const [currentDate, setCurrentDate] = useState(currentCalendarMonth);
   const todayIso = taskCalendarDay();
   const [result, setResult] = useState(null);
@@ -99,6 +115,7 @@ export default function CalendarPage() {
   const resetToToday = () => setCurrentDate(currentCalendarMonth());
 
   return (
+    <ProjectPermissionGuard permissions={[PROJECT_PERMISSION.TASK_READ]}>
     <div className="h-full flex flex-col bg-[#f8fafc] dark:bg-[#0c111d] overflow-hidden select-none">
       <div className="h-12 border-b border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#0c111d] px-6 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
@@ -133,19 +150,21 @@ export default function CalendarPage() {
             {current?.issues?.length ?? 0} công việc trong lịch
           </span>
 
-          {canCreateTasks && <button
-            onClick={() => setIsCreateModalOpen(true)}
-            className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0"
-          >
-            <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
-              <path
-                fillRule="evenodd"
-                d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
-                clipRule="evenodd"
-              />
-            </svg>
-            <span>Tạo thẻ mới</span>
-          </button>}
+          {canCreateTask && (
+            <button
+              onClick={() => setIsCreateModalOpen(true)}
+              className="h-8 px-3 rounded-lg bg-[#3f76ff] hover:bg-[#2b64f3] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              <span>Tạo thẻ mới</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -252,5 +271,6 @@ export default function CalendarPage() {
         )}
       </div>
     </div>
+    </ProjectPermissionGuard>
   );
 }

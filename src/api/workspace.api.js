@@ -108,7 +108,22 @@ export const revokeProjectInvitationApi = (projectId, invitationId) => {
   return axios.delete(`/api/projects/${projectId}/invitations/${invitationId}`);
 };
 
+export const previewProjectInvitationApi = (token) => {
+  return axios.get('/api/projects/invitations/preview', {
+    params: { token },
+    skipToast: true,
+  });
+};
+
+export const getMyPendingInvitationsApi = (config = {}) => {
+  return axios.get('/api/projects/invitations/me', config);
+};
+
 export const acceptProjectInvitationApi = (token) => {
   return axios.post('/api/projects/invitations/accept', { token });
+};
+
+export const declineProjectInvitationApi = (invitationId) => {
+  return axios.post(`/api/projects/invitations/${invitationId}/decline`);
 };
 

@@ -1,3 +1,4 @@
+import { PROJECT_PERMISSION, checkProjectPermission } from 'constants/projectPermissions';
 import type { ProjectRole } from 'src/features/shared/types/project';
 import type { EvidencePolicyMode, TaskResult, TaskResultStatus } from './types';
 
@@ -52,20 +53,27 @@ export const shortUserId = (id: string | null | undefined): string => (id ? `#${
 export interface TaskResultPermissionContext {
   role: ProjectRole | null;
   userId: string | null;
+  permissions?: readonly string[];
 }
 
-/** Mirrors TaskResultSubmissionService / assertSubmissionAllowed preconditions for UI gating. */
 export function canSubmitResult(
   ctx: TaskResultPermissionContext,
   options: { hasPending: boolean } = { hasPending: false },
 ): boolean {
-  if (ctx.role !== 'OWNER' && ctx.role !== 'MEMBER') return false;
+  const hasSubmitPerm =
+    ctx.permissions !== undefined
+      ? checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.RESULT_SUBMIT)
+      : ctx.role === 'OWNER' || ctx.role === 'MEMBER';
+  if (!hasSubmitPerm) return false;
   return !options.hasPending;
 }
 
-/** Owner only; cannot review own submission; only PENDING. */
 export function canReviewResult(result: TaskResult, ctx: TaskResultPermissionContext): boolean {
-  if (ctx.role !== 'OWNER' || !ctx.userId) return false;
+  const hasReviewPerm =
+    ctx.permissions !== undefined
+      ? checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.RESULT_REVIEW)
+      : ctx.role === 'OWNER';
+  if (!hasReviewPerm || !ctx.userId) return false;
   if (result.submittedBy === ctx.userId) return false;
   return result.status === 'PENDING';
 }
@@ -75,6 +83,9 @@ export function submitLockReason(
   options: { hasPending: boolean },
 ): string | null {
   if (canSubmitResult(ctx, options)) return null;
+  if (ctx.permissions !== undefined && !checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.RESULT_SUBMIT)) {
+    return 'Vai trò của bạn chưa được cấp quyền nộp kết quả công việc';
+  }
   if (ctx.role === 'VIEWER' || ctx.role === null) return 'Người xem chỉ có quyền đọc';
   if (options.hasPending) return 'Đang có kết quả chờ duyệt — không thể nộp thêm';
   return 'Không khả dụng';
@@ -82,7 +93,15 @@ export function submitLockReason(
 
 export function reviewLockReason(result: TaskResult, ctx: TaskResultPermissionContext): string | null {
   if (canReviewResult(result, ctx)) return null;
-  if (ctx.role !== 'OWNER') return 'Chỉ Chủ dự án được duyệt kết quả';
+  const hasReviewPerm =
+    ctx.permissions !== undefined
+      ? checkProjectPermission(ctx.permissions, PROJECT_PERMISSION.RESULT_REVIEW)
+      : ctx.role === 'OWNER';
+  if (!hasReviewPerm) {
+    return ctx.permissions !== undefined
+      ? 'Bạn chưa được cấp quyền duyệt kết quả'
+      : 'Chỉ Chủ dự án được duyệt kết quả';
+  }
   if (ctx.userId && result.submittedBy === ctx.userId) return 'Bạn không thể tự duyệt kết quả của mình';
   if (result.status !== 'PENDING') return 'Kết quả này đã được xử lý';
   return 'Không khả dụng';

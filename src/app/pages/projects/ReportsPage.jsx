@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'utils/axios';
 import { SegmentedProgress } from './components/SegmentedProgress';
 import { PlaneDropdown } from './components/PlaneDropdown';
+import { PlaneDatePicker } from './components/PlaneDatePicker';
+import { useProject } from './context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 
 const SOURCE_EXCLUSION_LABELS = {
   MULTIPLE_ASSIGNEES: 'Có nhiều hơn 1 người phụ trách',
@@ -226,6 +229,7 @@ function parseFilenameFromDisposition(disposition, fallbackName) {
 }
 
 export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
+  const { hasProjectPermission, isProjectClosed } = useProject();
   const base = `${host}/analytics/projects/${encodeURIComponent(projectId)}`;
 
   const [items, setItems] = useState([]);
@@ -792,13 +796,19 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
       ]
     : null;
 
-  const canCreate = permissions.includes('report.create');
-  const canUpdate = permissions.includes('report.update');
-  const canDelete = permissions.includes('report.delete');
-  const canExport = permissions.includes('report.export');
-  const canFinalize = permissions.includes('report.finalize');
-  const canPublish = permissions.includes('report.publish');
-  const canShare = permissions.includes('report.share');
+  const hasReportManage =
+    hasProjectPermission(PROJECT_PERMISSION.REPORT_MANAGE) && !isProjectClosed;
+  const hasReportRead = hasProjectPermission([
+    PROJECT_PERMISSION.REPORT_READ,
+    PROJECT_PERMISSION.REPORT_MANAGE,
+  ]);
+  const canCreate = permissions.includes('report.create') && hasReportManage;
+  const canUpdate = permissions.includes('report.update') && hasReportManage;
+  const canDelete = permissions.includes('report.delete') && hasReportManage;
+  const canExport = permissions.includes('report.export') && hasReportRead;
+  const canFinalize = permissions.includes('report.finalize') && hasReportManage;
+  const canPublish = permissions.includes('report.publish') && hasReportManage;
+  const canShare = permissions.includes('report.share') && hasReportManage;
 
   return (
     <div className="h-full w-full overflow-auto p-4 lg:p-6 space-y-6 bg-[#f8fafc] dark:bg-[#0c111d] print:p-0 print:bg-white">
@@ -1045,24 +1055,27 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                   <label className="text-[10px] font-medium text-[#64748b] dark:text-[#94a3b8] block mb-1">
                     Từ ngày (00:00 giờ VN)
                   </label>
-                  <input
-                    type="date"
-                    required
+                  <PlaneDatePicker
+                    ariaLabel="Từ ngày"
+                    clearable={false}
                     value={fromDate}
-                    onChange={(e) => setFromDate(e.target.value)}
-                    className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
+                    onChange={setFromDate}
+                    className="w-full"
+                    triggerClassName="h-8 py-1.5 rounded-lg"
                   />
                 </div>
                 <div>
                   <label className="text-[10px] font-medium text-[#64748b] dark:text-[#94a3b8] block mb-1">
                     Đến hết ngày (23:59 giờ VN)
                   </label>
-                  <input
-                    type="date"
-                    required
+                  <PlaneDatePicker
+                    ariaLabel="Đến hết ngày"
+                    clearable={false}
                     value={toDate}
-                    onChange={(e) => setToDate(e.target.value)}
-                    className="w-full h-8 px-3 rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
+                    onChange={setToDate}
+                    align="right"
+                    className="w-full"
+                    triggerClassName="h-8 py-1.5 rounded-lg"
                   />
                 </div>
               </div>

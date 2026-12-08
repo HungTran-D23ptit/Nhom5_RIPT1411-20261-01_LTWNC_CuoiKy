@@ -79,7 +79,8 @@ describe('ActivityPage', () => {
     expect(within(table).getByText(/Reviewed evidence/)).toBeInTheDocument();
     expect(within(table).getByText('Duyệt minh chứng')).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText('Hành động'), 'TASK_UNBLOCKED');
+    await user.click(screen.getByLabelText('Hành động'));
+    await user.click(screen.getByRole('option', { name: 'Mở khóa task' }));
     await waitFor(() =>
       expect(mockedApi.listActivities).toHaveBeenCalledWith(
         PROJECT_ID,

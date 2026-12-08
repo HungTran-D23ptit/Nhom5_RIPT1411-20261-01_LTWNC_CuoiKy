@@ -71,7 +71,8 @@ describe('EvidencePage', () => {
     expect(screen.getByText('Thành viên')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Nộp minh chứng/ })).toBeEnabled();
 
-    await user.selectOptions(screen.getByLabelText('Trạng thái'), 'APPROVED');
+    await user.click(screen.getByLabelText('Trạng thái'));
+    await user.click(screen.getByRole('option', { name: 'Đã xác nhận' }));
     await waitFor(() =>
       expect(mockedApi.listEvidence).toHaveBeenLastCalledWith(
         PROJECT_ID,
@@ -86,11 +87,11 @@ describe('EvidencePage', () => {
     expect(mockedApi.listEvidence).toHaveBeenLastCalledWith(PROJECT_ID, expect.objectContaining({ limit: 100 }), expect.any(AbortSignal));
   });
 
-  it('locks submission for viewers', async () => {
+  it('hides submission for viewers', async () => {
     mockedProjects.resolveProjectRole.mockResolvedValue({ role: 'VIEWER', source: 'probe' });
     mockedApi.listEvidence.mockResolvedValue(page([]));
     renderPage();
     expect(await screen.findByText('Chưa có minh chứng nào khớp bộ lọc.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Nộp minh chứng/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Nộp minh chứng/ })).not.toBeInTheDocument();
   });
 });

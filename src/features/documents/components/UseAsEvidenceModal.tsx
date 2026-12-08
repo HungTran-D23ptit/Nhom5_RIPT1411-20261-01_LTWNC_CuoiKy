@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { PlaneDropdown } from 'app/pages/projects/components/PlaneDropdown';
 import type { Evidence } from 'src/features/evidence/types';
 import { Modal } from 'src/features/shared/components/Modal';
 import { useApiMutation } from 'src/features/shared/hooks/useApiMutation';
@@ -121,14 +122,24 @@ export function UseAsEvidenceModal({ open, document: doc, onClose, onCreated }: 
           <label htmlFor="evidence-from-doc-task" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-200">
             Task
           </label>
-          <select id="evidence-from-doc-task" value={taskId} onChange={(e) => setTaskId(e.target.value)} className={input}>
-            <option value="">Không gắn task</option>
-            {tasks.map((t) => (
-              <option key={t.id} value={t.id}>
-                {[t.code, t.title].filter(Boolean).join(' · ')}
-              </option>
-            ))}
-          </select>
+          <PlaneDropdown
+            id="evidence-from-doc-task"
+            variant="select"
+            position="top"
+            value={taskId}
+            onChange={(val) => setTaskId(val)}
+            showSearch={tasks.length > 5}
+            searchPlaceholder="Tìm task..."
+            dropdownWidth="w-full"
+            triggerClassName="rounded-md py-1.5 text-sm font-normal"
+            options={[
+              { value: '', label: 'Không gắn task' },
+              ...tasks.map((t) => ({
+                value: t.id,
+                label: [t.code, t.title].filter(Boolean).join(' · '),
+              })),
+            ]}
+          />
         </div>
         {requirements.length > 0 && (
           <fieldset>

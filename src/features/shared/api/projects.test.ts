@@ -23,7 +23,7 @@ describe('resolveProjectRole', () => {
 
   it('uses the membership endpoint when the gateway exposes it', async () => {
     respond({ '/members/me': 200 });
-    await expect(resolveProjectRole('p1')).resolves.toEqual({ role: 'MEMBER', source: 'membership' });
+    await expect(resolveProjectRole('p1')).resolves.toMatchObject({ role: 'MEMBER', source: 'membership' });
     expect(get).toHaveBeenCalledTimes(1);
   });
 
@@ -34,7 +34,7 @@ describe('resolveProjectRole', () => {
     [{ '/progress': 403, '/progress/me': 403, '/evidence': 403 }, null],
   ] as const)('falls back to probing board-service guards (%o → %s)', async (statuses, role) => {
     respond(statuses);
-    await expect(resolveProjectRole('p1')).resolves.toEqual({ role, source: 'probe' });
+    await expect(resolveProjectRole('p1')).resolves.toMatchObject({ role, source: 'probe' });
   });
 
   it('fails loudly when the session is invalid instead of reporting "not a member"', async () => {

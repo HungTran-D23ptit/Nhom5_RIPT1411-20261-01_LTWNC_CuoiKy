@@ -15,7 +15,6 @@ import {
 } from '@heroicons/react/24/outline';
 import { createUser, updateUser } from 'api/admin/user.api';
 import { toast } from 'sonner';
-import { PlaneDropdown } from './PlaneDropdown';
 
 const normalizeRoleIds = (roleIds) => {
   if (!Array.isArray(roleIds)) return [];
@@ -34,7 +33,6 @@ export default function ModalUserForm({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [systemRole, setSystemRole] = useState('USER');
   const [roleIds, setRoleIds] = useState([]);
   const [saving, setSaving] = useState(false);
 
@@ -48,14 +46,12 @@ export default function ModalUserForm({
       setEmail(record.email || '');
       setPassword('');
       setPhoneNumber(record.phoneNumber || '');
-      setSystemRole(record.role || 'USER');
       setRoleIds(normalizeRoleIds(record.role_ids));
     } else {
       setName('');
       setEmail('');
       setPassword('');
       setPhoneNumber('');
-      setSystemRole('USER');
       setRoleIds([]);
     }
   }, [open, isEditing, record]);
@@ -93,7 +89,6 @@ export default function ModalUserForm({
         name: name.trim(),
         email: email.trim(),
         phoneNumber: phoneNumber.trim() || undefined,
-        role: systemRole,
         role_ids: roleIds,
       };
       if (password.trim()) {
@@ -231,31 +226,6 @@ export default function ModalUserForm({
                         className="w-full px-3 py-2 rounded-xl border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] text-xs text-[#0f172a] dark:text-[#f8fafc] focus:outline-hidden focus:border-[#3f76ff]"
                       />
                     </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] mb-1">
-                      Nhóm tài khoản hệ thống
-                    </label>
-                    <PlaneDropdown
-                      value={systemRole}
-                      onChange={setSystemRole}
-                      variant="select"
-                      showSearch={false}
-                      dropdownWidth="w-full"
-                      options={[
-                        {
-                          value: 'USER',
-                          label: 'USER (Phân quyền theo vai trò RBAC bên dưới)',
-                          badge: 'USER',
-                        },
-                        {
-                          value: 'ADMIN',
-                          label: 'ADMIN (Toàn quyền quản trị hệ thống)',
-                          badge: 'ADMIN',
-                        },
-                      ]}
-                    />
                   </div>
 
                   {roleOptions.length > 0 && (
