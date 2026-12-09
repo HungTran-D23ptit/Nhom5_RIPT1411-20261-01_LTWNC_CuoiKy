@@ -21,6 +21,9 @@ vi.mock('api/analytics.api', () => ({ getProjectDashboardApi: dashboard }));
 vi.mock('api/board.api', () => ({ getProjectAlertsApi: alerts }));
 vi.mock('api/workspace.api', () => ({ getMyProjectMembershipApi: membership }));
 vi.mock('src/features/activity/api', () => ({ listActivities: activity }));
+vi.mock('react-apexcharts', () => ({
+  default: ({ type }: { type?: string }) => <div data-testid={`apex-chart-${type ?? 'unknown'}`} />,
+}));
 
 const taskStats = { totalTasks: 8, tasksByStatus: { todo: 2, inProgress: 2, review: 1, done: 3 }, completionRate: 37.5, overdueTasks: { count: 2 }, completedLateTasks: { count: 1 } };
 const generatedAt = '2026-12-07T03:00:00Z';
@@ -55,6 +58,8 @@ describe('project overview', () => {
   it('renders the dashboard figures and keeps alert types and activity links distinct', async () => {
     render(page());
     expect(await screen.findByText('37,5%')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cơ cấu trạng thái' })).toBeInTheDocument();
+    expect(screen.getByTestId('apex-chart-donut')).toBeInTheDocument();
     expect(screen.getByText('Tổng công việc').nextElementSibling).toHaveTextContent('8');
     expect(screen.getByText('Hoàn thành trễ').nextElementSibling).toHaveTextContent('1');
     expect(screen.getByText('trong số 5 công việc chưa hoàn thành')).toBeInTheDocument();

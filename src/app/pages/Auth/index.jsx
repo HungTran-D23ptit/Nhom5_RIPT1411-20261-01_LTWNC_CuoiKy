@@ -11,7 +11,9 @@ import { yupResolver } from "@hookform/resolvers/yup";
 import { useForm } from "react-hook-form";
 
 import Logo from "assets/appLogo.svg?react";
-import { Button, Card, Input, InputErrorMsg } from "components/ui";
+import { Button } from "components/ui/Button";
+import { Card } from "components/ui/Card";
+import { Input, InputErrorMsg } from "components/ui/Form";
 import { useAuthContext } from "app/contexts/auth/context";
 import { REDIRECT_URL_KEY } from "constants/app.constant";
 import { previewProjectInvitationApi } from "api/workspace.api";

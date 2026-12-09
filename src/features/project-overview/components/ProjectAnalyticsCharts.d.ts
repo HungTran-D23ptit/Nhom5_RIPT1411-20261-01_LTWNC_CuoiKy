@@ -1,7 +1,8 @@
-import type { ProjectMember } from '../types';
+import type { Dashboard, ProjectMember } from '../types';
 
 export interface ProjectAnalyticsChartsProps {
   projectId: string;
+  dashboard?: Dashboard | null;
   columns?: Array<{ id: string; title: string; statusGroup?: string }>;
   issues?: Array<{
     id: string;
