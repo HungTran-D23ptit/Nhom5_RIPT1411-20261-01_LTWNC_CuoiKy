@@ -26,8 +26,13 @@ export class TaskBlockerController {
     action: 'TASK_BLOCKER_REPORTED',
     entityType: 'TASK',
     entityId: ({ response }) => response.taskId,
-    summary: ({ response }) => `Reported blocker: ${response.title}`,
+    summary: ({ response }) => `Đã báo cáo vướng mắc: ${response.title}`,
     metadata: ({ response }) => ({ blockerId: response.id }),
+    notifyOwners: ({ response }) => ({
+      type: 'TASK_BLOCKER_REPORTED',
+      title: `Có vướng mắc mới trên công việc: "${response.title}"`,
+      target: { type: 'TASK', id: response.taskId, taskId: response.taskId },
+    }),
   })
   @ApiOperation({ summary: 'Report a manual blocker on a task (Owner or assignee)' })
   @ApiResponse({ status: 403, description: 'Viewer, or Member who is not the assignee' })
@@ -63,14 +68,14 @@ export class TaskBlockerController {
     action: 'TASK_BLOCKER_RESOLVED',
     entityType: 'TASK',
     entityId: ({ response }) => response.taskId,
-    summary: ({ response }) => `Resolved blocker: ${response.title}`,
+    summary: ({ response }) => `Đã giải quyết vướng mắc: ${response.title}`,
     metadata: ({ response }) => ({ blockerId: response.id }),
     notify: ({ response, actorId }) =>
       response.createdBy !== actorId
         ? {
             recipientIds: [response.createdBy],
             type: 'TASK_BLOCKER_RESOLVED',
-            title: 'A blocker you reported was resolved',
+            title: `Vướng mắc "${response.title}" bạn báo cáo đã được giải quyết`,
             target: { type: 'TASK', id: response.taskId, taskId: response.taskId },
           }
         : null,

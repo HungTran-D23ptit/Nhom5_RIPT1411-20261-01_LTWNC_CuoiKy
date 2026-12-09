@@ -1,5 +1,10 @@
 const API_URL = (process.env.API_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'Ptit@2026';
+const API_HOST = new URL(API_URL).hostname;
+const ALLOW_REMOTE = process.env.ALLOW_REMOTE_SEED === 'true' || process.argv.includes('--allow-remote');
+if (!ALLOW_REMOTE && !['localhost', '127.0.0.1', '[::1]'].includes(API_HOST)) {
+  throw new Error('Seed demo mặc định chỉ cho phép API local. Thêm --allow-remote hoặc ALLOW_REMOTE_SEED=true để seed lên server remote.');
+}
 
 const DEMO_USERS = [
   {
@@ -28,6 +33,15 @@ const DEMO_USERS = [
     firstName: 'Lê Hoàng',
     lastName: 'Nam',
     displayName: 'Lê Hoàng Nam (Viewer)',
+  },
+  {
+    key: 'invitee',
+    role: 'INVITEE',
+    email: 'invitee.demo@ptit.edu.vn',
+    password: DEMO_PASSWORD,
+    firstName: 'Phạm Gia',
+    lastName: 'Bảo',
+    displayName: 'Phạm Gia Bảo (Pending invitation)',
   },
 ];
 
@@ -113,6 +127,38 @@ async function apiRequest(method, path, { token, body, allowStatuses = [] } = {}
   }
 
   return { status: response.status, ok: response.ok, body: json, data: unwrap(json) };
+}
+
+function responseItems(data) {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.items)) return data.items;
+  return [];
+}
+
+async function apiUpload(path, { token, fields, fileName, fileContent, mimeType }) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    form.append(key, value);
+  }
+  form.append('file', new Blob([fileContent], { type: mimeType }), fileName);
+
+  const response = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const text = await response.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = { raw: text };
+  }
+  if (!response.ok) {
+    const message = json?.message || json?.error || response.statusText || 'Upload failed';
+    throw new Error(`POST ${path} -> ${response.status}: ${message}`);
+  }
+  return unwrap(json);
 }
 
 async function waitForGateway() {
@@ -219,6 +265,24 @@ async function ensureProjectMember(ownerToken, projectId, targetUser) {
   }
 }
 
+async function ensurePendingInvitation(ownerToken, projectId, invitee) {
+  const path = `/api/projects/${encodeURIComponent(projectId)}/invitations`;
+  const existingRes = await apiRequest('GET', path, { token: ownerToken });
+  const invitations = responseItems(existingRes.data);
+  const pending = invitations.find(
+    (invitation) =>
+      invitation.email?.toLowerCase() === invitee.email.toLowerCase() &&
+      invitation.status === 'PENDING',
+  );
+  if (pending) return pending;
+
+  const created = await apiRequest('POST', path, {
+    token: ownerToken,
+    body: { email: invitee.email, role: 'MEMBER' },
+  });
+  return created.data;
+}
+
 async function ensureLabels(ownerToken, projectId) {
   const existingRes = await apiRequest('GET', `/api/work/projects/${encodeURIComponent(projectId)}/labels`, {
     token: ownerToken,
@@ -245,15 +309,16 @@ async function ensureRequirements(ownerToken, projectId) {
     token: ownerToken,
   });
   const existing = Array.isArray(existingRes.data) ? existingRes.data : (existingRes.data?.items || []);
-  if (existing.length > 0) return existing;
-
-  const created = [];
+  const byTitle = new Map(existing.map((requirement) => [requirement.title, requirement]));
+  const created = [...existing];
   for (const req of DEFAULT_REQUIREMENTS) {
+    if (byTitle.has(req.title)) continue;
     const res = await apiRequest('POST', `/api/work/projects/${encodeURIComponent(projectId)}/requirements`, {
       token: ownerToken,
       body: req,
     });
     created.push(res.data);
+    byTitle.set(req.title, res.data);
   }
   return created;
 }
@@ -265,12 +330,6 @@ async function seedDemoTasks(users, projectId, labelMap) {
     token: owner.token,
   });
   const columns = boardRes.data?.columns || [];
-  const totalExisting = columns.reduce((sum, col) => sum + (col.taskCount || 0), 0);
-  if (totalExisting >= 8) {
-    console.log(`- Dự án mẫu đã có sẵn ${totalExisting} công việc, bỏ qua tạo trùng.`);
-    return;
-  }
-
   const inProgressCol = columns.find((c) => c.statusGroup === 'IN_PROGRESS');
   const labelId = (name) => labelMap.get(name.toLowerCase())?.id || null;
 
@@ -383,7 +442,16 @@ async function seedDemoTasks(users, projectId, labelMap) {
     },
   ];
 
+  const existingRes = await apiRequest(
+    'GET',
+    `/api/work/projects/${encodeURIComponent(projectId)}/tasks?page=1&limit=100`,
+    { token: owner.token },
+  );
+  const existingTitles = new Set(responseItems(existingRes.data).map((task) => task.title));
+  let createdCount = 0;
+
   for (const spec of specs) {
+    if (existingTitles.has(spec.title)) continue;
     const createRes = await apiRequest('POST', `/api/work/projects/${encodeURIComponent(projectId)}/tasks`, {
       token: owner.token,
       body: {
@@ -396,6 +464,8 @@ async function seedDemoTasks(users, projectId, labelMap) {
       },
     });
     let task = createRes.data;
+    createdCount += 1;
+    existingTitles.add(spec.title);
 
     const resolvedLabels = (spec.labels || []).map(labelId).filter(Boolean);
     if (resolvedLabels.length > 0) {
@@ -457,7 +527,253 @@ async function seedDemoTasks(users, projectId, labelMap) {
     }
   }
 
-  console.log(`- Đã tạo ${specs.length} công việc mẫu (đủ 4 cột To Do / In Progress / Review / Done).`);
+  console.log(`- Đã tạo thêm ${createdCount} công việc mẫu; đã bảo đảm đủ 4 trạng thái Kanban.`);
+}
+
+async function ensurePreferences(users) {
+  for (const user of Object.values(users)) {
+    await apiRequest('PUT', '/api/workspaces/preferences/me', {
+      token: user.token,
+      body: {
+        theme: 'light',
+        language: 'vi',
+        defaultView: user.role === 'OWNER' ? 'kanban' : 'list',
+        emailNotifications: true,
+        inAppNotifications: true,
+      },
+    });
+  }
+}
+
+async function ensureDemoDocument(ownerToken, projectId) {
+  const path = `/api/work/projects/${encodeURIComponent(projectId)}/documents`;
+  const existingRes = await apiRequest('GET', path, { token: ownerToken });
+  const found = responseItems(existingRes.data).find(
+    (document) => document.title === 'Tài liệu giới thiệu dự án PTIT5',
+  );
+  if (found) return found;
+
+  return apiUpload(path, {
+    token: ownerToken,
+    fields: {
+      title: 'Tài liệu giới thiệu dự án PTIT5',
+      description: 'Tài liệu mẫu để kiểm tra thư viện tài liệu và luồng minh chứng.',
+      tags: 'demo,project,documentation',
+    },
+    fileName: 'ptit5-project-brief.txt',
+    mimeType: 'text/plain',
+    fileContent: [
+      'PTIT5 - Hệ thống Quản lý Làm việc Nhóm',
+      '',
+      'Tài liệu mẫu cho môi trường local/dev.',
+      'Dùng để kiểm tra thư viện tài liệu và liên kết minh chứng.',
+      '',
+    ].join('\n'),
+  });
+}
+
+async function ensureDemoEvidence(users, projectId, task, requirement) {
+  const basePath = `/api/work/projects/${encodeURIComponent(projectId)}`;
+  const evidenceTitle = 'Minh chứng demo - tài liệu đặc tả';
+  const evidenceRes = await apiRequest('GET', `${basePath}/evidence?limit=100`, {
+    token: users.owner.token,
+  });
+  let evidence = responseItems(evidenceRes.data).find((item) => item.title === evidenceTitle);
+  if (!evidence) {
+    const requirementId = requirement.id || requirement._id;
+    const created = await apiRequest('POST', `${basePath}/evidence/link`, {
+      token: users.member.token,
+      body: {
+        title: evidenceTitle,
+        description: 'Liên kết minh chứng mẫu gắn với công việc và yêu cầu dự án.',
+        url: 'https://example.com/ptit5/demo-specification',
+        taskId: task.id,
+        requirementIds: [requirementId],
+      },
+    });
+    evidence = created.data;
+  }
+
+  const evidenceId = evidence.id || evidence._id;
+  if (evidence.status === 'SUBMITTED') {
+    const reviewed = await apiRequest(
+      'POST',
+      `${basePath}/evidence/${encodeURIComponent(evidenceId)}/reviews`,
+      {
+        token: users.owner.token,
+        body: { decision: 'APPROVED', comment: 'Minh chứng demo đã được xác nhận.' },
+      },
+    );
+    evidence = reviewed.data;
+  }
+
+  const requirementId = requirement.id || requirement._id;
+  const linkPath = `${basePath}/requirements/${encodeURIComponent(requirementId)}/evidence-links`;
+  const linksRes = await apiRequest('GET', linkPath, { token: users.owner.token });
+  const links = responseItems(linksRes.data);
+  if (!links.some((link) => link.taskId === task.id && link.evidenceId === evidenceId)) {
+    await apiRequest('POST', linkPath, {
+      token: users.owner.token,
+      body: { taskId: task.id, evidenceId },
+    });
+  }
+}
+
+async function ensureDemoComments(users, projectId, task) {
+  const path = `/api/work/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(task.id)}/comments`;
+  const existingRes = await apiRequest('GET', path, { token: users.owner.token });
+  const comments = responseItems(existingRes.data);
+  const content = 'Cập nhật tiến độ demo: đã phân công, gắn nhãn và bổ sung checklist.';
+  if (comments.some((comment) => comment.content === content)) return;
+  await apiRequest('POST', path, { token: users.member.token, body: { content } });
+}
+
+async function ensureDemoBlockers(users, projectId, task) {
+  const basePath = `/api/work/projects/${encodeURIComponent(projectId)}`;
+  const blockersRes = await apiRequest('GET', `${basePath}/blockers?limit=100`, {
+    token: users.owner.token,
+  });
+  const blockers = responseItems(blockersRes.data);
+  const openTitle = 'Chờ xác nhận cấu hình môi trường demo';
+  if (!blockers.some((blocker) => blocker.title === openTitle && blocker.status === 'OPEN')) {
+    await apiRequest('POST', `${basePath}/tasks/${encodeURIComponent(task.id)}/blockers`, {
+      token: users.member.token,
+      body: {
+        title: openTitle,
+        description: 'Trở ngại mẫu để hiển thị danh sách blocker đang mở trong dự án.',
+      },
+    });
+  }
+
+  const resolvedTitle = 'Đã đồng bộ tài liệu đặc tả API';
+  let resolved = blockers.find((blocker) => blocker.title === resolvedTitle);
+  if (!resolved) {
+    const created = await apiRequest('POST', `${basePath}/tasks/${encodeURIComponent(task.id)}/blockers`, {
+      token: users.member.token,
+      body: {
+        title: resolvedTitle,
+        description: 'Trở ngại mẫu đã được xử lý để hiển thị lịch sử giải quyết.',
+      },
+    });
+    resolved = created.data;
+  }
+  if (resolved.status === 'OPEN') {
+    const blockerId = resolved.id || resolved._id;
+    await apiRequest(
+      'POST',
+      `${basePath}/tasks/${encodeURIComponent(task.id)}/blockers/${encodeURIComponent(blockerId)}/resolve`,
+      {
+        token: users.owner.token,
+        body: { resolution: 'Đã cập nhật tài liệu API và chia sẻ cho cả nhóm.' },
+      },
+    );
+  }
+}
+
+function extensionDate(task, extraDays) {
+  const currentDueDate = task.dueDate ? Date.parse(task.dueDate) : Date.now();
+  const base = Math.max(Number.isFinite(currentDueDate) ? currentDueDate : Date.now(), Date.now());
+  return new Date(base + extraDays * 86_400_000).toISOString();
+}
+
+async function ensureDemoExtensions(users, projectId, pendingTask, decidedTask) {
+  const basePath = `/api/work/projects/${encodeURIComponent(projectId)}`;
+  const listRes = await apiRequest('GET', `${basePath}/extension-requests?limit=100`, {
+    token: users.owner.token,
+  });
+  const requests = responseItems(listRes.data);
+
+  if (!requests.some((request) => request.taskId === pendingTask.id)) {
+    await apiRequest('POST', `${basePath}/tasks/${encodeURIComponent(pendingTask.id)}/extension-requests`, {
+      token: users.member.token,
+      body: {
+        requestedDueDate: extensionDate(pendingTask, 7),
+        reason: 'Cần thêm thời gian để hoàn thiện bộ kiểm thử tích hợp.',
+      },
+    });
+  }
+
+  let decided = requests.find((request) => request.taskId === decidedTask.id);
+  if (!decided) {
+    const created = await apiRequest('POST', `${basePath}/tasks/${encodeURIComponent(decidedTask.id)}/extension-requests`, {
+      token: users.member.token,
+      body: {
+        requestedDueDate: extensionDate(decidedTask, 10),
+        reason: 'Phụ thuộc API bên ngoài nên cần gia hạn thời gian xử lý.',
+      },
+    });
+    decided = created.data;
+  }
+  if (decided.status === 'PENDING') {
+    const requestId = decided.id || decided._id;
+    await apiRequest(
+      'POST',
+      `${basePath}/tasks/${encodeURIComponent(decidedTask.id)}/extension-requests/${encodeURIComponent(requestId)}/decision`,
+      { token: users.owner.token, body: { decision: 'APPROVED' } },
+    );
+  }
+}
+
+async function ensureDemoReport(ownerToken, projectId) {
+  const basePath = `/api/analytics/projects/${encodeURIComponent(projectId)}/reports`;
+  const title = 'Báo cáo tiến độ demo PTIT5';
+  const listRes = await apiRequest('GET', `${basePath}?page=1&limit=50`, { token: ownerToken });
+  let report = responseItems(listRes.data).find((item) => item.title === title);
+  if (!report) {
+    const created = await apiRequest('POST', basePath, {
+      token: ownerToken,
+      body: { type: 'PROJECT', title },
+    });
+    report = created.data;
+  }
+
+  const reportId = report.id || report._id;
+  if (report.status === 'DRAFT') {
+    const finalized = await apiRequest(
+      'POST',
+      `${basePath}/${encodeURIComponent(reportId)}/finalize`,
+      { token: ownerToken, body: { revision: report.revision || 1 } },
+    );
+    report = { ...report, ...finalized.data };
+  }
+  if (report.status === 'FINALIZED') {
+    await apiRequest(
+      'POST',
+      `${basePath}/${encodeURIComponent(reportId)}/publish`,
+      { token: ownerToken, body: { revision: report.revision || 2 } },
+    );
+  }
+}
+
+async function seedSupportingPages(users, projectId) {
+  const tasksRes = await apiRequest(
+    'GET',
+    `/api/work/projects/${encodeURIComponent(projectId)}/tasks?page=1&limit=100`,
+    { token: users.owner.token },
+  );
+  const tasks = responseItems(tasksRes.data);
+  const findTask = (needle) => tasks.find((task) => task.title?.includes(needle));
+  const commentTask = findTask('Tối ưu hiệu năng');
+  const pendingExtensionTask = findTask('Viết bộ Unit Test');
+  const decidedExtensionTask = findTask('Khắc phục lỗi hiển thị');
+  if (!commentTask || !pendingExtensionTask || !decidedExtensionTask) {
+    throw new Error('Không tìm thấy đủ task mẫu để seed comments, blockers và extension requests.');
+  }
+
+  const requirementsRes = await apiRequest(
+    'GET',
+    `/api/work/projects/${encodeURIComponent(projectId)}/requirements?page=1&limit=100`,
+    { token: users.owner.token },
+  );
+  const requirement = responseItems(requirementsRes.data)[0];
+  if (!requirement) throw new Error('Không tìm thấy requirement mẫu để gắn evidence.');
+
+  await ensureDemoComments(users, projectId, commentTask);
+  await ensureDemoDocument(users.owner.token, projectId);
+  await ensureDemoEvidence(users, projectId, commentTask, requirement);
+  await ensureDemoBlockers(users, projectId, commentTask);
+  await ensureDemoExtensions(users, projectId, pendingExtensionTask, decidedExtensionTask);
+  await ensureDemoReport(users.owner.token, projectId);
 }
 
 async function seedBenchmarkProject(users, workspaceId, count) {
@@ -534,7 +850,7 @@ async function main() {
   for (const spec of DEMO_USERS) {
     users[spec.key] = await ensureUser(spec);
   }
-  console.log('- Đã sẵn sàng 3 tài khoản demo (Owner, Member, Viewer).');
+  console.log('- Đã sẵn sàng 4 tài khoản demo (Owner, Member, Viewer và người được mời).');
 
   const workspace = await ensureWorkspace(users.owner.token);
   const workspaceId = workspace._id || workspace.id;
@@ -554,9 +870,12 @@ async function main() {
   await ensureProjectMember(users.owner.token, projectId, users.viewer);
   console.log('- Đã gán đầy đủ thành viên với 3 vai trò: OWNER, MEMBER, VIEWER.');
 
+  await ensurePendingInvitation(users.owner.token, projectId, users.invitee);
+  await ensurePreferences(users);
   const labelMap = await ensureLabels(users.owner.token, projectId);
   await ensureRequirements(users.owner.token, projectId);
   await seedDemoTasks(users, projectId, labelMap);
+  await seedSupportingPages(users, projectId);
 
   if (benchmarkCards > 0) {
     await seedBenchmarkProject(users, workspaceId, benchmarkCards);
@@ -565,10 +884,10 @@ async function main() {
   console.log('\n==============================================================');
   console.log(' SEED DỮ LIỆU MẪU THÀNH CÔNG - PTIT GROUPWORK (NHÓM 5)');
   console.log('==============================================================');
-  console.log('Vai trò | Email                      | Mật khẩu');
-  console.log('--------|----------------------------|-----------');
+  console.log('Vai trò                 | Email                      | Mật khẩu');
+  console.log('------------------------|----------------------------|-----------');
   for (const u of DEMO_USERS) {
-    console.log(`${u.role.padEnd(7)} | ${u.email.padEnd(26)} | ${u.password}`);
+    console.log(`${u.role.padEnd(23)} | ${u.email.padEnd(26)} | ${u.password}`);
   }
   console.log('==============================================================');
   console.log('Truy cập giao diện web tại: http://localhost:5173');

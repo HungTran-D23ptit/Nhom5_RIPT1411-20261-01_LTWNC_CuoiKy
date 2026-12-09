@@ -80,12 +80,24 @@ const evidenceActivity = (
     action,
     entityType: 'EVIDENCE',
     entityId: ({ response }) => response.id,
-    summary: ({ response }) => `${verb} evidence "${response.title}"`,
+    summary: ({ response }) =>
+      action === 'EVIDENCE_SUBMITTED'
+        ? `Đã nộp minh chứng "${response.title}"`
+        : `${verb} minh chứng "${response.title}"`,
     metadata: ({ response }) => ({
       taskId: response.taskId,
       status: response.status,
       version: response.version,
     }),
+    ...(action === 'EVIDENCE_SUBMITTED'
+      ? {
+          notifyOwners: ({ response }) => ({
+            type: 'EVIDENCE_SUBMITTED',
+            title: `Có minh chứng mới chờ duyệt: "${response.title}"`,
+            target: { type: 'EVIDENCE', id: response.id, taskId: response.taskId },
+          }),
+        }
+      : {}),
   });
 
 @ApiTags('Work - Requirements and Evidence')
@@ -382,7 +394,9 @@ export class RequirementsEvidenceController {
     entityType: 'EVIDENCE',
     entityId: ({ response }) => response.id,
     summary: ({ response }) =>
-      `Reviewed evidence "${response.title}" as ${response.status}`,
+      response.status === EvidenceStatus.APPROVED
+        ? `Đã duyệt minh chứng "${response.title}"`
+        : `Đã yêu cầu bổ sung minh chứng "${response.title}"`,
     metadata: ({ response }) => ({
       taskId: response.taskId,
       status: response.status,
@@ -392,8 +406,8 @@ export class RequirementsEvidenceController {
       type: 'EVIDENCE_REVIEWED',
       title:
         response.status === EvidenceStatus.APPROVED
-          ? `Your evidence "${response.title}" was approved`
-          : `Your evidence "${response.title}" needs more information`,
+          ? `Minh chứng "${response.title}" của bạn đã được duyệt`
+          : `Minh chứng "${response.title}" của bạn cần bổ sung thêm`,
       target: { type: 'EVIDENCE', id: response.id, taskId: response.taskId },
     }),
   })

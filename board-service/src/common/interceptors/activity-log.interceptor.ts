@@ -10,7 +10,8 @@ import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { randomUUID } from 'crypto';
 import { Observable, tap } from 'rxjs';
-import { ProjectAccessRequest } from '../access/project-access.types';
+import { ProjectAccessRequest, ProjectRole } from '../access/project-access.types';
+import { WorkspaceClient } from '../clients/workspace.client';
 import {
   ACTIVITY_LOG_KEY,
   ActivityLogContext,
@@ -28,6 +29,7 @@ export class ActivityLogInterceptor implements NestInterceptor {
     private readonly reflector: Reflector,
     private readonly publisher: ActivityPublisherService,
     @Optional() private readonly realtime?: BoardRealtimeGateway,
+    @Optional() private readonly workspace?: WorkspaceClient,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -45,7 +47,7 @@ export class ActivityLogInterceptor implements NestInterceptor {
       tap((response: unknown) => {
         const event = this.buildEvent(definition, request, response);
         if (event) {
-          void this.publisher.publish(event);
+          void this.publishWithOwnerNotifications(definition, request, response, event);
           this.realtime?.emitBoardChanged(event.projectId, {
             eventId: event.eventId,
             projectId: event.projectId,
@@ -60,6 +62,65 @@ export class ActivityLogInterceptor implements NestInterceptor {
         }
       }),
     );
+  }
+
+  private async publishWithOwnerNotifications(
+    definition: ActivityLogDefinition<unknown>,
+    request: Request & ProjectAccessRequest,
+    response: unknown,
+    event: ActivityEventPayload,
+  ): Promise<void> {
+    let enriched = event;
+    const authorization = request.headers.authorization;
+    if (
+      !event.notification &&
+      definition.notifyOwners &&
+      this.workspace &&
+      authorization &&
+      request.projectAccess
+    ) {
+      try {
+        const ownerSpec = definition.notifyOwners({
+          params: request.params,
+          actorId: request.projectAccess.userId,
+          response,
+        });
+        if (ownerSpec) {
+          const members = await this.workspace.getProjectMembers(
+            event.projectId,
+            authorization,
+          );
+          const ownerIds = Array.from(
+            new Set(
+              members
+                .filter(
+                  (m) =>
+                    m.role === ProjectRole.OWNER &&
+                    m.userId &&
+                    m.userId !== event.actorId,
+                )
+                .map((m) => m.userId),
+            ),
+          );
+          if (ownerIds.length > 0) {
+            enriched = {
+              ...event,
+              notification: {
+                ...ownerSpec,
+                recipientIds: ownerIds,
+              },
+            };
+          }
+        }
+      } catch (error: unknown) {
+        this.logger.warn(
+          `Could not resolve project owners for notification ${event.action}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+    await this.publisher.publish(enriched);
   }
 
   buildEvent(

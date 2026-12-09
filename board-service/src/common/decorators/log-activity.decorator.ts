@@ -22,6 +22,9 @@ export interface ActivityLogDefinition<TResponse> {
   notify?: (
     context: ActivityLogContext<TResponse>,
   ) => ActivityNotificationRequest | null;
+  notifyOwners?: (
+    context: ActivityLogContext<TResponse>,
+  ) => Omit<ActivityNotificationRequest, 'recipientIds'> | null;
 }
 
 export const LogActivity = <TResponse>(
