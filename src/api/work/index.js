@@ -41,6 +41,9 @@ export const updateRequirement = (projectId, requirementId, payload) =>
   axios.patch(`${project(projectId)}/requirements/${encodeURIComponent(requirementId)}`, payload);
 export const deleteRequirement = (projectId, requirementId) =>
   axios.delete(`${project(projectId)}/requirements/${encodeURIComponent(requirementId)}`);
+// Nghiệm thu yêu cầu (API requirements-evidence, chỉ Owner).
+export const acceptRequirement = (projectId, requirementId, comment) =>
+  axios.post(`${project(projectId)}/requirements/${encodeURIComponent(requirementId)}/acceptance`, comment ? { comment } : {});
 
 export function workErrorMessage(error, fallback = 'Đã có lỗi xảy ra, vui lòng thử lại') {
   const status = error?.status ?? error?.statusCode ?? error?.response?.status;
