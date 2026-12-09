@@ -20,7 +20,7 @@ import { StatusDistributionChart } from './ProgressCharts';
 import {
   PROGRESS_STATUSES,
   buildStatusSegments,
-  canViewProjectProgress,
+  canFetchPersonalProgress,
   formatCompletionRate,
   formatPercentShare,
   formatProgressTime,
@@ -29,6 +29,18 @@ import {
 
 const linkClass = 'text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-300';
 const panelClass = 'rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900';
+
+const createEmptyPersonalProgress = (userId) => ({
+  userId: userId || '',
+  totalTasks: 0,
+  todo: 0,
+  inProgress: 0,
+  review: 0,
+  done: 0,
+  openTasks: 0,
+  overdueTasks: 0,
+  completionRate: 0,
+});
 
 function KpiCard({ icon: Icon, iconWrapClass, label, value, subtext, cardClass = '' }) {
   return (
@@ -259,7 +271,8 @@ export default function ProjectProgressPage() {
   } = useProject();
   const { logout } = useAuthContext();
   const userId = currentUser.id;
-  const canView = accessStatus === 'ready' && canViewProjectProgress(role);
+  const isViewer = accessStatus === 'ready' && role === 'VIEWER';
+  const canView = accessStatus === 'ready' && canFetchPersonalProgress(role);
   const load = useMemo(() => {
     if (!projectId || !userId || !canView) return null;
     return (signal) => readProjectProgress(projectId, userId, signal);
@@ -304,22 +317,22 @@ export default function ProjectProgressPage() {
         actions={<button type="button" className={`cursor-pointer ${linkClass}`} onClick={logout}>Đăng nhập lại</button>}
       />
     );
+  } else if (isViewer) {
+    content = (
+      <PersonalProgress
+        member={createEmptyPersonalProgress(userId)}
+        projectId={projectId}
+        currentUser={currentUser}
+        role={role}
+      />
+    );
   } else if (status === 403 || (accessStatus === 'ready' && !canView)) {
-    const isViewer = role === 'VIEWER';
     content = (
       <SectionState
         status="empty"
-        title={isViewer ? 'Bạn không có quyền xem tiến độ cá nhân' : 'Bạn không có quyền xem tiến độ'}
-        message={
-          isViewer
-            ? 'Vai trò Người xem không có công việc cá nhân để thống kê. Bạn vẫn có thể xem công việc chung của dự án.'
-            : 'Bạn có thể xem công việc chung nếu còn quyền trong dự án.'
-        }
-        actions={
-          <Link className={linkClass} to={isViewer ? '/projects/list' : '/projects/home'}>
-            {isViewer ? 'Xem danh sách công việc' : 'Chọn dự án khác'}
-          </Link>
-        }
+        title="Bạn không có quyền xem tiến độ"
+        message="Bạn có thể xem công việc chung nếu còn quyền trong dự án."
+        actions={<Link className={linkClass} to="/projects/home">Chọn dự án khác</Link>}
       />
     );
   } else if (accessError || error) {

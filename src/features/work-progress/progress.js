@@ -3,7 +3,8 @@ import { unwrapData } from 'src/features/shared/types/api';
 
 export const PROJECT_PROGRESS_ROUTE = '/projects/:projectId/progress';
 export const projectProgressPath = (projectId) => `/projects/${encodeURIComponent(projectId)}/progress`;
-export const canViewProjectProgress = (role) => role === 'OWNER' || role === 'MEMBER';
+export const canViewProjectProgress = (role) => role === 'OWNER' || role === 'MEMBER' || role === 'VIEWER';
+export const canFetchPersonalProgress = (role) => role === 'OWNER' || role === 'MEMBER';
 
 export const PROGRESS_COUNTS = [
   ['totalTasks', 'Tổng được giao'],

@@ -123,32 +123,34 @@ describe('ProjectProgressPage', () => {
     });
   });
 
-  it('denies Viewer access without sending progress requests', () => {
+  it('shows empty personal progress for Viewer without sending progress requests', () => {
     projectContext.mockReturnValue({ ...initialProject, role: 'VIEWER' });
     render(page());
 
     expect(request).not.toHaveBeenCalled();
-    expect(screen.getByText('Bạn không có quyền xem tiến độ cá nhân')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Xem danh sách công việc' })).toHaveAttribute(
-      'href',
-      '/projects/list',
-    );
+    expect(screen.getByRole('heading', { name: 'Tiến độ của tôi' })).toBeVisible();
+    expect(screen.getByText('Người xem')).toBeVisible();
+    expect(screen.getByText('Bạn chưa có công việc được giao trong dự án này.')).toBeVisible();
+    expect(screen.getByTitle('Chưa có công việc được giao')).toHaveTextContent('—');
+    expect(screen.getByText('Chưa có công việc để hiển thị biểu đồ.')).toBeVisible();
+    expect(screen.queryByText(/không có quyền/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Làm mới/ })).not.toBeInTheDocument();
   });
 
-  it('clears personal data on 403 and switches to forbidden state when role becomes Viewer', async () => {
+  it('clears personal data on 403 and switches to empty personal progress when role becomes Viewer', async () => {
     request.mockResolvedValueOnce(response(activePersonal)).mockRejectedValueOnce({ statusCode: 403 });
     const { rerender } = render(page());
-    expect(await screen.findByRole('heading', { name: 'Tiến độ của tôi' })).toBeVisible();
+    expect(await screen.findByText('2 / 5 công việc đã hoàn thành')).toBeVisible();
 
     projectContext.mockReturnValue({ ...initialProject, taskDataRevision: 1 });
     rerender(page());
     await waitFor(() => expect(reloadTaskAccess).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('heading', { name: 'Tiến độ của tôi' })).not.toBeInTheDocument();
+    expect(screen.queryByText('2 / 5 công việc đã hoàn thành')).not.toBeInTheDocument();
 
     projectContext.mockReturnValue({ ...initialProject, role: 'VIEWER', taskDataRevision: 1 });
     rerender(page());
-    expect(screen.getByText('Bạn không có quyền xem tiến độ cá nhân')).toBeVisible();
+    expect(screen.getByText('Bạn chưa có công việc được giao trong dự án này.')).toBeVisible();
+    expect(screen.getByTitle('Chưa có công việc được giao')).toHaveTextContent('—');
   });
 
   it('aborts and ignores results from the previous project', async () => {
