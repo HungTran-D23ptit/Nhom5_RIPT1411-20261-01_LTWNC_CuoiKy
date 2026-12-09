@@ -33,10 +33,10 @@ Hệ thống quản lý không gian làm việc nhóm, bảng Kanban, quy trình
 
 | STT | Họ và tên | Mã sinh viên | Vai trò / Phụ trách |
 | :-: | :--- | :---: | :--- |
-| 1 | *(Điền tên thành viên 1)* | *(MSV)* | *(Nhóm trưởng / Kiến trúc & Board/Kanban)* |
-| 2 | *(Điền tên thành viên 2)* | *(MSV)* | *(Auth, RBAC & Workspace)* |
-| 3 | *(Điền tên thành viên 3)* | *(MSV)* | *(Activity, Notifications & Realtime)* |
-| 4 | *(Điền tên thành viên 4)* | *(MSV)* | *(Analytics, Reports & Frontend UI)* |
+| 1 | Trần Duy Hưng | B23DCCC083 |
+| 2 | Nguyễn Phương Anh | B23DCCC011 |
+| 3 | Nguyễn Danh Đạt | B23DCCC031 |
+| 4 | Mai Đức Anh | B23DCCC007 |
 
 ---
 
