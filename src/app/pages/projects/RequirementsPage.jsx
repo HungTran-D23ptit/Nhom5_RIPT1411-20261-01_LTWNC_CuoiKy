@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRequirement, deleteRequirement, listRequirements, updateRequirement, workErrorMessage } from 'api/work';
+import { unwrapData } from 'src/features/shared/types/api';
 import { PlanePriorityIcon } from './components/PlanePriorityIcon';
 import { PlaneDropdown } from './components/PlaneDropdown';
 import { buttonClass, formatDate } from './components/work-task/format';
@@ -46,7 +47,8 @@ export default function RequirementsPage({ projectId }) {
     try {
       const params = { page: query.page, limit: 20, ...(query.q.trim() ? { q: query.q.trim() } : {}), ...(query.priority ? { priority: query.priority } : {}) };
       const res = await listRequirements(projectId, params);
-      setData({ items: res.data.items || [], meta: res.data.meta || { total: 0, page: 1, totalPages: 1 } });
+      const payload = unwrapData(res.data) || {};
+      setData({ items: payload.items || [], meta: payload.meta || { total: 0, page: 1, totalPages: 1 } });
       setError('');
     } catch (err) {
       setError(workErrorMessage(err, 'Không tải được danh sách yêu cầu'));
