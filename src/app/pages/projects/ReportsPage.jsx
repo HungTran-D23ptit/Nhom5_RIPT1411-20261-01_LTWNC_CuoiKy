@@ -130,18 +130,6 @@ const REPORT_TYPE_LABELS = {
   PERSONAL: 'Cá nhân',
 };
 
-const AI_STATUS_LABELS = {
-  PENDING: 'Chưa tổng hợp nhận xét AI',
-  RUNNING: 'Đang tổng hợp nhận xét AI',
-  SUCCEEDED: 'Đã có đề xuất nhận xét AI',
-  FAILED: 'Tổng hợp AI tạm gián đoạn',
-};
-
-const DATA_SOURCE_LABELS = {
-  DEVELOPMENT_FIXTURE: 'Bộ dữ liệu mẫu thử nghiệm',
-  BOARD: 'Bảng công việc dự án',
-};
-
 const SAMPLE_MEMBER_LABELS = {
   'demo-member-1': 'Thành viên mẫu 1',
   'demo-member-2': 'Thành viên mẫu 2',
@@ -831,9 +819,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
               Báo cáo dự án & Đóng góp cá nhân
             </h1>
           </div>
-          <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
-            Tách biệt báo cáo điều phối cấp dự án và báo cáo kỷ luật thực thi cá nhân, hỗ trợ quản lý phiên bản và kết xuất Excel / PDF
-          </p>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-center">
@@ -1335,45 +1320,21 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
 
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#64748b] dark:text-[#94a3b8]">
                       {displayProjectName && (
-                        <>
-                          <span>
-                            Dự án:{' '}
-                            <strong className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                              {displayProjectName}
-                            </strong>
-                          </span>
-                          <span>·</span>
-                        </>
+                        <span>
+                          Dự án:{' '}
+                          <strong className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                            {displayProjectName}
+                          </strong>
+                        </span>
                       )}
+                      {displayProjectName && selected.type === 'PERSONAL' && <span>·</span>}
                       {selected.type === 'PERSONAL' && (
-                        <>
-                          <span>
-                            Thành viên:{' '}
-                            <strong className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                              {formatSubjectName(selected.subjectUserId)}
-                            </strong>
-                          </span>
-                          <span>·</span>
-                        </>
-                      )}
-                      {selected.revision !== undefined && (
-                        <>
-                          <span>Lần lưu nháp #{selected.revision}</span>
-                          <span>·</span>
-                        </>
-                      )}
-                      {selected.snapshot?.dataSource && (
-                        <>
-                          <span>
-                            Nguồn:{' '}
-                            {DATA_SOURCE_LABELS[selected.snapshot.dataSource] ||
-                              selected.snapshot.dataSource}
-                          </span>
-                          <span>·</span>
-                        </>
-                      )}
-                      {selected.aiStatus && (
-                        <span>{AI_STATUS_LABELS[selected.aiStatus] || selected.aiStatus}</span>
+                        <span>
+                          Thành viên:{' '}
+                          <strong className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                            {formatSubjectName(selected.subjectUserId)}
+                          </strong>
+                        </span>
                       )}
                     </div>
 
@@ -1410,10 +1371,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
 
                 {canExport && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f8fafc] dark:border-[#1e293b]/70 print:hidden">
-                    <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8]">
-                      Kết xuất báo cáo theo phân quyền hiện tại:
-                    </span>
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#f8fafc] dark:border-[#1e293b]/70 print:hidden">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -1499,7 +1457,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3">
-                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         Tổng việc hiệu lực
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#0f172a] dark:text-[#f8fafc] block">
@@ -1508,7 +1466,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
 
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3">
-                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         Đã được duyệt
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#10b981] block">
@@ -1517,7 +1475,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
 
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3">
-                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         Tỷ lệ hoàn thành
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#3f76ff] block">
@@ -1529,7 +1487,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
 
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] p-3">
-                      <span className="text-[11px] font-semibold text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-semibold text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         Tỷ lệ đúng hạn
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#10b981] dark:text-[#10b981] block">
@@ -1544,7 +1502,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
 
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3 col-span-2 sm:col-span-1">
-                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         Thành viên nhận việc
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#0f172a] dark:text-[#f8fafc] block">
@@ -1557,9 +1515,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] px-3.5 py-3 space-y-2">
                       <div className="flex items-center justify-between text-[11px] font-semibold text-[#0f172a] dark:text-[#f8fafc]">
                         <span>Tiến độ chung & cơ cấu trạng thái dự án</span>
-                        <span className="text-[#64748b] dark:text-[#94a3b8] font-normal">
-                          Tách riêng đang làm và đã nộp chờ duyệt
-                        </span>
                       </div>
                       <SegmentedProgress data={selectedProgressSegments} size="sm" />
                       <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#64748b] dark:text-[#94a3b8]">
@@ -1591,7 +1546,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                       </h3>
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:bg-[#131b2e] p-2.5">
-                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
+                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                             Hoàn thành đúng hạn
                           </span>
                           <span className="text-base font-bold text-[#10b981] dark:text-[#10b981]">
@@ -1599,7 +1554,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                           </span>
                         </div>
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:bg-[#131b2e] p-2.5">
-                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
+                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                             Hoàn thành nhưng nộp trễ
                           </span>
                           <span className="text-base font-bold text-[#F59E0B] dark:text-[#F59E0B]">
@@ -1607,7 +1562,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                           </span>
                         </div>
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:bg-[#131b2e] p-2.5">
-                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
+                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                             Đang quá hạn chưa nộp
                           </span>
                           <span className="text-base font-bold text-[#ef4444] dark:text-[#ef4444]">
@@ -1615,7 +1570,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                           </span>
                         </div>
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:bg-[#131b2e] p-2.5">
-                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
+                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                             Sắp đến hạn (≤ 72h)
                           </span>
                           <span className="text-base font-bold text-[#F59E0B] dark:text-[#F59E0B]">
@@ -1623,7 +1578,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                           </span>
                         </div>
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:bg-[#131b2e] p-2.5 col-span-2 sm:col-span-1">
-                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
+                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                             Đang chờ Owner duyệt
                           </span>
                           <span className="text-base font-bold text-[#0f172a] dark:text-[#94a3b8]">
@@ -1660,22 +1615,19 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                             Công việc quá hạn & sắp hết hạn
                           </h3>
                         </div>
-                        <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                          Nhấn vào công việc để xem yêu cầu bổ sung & ghi chú
-                        </span>
                       </div>
 
                       {urgentTasks.length > 0 ? (
                         <div className="overflow-x-auto">
-                          <table className="w-full text-left border-collapse text-xs">
+                          <table className="w-full text-left border-collapse text-xs tabular-nums">
                             <thead>
                               <tr className="border-b border-[#e2e8f0] dark:border-[#1e293b] text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                                <th className="py-2 pr-2 font-semibold">Công việc</th>
-                                <th className="py-2 px-2 font-semibold">Tình trạng</th>
-                                <th className="py-2 px-2 font-semibold text-right">Số ngày trễ / Còn lại</th>
-                                <th className="py-2 px-2 font-semibold">Mức ưu tiên</th>
-                                <th className="py-2 px-2 font-semibold">Người phụ trách</th>
-                                <th className="py-2 pl-2 font-semibold text-right">Yêu cầu thêm</th>
+                                <th className="py-2 pr-2 font-semibold whitespace-nowrap align-bottom">Công việc</th>
+                                <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Tình trạng</th>
+                                <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Số ngày trễ / Còn lại</th>
+                                <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Mức ưu tiên</th>
+                                <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Người phụ trách</th>
+                                <th className="py-2 pl-2 font-semibold text-right whitespace-nowrap align-bottom">Chi tiết</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b]">
@@ -1688,14 +1640,9 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                                 return (
                                   <tr key={u.taskId} className="text-[#0f172a] dark:text-[#f8fafc]">
                                     <td className="py-2.5 pr-2">
-                                      <div className="font-mono font-semibold text-[11px]">
-                                        {u.taskId}
+                                      <div className="text-[12px] font-medium text-[#0f172a] dark:text-[#f8fafc]">
+                                        {u.title || "Công việc chưa đặt tên"}
                                       </div>
-                                      {u.title && (
-                                        <div className="text-[11px] text-[#475569] dark:text-[#cbd5e1]">
-                                          {u.title}
-                                        </div>
-                                      )}
                                     </td>
                                     <td className="py-2.5 px-2">
                                       <span
@@ -1762,24 +1709,21 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                         <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] uppercase tracking-wider">
                           Phân bổ khối lượng & tiến độ theo thành viên ({memberBreakdown.length})
                         </h3>
-                        <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                          Tự động ẩn khi công bố công khai
-                        </span>
                       </div>
 
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-xs">
+                        <table className="w-full text-left border-collapse text-xs tabular-nums">
                           <thead>
                             <tr className="border-b border-[#e2e8f0] dark:border-[#1e293b] text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                              <th className="py-2 pr-3 font-semibold">Thành viên</th>
-                              <th className="py-2 px-2 font-semibold text-right">Giao</th>
-                              <th className="py-2 px-2 font-semibold text-right">Đã duyệt</th>
-                              <th className="py-2 px-2 font-semibold text-right">Đúng hạn / Trễ</th>
-                              <th className="py-2 px-2 font-semibold text-right">Chờ duyệt</th>
-                              <th className="py-2 px-2 font-semibold text-right">Đang làm</th>
-                              <th className="py-2 px-2 font-semibold text-right">Quá hạn</th>
-                              <th className="py-2 px-2 font-semibold text-right">Hoàn thành</th>
-                              {hasTrace && <th className="py-2 pl-3 font-semibold text-right">Minh chứng</th>}
+                              <th className="py-2 pr-3 font-semibold whitespace-nowrap align-bottom">Thành viên</th>
+                              <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Giao</th>
+                              <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Đã duyệt</th>
+                              <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Đúng hạn / Trễ</th>
+                              <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Chờ duyệt</th>
+                              <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Đang làm</th>
+                              <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Quá hạn</th>
+                              <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Hoàn thành</th>
+                              {hasTrace && <th className="py-2 pl-3 font-semibold text-right whitespace-nowrap align-bottom">Minh chứng</th>}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b]">
@@ -1828,9 +1772,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                         <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] uppercase tracking-wider">
                           Nhận xét theo thành viên ({memberCommentById.size}/{memberBreakdown.length})
                         </h3>
-                        <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                          Khi công bố, mỗi thành viên chỉ thấy nhận xét của chính mình
-                        </span>
                       </div>
                       <ul className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b]">
                         {memberBreakdown.map((m) => {
@@ -1921,16 +1862,16 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
 
                       {showProjectTaskTrace && (
                         <div className="overflow-x-auto pt-1">
-                          <table className="w-full text-left border-collapse text-xs">
+                          <table className="w-full text-left border-collapse text-xs tabular-nums">
                             <thead>
                               <tr className="border-b border-[#e2e8f0] dark:border-[#1e293b] text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                                <th className="py-2 pr-2 font-semibold">Công việc</th>
-                                <th className="py-2 px-2 font-semibold">Ưu tiên</th>
-                                <th className="py-2 px-2 font-semibold">Người phụ trách</th>
-                                <th className="py-2 px-2 font-semibold">Trạng thái</th>
-                                <th className="py-2 px-2 font-semibold">Hạn áp dụng</th>
-                                {hasTrace && <th className="py-2 px-2 font-semibold">Minh chứng</th>}
-                                <th className="py-2 pl-2 font-semibold text-right">Yêu cầu thêm</th>
+                                <th className="py-2 pr-2 font-semibold whitespace-nowrap align-bottom">Công việc</th>
+                                <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Ưu tiên</th>
+                                <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Người phụ trách</th>
+                                <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Trạng thái</th>
+                                <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Hạn áp dụng</th>
+                                {hasTrace && <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Minh chứng</th>}
+                                <th className="py-2 pl-2 font-semibold text-right whitespace-nowrap align-bottom">Chi tiết</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b]">
@@ -1952,14 +1893,9 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                                 return (
                                   <tr key={t.id} className="text-[#0f172a] dark:text-[#f8fafc]">
                                     <td className="py-2 pr-2">
-                                      <div className="font-mono font-semibold text-[11px]">
-                                        {t.id}
+                                      <div className="text-[12px] font-medium text-[#0f172a] dark:text-[#f8fafc]">
+                                        {t.title || "Công việc chưa đặt tên"}
                                       </div>
-                                      {t.title && (
-                                        <div className="text-[11px] text-[#475569] dark:text-[#cbd5e1]">
-                                          {t.title}
-                                        </div>
-                                      )}
                                     </td>
                                     <td className="py-2 px-2">
                                       <span
@@ -2009,7 +1945,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3">
-                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         Việc được giao
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#0f172a] dark:text-[#f8fafc] block">
@@ -2018,7 +1954,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
 
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3">
-                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         Đã hoàn thành
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#10b981] block">
@@ -2030,7 +1966,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
 
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3">
-                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         Tỷ lệ hoàn thành
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#3f76ff] block">
@@ -2042,7 +1978,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
 
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-white dark:bg-[#131b2e] p-3">
-                      <span className="text-[11px] font-semibold text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-semibold text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         Tỷ lệ đúng hạn
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#10b981] dark:text-[#10b981] block">
@@ -2057,7 +1993,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     </div>
 
                     <div className="rounded-lg border border-[#e2e8f0] dark:border-[#1e293b] bg-[#fbfcfd] dark:bg-[#0c111d] p-3 col-span-2 sm:col-span-1">
-                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block">
+                      <span className="text-[11px] font-medium text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                         TB việc đã duyệt
                       </span>
                       <span className="mt-1 text-xl font-bold text-[#0f172a] dark:text-[#f8fafc] block">
@@ -2090,7 +2026,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
 
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:bg-[#131b2e] p-2.5">
-                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
+                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                             Đã nộp · Chờ duyệt
                           </span>
                           <span className="text-base font-bold text-[#0f172a] dark:text-[#94a3b8]">
@@ -2098,7 +2034,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                           </span>
                         </div>
                         <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] dark:bg-[#131b2e] p-2.5">
-                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
+                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                             Đang thực hiện
                           </span>
                           <span className="text-base font-bold text-[#3f76ff] dark:text-[#3f76ff]">
@@ -2106,7 +2042,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                           </span>
                         </div>
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:border-[#1e293b] dark:bg-[#131b2e] p-2.5">
-                          <span className="text-[11px] text-[#475569] dark:text-[#94a3b8] block">
+                          <span className="text-[11px] text-[#475569] dark:text-[#94a3b8] block min-h-8 leading-4">
                             Chưa bắt đầu
                           </span>
                           <span className="text-base font-bold text-[#0f172a] dark:text-[#f8fafc]">
@@ -2114,7 +2050,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                           </span>
                         </div>
                         <div className="rounded-lg border border-[#e2e8f0] bg-white dark:bg-[#131b2e] p-2.5">
-                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block">
+                          <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8] block min-h-8 leading-4">
                             Quá hạn chưa nộp
                           </span>
                           <span className="text-base font-bold text-[#ef4444] dark:text-[#ef4444]">
@@ -2131,9 +2067,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                         <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] uppercase tracking-wider">
                           Phân bố kỷ luật hạn chót theo thang điểm công việc (0–10)
                         </h3>
-                        <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                          Xét theo mốc nộp được duyệt, không phạt thời gian chờ duyệt
-                        </span>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
@@ -2194,22 +2127,19 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                         <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] uppercase tracking-wider">
                           Truy vết & điểm số từng công việc của {formatSubjectName(selected.subjectUserId)}
                         </h3>
-                        <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                          Nhấn nút yêu cầu để xem điều kiện & ghi chú từng task
-                        </span>
                       </div>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-xs">
+                        <table className="w-full text-left border-collapse text-xs tabular-nums">
                           <thead>
                             <tr className="border-b border-[#e2e8f0] dark:border-[#1e293b] text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                              <th className="py-2 pr-2 font-semibold">Công việc</th>
-                              <th className="py-2 px-2 font-semibold">Ưu tiên</th>
-                              <th className="py-2 px-2 font-semibold">Trạng thái</th>
-                              <th className="py-2 px-2 font-semibold">Hạn áp dụng</th>
-                              <th className="py-2 px-2 font-semibold text-right">Độ trễ</th>
-                              <th className="py-2 px-2 font-semibold text-right">Điểm (/10)</th>
-                              {hasTrace && <th className="py-2 px-2 font-semibold">Minh chứng</th>}
-                              <th className="py-2 pl-2 font-semibold text-right">Yêu cầu thêm</th>
+                              <th className="py-2 pr-2 font-semibold whitespace-nowrap align-bottom">Công việc</th>
+                              <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Ưu tiên</th>
+                              <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Trạng thái</th>
+                              <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Hạn áp dụng</th>
+                              <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Độ trễ</th>
+                              <th className="py-2 px-2 font-semibold text-right whitespace-nowrap align-bottom">Điểm (/10)</th>
+                              {hasTrace && <th className="py-2 px-2 font-semibold whitespace-nowrap align-bottom">Minh chứng</th>}
+                              <th className="py-2 pl-2 font-semibold text-right whitespace-nowrap align-bottom">Chi tiết</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#f1f5f9] dark:divide-[#1e293b]">
@@ -2227,14 +2157,9 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                               return (
                                 <tr key={ev.taskId} className="text-[#0f172a] dark:text-[#f8fafc]">
                                   <td className="py-2.5 pr-2">
-                                    <div className="font-mono font-semibold text-[11px]">
-                                      {ev.taskId}
+                                    <div className="text-[12px] font-medium text-[#0f172a] dark:text-[#f8fafc]">
+                                      {ev.title || "Công việc chưa đặt tên"}
                                     </div>
-                                    {ev.title && (
-                                      <div className="text-[11px] text-[#475569] dark:text-[#cbd5e1]">
-                                        {ev.title}
-                                      </div>
-                                    )}
                                   </td>
                                   <td className="py-2.5 px-2">
                                     <span
@@ -2293,7 +2218,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                   )}
 
                   <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                    Ghi chú: Điểm trung bình công việc đã duyệt chưa phải điểm tổng kết cuối đợt (công việc chưa duyệt không tính 0 điểm). Phần công thức điểm tổng kết cuối đợt và trợ lý AI sẽ tích hợp ở bước tiếp theo sau khi chốt quy tắc.
+                    Điểm trung bình chỉ tính các công việc đã duyệt, chưa phải điểm tổng kết cuối đợt.
                   </p>
                 </div>
               )}
@@ -2304,15 +2229,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                     <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] uppercase tracking-wider">
                       Lịch sử phiên bản ({versions.length})
                     </h3>
-                    {typeof latestSeriesVersion === 'number' && latestSeriesVersion > 0 && (
-                      <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                        Mốc phiên bản cao nhất đã cấp: v{latestSeriesVersion}
-                      </span>
-                    )}
                   </div>
-                  <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                    Mỗi phiên bản là một bản ghi độc lập giữ nguyên bản nguồn; bản nháp đang làm nguồn cho phiên bản kế tiếp sẽ được giữ lại và không thể xóa.
-                  </p>
                   <div className="flex flex-wrap gap-2">
                     {versions.map((ver) => {
                       const isCurrent = ver._id === selected._id;
@@ -2355,7 +2272,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                       Chia sẻ báo cáo ({selected.viewerGrants.length})
                     </h3>
                     <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
-                      Người được chia sẻ chỉ xem được khi báo cáo đã công bố
+                      Chỉ xem được khi đã công bố
                     </span>
                   </div>
                   {selected.viewerGrants.length ? (
@@ -2634,7 +2551,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
           >
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#f1f5f9] dark:border-[#1e293b]">
               <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
-                Chi tiết công việc & Yêu cầu bổ sung
+                Chi tiết công việc
               </h3>
               <button
                 type="button"
@@ -2649,9 +2566,6 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
             <div className="p-5 space-y-4 text-xs">
               <div className="space-y-1.5 pb-3 border-b border-[#f1f5f9] dark:border-[#1e293b]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#f8fafc] text-[#3f76ff] dark:bg-[#1e293b] dark:text-[#3f76ff]">
-                    {activeTaskModal.taskId}
-                  </span>
                   <span
                     className={`px-2 py-0.5 rounded text-[11px] font-medium ${
                       (TASK_PRIORITY_META[activeTaskModal.priority] || TASK_PRIORITY_META.NONE)
@@ -2674,7 +2588,7 @@ export default function ReportsPage({ projectId = DEFAULT_PROJECT_ID }) {
                 </div>
 
                 <h4 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc] pt-0.5">
-                  {activeTaskModal.title || `Công việc ${activeTaskModal.taskId}`}
+                  {activeTaskModal.title || 'Công việc chưa đặt tên'}
                 </h4>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748b] dark:text-[#94a3b8] pt-1">
