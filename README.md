@@ -32,7 +32,6 @@ Hệ thống quản lý không gian làm việc nhóm, bảng Kanban, quy trình
 - **Repository nộp bài:** `Nhom5_RIPT1411-20261-01_LTWNC_CuoiKy`
 
 | STT | Họ và tên | Mã sinh viên |
-| :-: | :--- | :---: | :--- |
 | 1 | Trần Duy Hưng | B23DCCC083 |
 | 2 | Nguyễn Phương Anh | B23DCCC011 |
 | 3 | Nguyễn Danh Đạt | B23DCCC031 |
