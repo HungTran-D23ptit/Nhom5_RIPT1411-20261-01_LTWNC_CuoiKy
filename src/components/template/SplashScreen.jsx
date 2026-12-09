@@ -1,5 +1,5 @@
 import Logo from "assets/appLogo.svg?react";
-import { Progress } from "components/ui";
+import { Progress } from "components/ui/Progress";
 
 export function SplashScreen() {
   return (

@@ -82,6 +82,7 @@ function SelectedProjectOverview({ projectId }: { projectId: string }) {
       {canReadAnalytics && !dashboard.error && (
         <ProjectAnalyticsCharts
           projectId={projectId}
+          dashboard={dashboard.data}
           columns={columns}
           issues={issues}
           members={members}

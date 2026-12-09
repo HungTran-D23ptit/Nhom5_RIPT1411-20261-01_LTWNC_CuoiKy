@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectProgressPage from './ProjectProgressPage';
@@ -12,6 +12,9 @@ const { request, reloadTaskAccess, projectContext } = vi.hoisted(() => ({
 vi.mock('utils/axios', () => ({ default: { get: request } }));
 vi.mock('app/pages/projects/context/ProjectContext', () => ({ useProject: projectContext }));
 vi.mock('app/contexts/auth/context', () => ({ useAuthContext: () => ({ logout: vi.fn() }) }));
+vi.mock('react-apexcharts', () => ({
+  default: ({ type }: { type?: string }) => <div data-testid={`apex-chart-${type ?? 'unknown'}`} />,
+}));
 
 const person = {
   userId: 'user', totalTasks: 0, todo: 0, inProgress: 0, review: 0, done: 0,
@@ -68,12 +71,21 @@ describe('ProjectProgressPage', () => {
     });
   });
 
-  it('allows the Viewer to navigate to the shared list without requesting progress', () => {
+  it('allows the Viewer to view team progress in read-only mode without interactive actions', async () => {
     projectContext.mockReturnValue({ ...initialProject, role: 'VIEWER' });
+    request.mockResolvedValue(response(team));
     render(page());
-    expect(screen.getByText('Bạn không có quyền xem tiến độ')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Danh sách công việc' })).toHaveAttribute('href', '/projects/list');
-    expect(request).not.toHaveBeenCalled();
+    const table = await screen.findByRole('table', { name: 'Tiến độ theo thành viên' });
+
+    expect(request).toHaveBeenCalledExactlyOnceWith('/api/work/projects/project/progress', {
+      skipToast: true, signal: expect.any(AbortSignal),
+    });
+    expect(screen.getByText('Chỉ xem')).toBeVisible();
+    expect(within(within(table).getByRole('row', { name: /An/ })).getByText('—')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Làm mới/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Lọc thành viên' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Sắp xếp thành viên')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Đi tới danh sách công việc' })).not.toBeInTheDocument();
   });
 
   it('removes the team table on 403 and switches to personal data after permission is refreshed', async () => {
@@ -107,5 +119,57 @@ describe('ProjectProgressPage', () => {
     await act(async () => { finishPrevious(response(team)); });
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tiến độ của tôi' })).toBeVisible();
+  });
+
+  it('renders team summary KPIs, charts, and supports filtering and sorting members', async () => {
+    projectContext.mockReturnValue({
+      ...initialProject,
+      members: [
+        { id: 'user', name: 'Nguyễn Minh Quân' },
+        { id: 'member-2', name: 'Trần Thu Hà' },
+        { id: 'member-3', name: 'Lê Hoàng Nam' },
+      ],
+    });
+    request.mockResolvedValue(
+      response({
+        projectId: 'project',
+        generatedAt,
+        unassignedTaskCount: 0,
+        members: [
+          { ...person, userId: 'user', role: 'OWNER', totalTasks: 3, todo: 1, inProgress: 2, openTasks: 3, overdueTasks: 1, completionRate: 0 },
+          { ...person, userId: 'member-2', role: 'MEMBER', totalTasks: 10, todo: 1, inProgress: 2, review: 3, done: 4, openTasks: 6, overdueTasks: 0, completionRate: 40 },
+          { ...person, userId: 'member-3', role: 'VIEWER', totalTasks: 0, openTasks: 0, completionRate: 0 },
+        ],
+      }),
+    );
+
+    render(page());
+    const table = await screen.findByRole('table', { name: 'Tiến độ theo thành viên' });
+
+    expect(screen.getByTestId('apex-chart-donut')).toBeVisible();
+    expect(screen.getByTestId('apex-chart-bar')).toBeVisible();
+    expect(screen.getByText('4 / 13 lượt phân công đã hoàn thành')).toBeVisible();
+    expect(screen.getByText('2/3')).toBeVisible();
+
+    const rowsByDefaultWorkload = within(table).getAllByRole('row').slice(1);
+    expect(rowsByDefaultWorkload.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Trần Thu Hà'),
+      expect.stringContaining('Nguyễn Minh Quân'),
+      expect.stringContaining('Lê Hoàng Nam'),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: /Quá hạn/ }));
+    const overdueRows = within(screen.getByRole('table', { name: 'Tiến độ theo thành viên' })).getAllByRole('row').slice(1);
+    expect(overdueRows).toHaveLength(1);
+    expect(overdueRows[0]).toHaveTextContent('Nguyễn Minh Quân');
+
+    fireEvent.click(screen.getByRole('button', { name: /Tất cả/ }));
+    fireEvent.change(screen.getByLabelText('Sắp xếp thành viên'), { target: { value: 'name' } });
+    const rowsByName = within(screen.getByRole('table', { name: 'Tiến độ theo thành viên' })).getAllByRole('row').slice(1);
+    expect(rowsByName.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Lê Hoàng Nam'),
+      expect.stringContaining('Nguyễn Minh Quân'),
+      expect.stringContaining('Trần Thu Hà'),
+    ]);
   });
 });

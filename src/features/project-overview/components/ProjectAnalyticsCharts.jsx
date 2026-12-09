@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import Chart from 'react-apexcharts';
 import { ThemeContext } from 'app/contexts/theme/context';
 import { PlanePriorityIcon } from 'app/pages/projects/components/PlanePriorityIcon';
-import { projectProgressPath } from 'src/features/work-progress/progress';
+import { StatusDistributionChart } from 'src/features/work-progress/ProgressCharts';
+import { canViewTeamProgress, projectProgressPath } from 'src/features/work-progress/progress';
 import { assigneeIds } from 'src/features/work-task/taskFields';
 
 const STATUS_COLOR_MAP = {
@@ -49,6 +50,7 @@ const panel = 'rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:bo
 
 export function ProjectAnalyticsCharts({
   projectId,
+  dashboard = null,
   columns = [],
   issues = [],
   members = [],
@@ -61,6 +63,38 @@ export function ProjectAnalyticsCharts({
   const total = issues.length;
   const doneCount = issues.filter(isDoneIssue).length;
   const completionRate = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+  const statusCounts = useMemo(() => {
+    if (dashboard && dashboard.tasksByStatus) {
+      return {
+        totalTasks: dashboard.totalTasks ?? 0,
+        todo: dashboard.tasksByStatus.todo ?? 0,
+        inProgress: dashboard.tasksByStatus.inProgress ?? 0,
+        review: dashboard.tasksByStatus.review ?? 0,
+        done: dashboard.tasksByStatus.done ?? 0,
+        completionRate: dashboard.completionRate ?? 0,
+      };
+    }
+    let todo = 0;
+    let inProgress = 0;
+    let review = 0;
+    let done = 0;
+    for (const issue of issues) {
+      if (isDoneIssue(issue)) done += 1;
+      else if (isReviewIssue(issue)) review += 1;
+      else if (isInProgressIssue(issue)) inProgress += 1;
+      else todo += 1;
+    }
+    const count = issues.length;
+    return {
+      totalTasks: count,
+      todo,
+      inProgress,
+      review,
+      done,
+      completionRate: count > 0 ? (done / count) * 100 : 0,
+    };
+  }, [dashboard, issues]);
 
   const memberWorkload = useMemo(() => {
     const map = new Map();
@@ -120,7 +154,7 @@ export function ProjectAnalyticsCharts({
     });
   }, [issues, members]);
 
-  if (columns.length === 0 && issues.length === 0) return null;
+  if (columns.length === 0 && issues.length === 0 && statusCounts.totalTasks === 0) return null;
 
   const columnChartCategories = columns.map((c) => c.title);
   const columnChartColors = columns.map(resolveColumnColor);
@@ -357,52 +391,62 @@ export function ProjectAnalyticsCharts({
       </div>
 
       {activeTab === 'distribution' ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className={`${panel} flex flex-col justify-between`}>
-            <div>
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Phân bố công việc theo cột Kanban
-                  </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Số lượng thẻ theo từng cột trạng thái
-                  </p>
-                </div>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {total} thẻ
-                </span>
-              </div>
-
-              <div className="h-64 w-full">
-                {columns.length > 0 ? (
-                  <Chart
-                    options={columnChartOptions}
-                    series={columnChartSeries}
-                    type="bar"
-                    height="100%"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-xs text-slate-400">
-                    Chưa có dữ liệu cột Kanban
-                  </div>
-                )}
-              </div>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <StatusDistributionChart
+                counts={statusCounts}
+                title="Cơ cấu trạng thái"
+                subtitle="Tỷ trọng công việc theo từng giai đoạn xử lý"
+              />
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-              {columns.map((col) => (
-                <div key={col.id} className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-xs"
-                    style={{ backgroundColor: resolveColumnColor(col) }}
-                  />
-                  <span>{col.title}:</span>
-                  <span className="font-semibold text-slate-900 dark:text-white">
-                    {issues.filter((i) => i.columnId === col.id).length}
+            <div className={`${panel} flex flex-col justify-between lg:col-span-7`}>
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Phân bố công việc theo cột Kanban
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Số lượng thẻ theo từng cột trạng thái
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {total} thẻ
                   </span>
                 </div>
-              ))}
+
+                <div className="h-64 w-full">
+                  {columns.length > 0 ? (
+                    <Chart
+                      options={columnChartOptions}
+                      series={columnChartSeries}
+                      type="bar"
+                      height="100%"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-xs text-slate-400">
+                      Chưa có dữ liệu cột Kanban
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                {columns.map((col) => (
+                  <div key={col.id} className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-xs"
+                      style={{ backgroundColor: resolveColumnColor(col) }}
+                    />
+                    <span>{col.title}:</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {issues.filter((i) => i.columnId === col.id).length}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -421,7 +465,7 @@ export function ProjectAnalyticsCharts({
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     {members.length} thành viên
                   </span>
-                  {role === 'OWNER' && projectId && (
+                  {canViewTeamProgress(role) && projectId && (
                     <Link
                       to={projectProgressPath(projectId)}
                       className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-slate-700"
