@@ -4,7 +4,7 @@ import Chart from 'react-apexcharts';
 import { ThemeContext } from 'app/contexts/theme/context';
 import { PlanePriorityIcon } from 'app/pages/projects/components/PlanePriorityIcon';
 import { StatusDistributionChart } from 'src/features/work-progress/ProgressCharts';
-import { canViewTeamProgress, projectProgressPath } from 'src/features/work-progress/progress';
+import { canViewProjectProgress, projectProgressPath } from 'src/features/work-progress/progress';
 import { assigneeIds } from 'src/features/work-task/taskFields';
 
 const STATUS_COLOR_MAP = {
@@ -465,12 +465,12 @@ export function ProjectAnalyticsCharts({
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     {members.length} thành viên
                   </span>
-                  {canViewTeamProgress(role) && projectId && (
+                  {canViewProjectProgress(role) && projectId && (
                     <Link
                       to={projectProgressPath(projectId)}
                       className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-slate-700"
                     >
-                      Chi tiết tiến độ
+                      Tiến độ của tôi
                     </Link>
                   )}
                 </div>

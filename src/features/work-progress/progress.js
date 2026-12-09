@@ -1,11 +1,9 @@
-import { getProjectPersonalProgressApi, getProjectTeamProgressApi } from 'api/board.api';
+import { getProjectPersonalProgressApi } from 'api/board.api';
 import { unwrapData } from 'src/features/shared/types/api';
-import { isProjectRole } from 'src/features/shared/types/project';
 
 export const PROJECT_PROGRESS_ROUTE = '/projects/:projectId/progress';
 export const projectProgressPath = (projectId) => `/projects/${encodeURIComponent(projectId)}/progress`;
-export const canViewTeamProgress = (role) => role === 'OWNER' || role === 'VIEWER';
-export const canViewProjectProgress = (role) => role === 'OWNER' || role === 'MEMBER' || role === 'VIEWER';
+export const canViewProjectProgress = (role) => role === 'OWNER' || role === 'MEMBER';
 
 export const PROGRESS_COUNTS = [
   ['totalTasks', 'Tổng được giao'],
@@ -72,76 +70,6 @@ export function buildStatusSegments(counts) {
   }));
 }
 
-export function summarizeTeamProgress(members = [], unassignedTaskCount = 0, people = new Map()) {
-  let totalTasks = 0;
-  let todo = 0;
-  let inProgress = 0;
-  let review = 0;
-  let done = 0;
-  let openTasks = 0;
-  let overdueTasks = 0;
-  let activeMembers = 0;
-  let busiestMember = null;
-
-  for (const member of members) {
-    totalTasks += member.totalTasks;
-    todo += member.todo;
-    inProgress += member.inProgress;
-    review += member.review;
-    done += member.done;
-    openTasks += member.openTasks;
-    overdueTasks += member.overdueTasks;
-    if (member.totalTasks > 0) {
-      activeMembers += 1;
-      const person = people.get(progressId(member.userId));
-      const name = person?.name || member.userId;
-      if (!busiestMember || member.totalTasks > busiestMember.totalTasks) {
-        busiestMember = { userId: member.userId, name, totalTasks: member.totalTasks };
-      }
-    }
-  }
-
-  return {
-    totalTasks,
-    todo,
-    inProgress,
-    review,
-    done,
-    openTasks,
-    overdueTasks,
-    unassignedTaskCount,
-    completionRate: totalTasks > 0 ? (done / totalTasks) * 100 : 0,
-    activeMembers,
-    totalMembers: members.length,
-    busiestMember,
-  };
-}
-
-export function sortAndFilterMembers(members = [], people = new Map(), { filter = 'all', sortBy = 'workload' } = {}) {
-  const resolveName = (member) => people.get(progressId(member.userId))?.name || member.userId;
-  const filtered = members.filter((member) => {
-    if (filter === 'active') return member.totalTasks > 0;
-    if (filter === 'overdue') return member.overdueTasks > 0;
-    return true;
-  });
-
-  return [...filtered].sort((a, b) => {
-    if (sortBy === 'completion') {
-      if ((a.totalTasks > 0) !== (b.totalTasks > 0)) return a.totalTasks > 0 ? -1 : 1;
-      if (b.completionRate !== a.completionRate) return b.completionRate - a.completionRate;
-      if (b.totalTasks !== a.totalTasks) return b.totalTasks - a.totalTasks;
-    } else if (sortBy === 'overdue') {
-      if (b.overdueTasks !== a.overdueTasks) return b.overdueTasks - a.overdueTasks;
-      if (b.openTasks !== a.openTasks) return b.openTasks - a.openTasks;
-      if (b.totalTasks !== a.totalTasks) return b.totalTasks - a.totalTasks;
-    } else if (sortBy === 'workload') {
-      if (b.totalTasks !== a.totalTasks) return b.totalTasks - a.totalTasks;
-      if (b.openTasks !== a.openTasks) return b.openTasks - a.openTasks;
-    }
-    return resolveName(a).localeCompare(resolveName(b), 'vi');
-  });
-}
-
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
 
 function isMemberProgress(member) {
@@ -150,17 +78,12 @@ function isMemberProgress(member) {
     Number.isFinite(member.completionRate) && member.completionRate >= 0 && member.completionRate <= 100;
 }
 
-export async function readProjectProgress(projectId, userId, role, signal) {
-  const team = canViewTeamProgress(role);
-  const request = team ? getProjectTeamProgressApi : getProjectPersonalProgressApi;
-  const response = await request(projectId, { signal });
+export async function readProjectProgress(projectId, userId, signal) {
+  const response = await getProjectPersonalProgressApi(projectId, { signal });
   const data = unwrapData(response.data);
   const matchesProject = progressId(data?.projectId) === progressId(projectId);
   const hasTimestamp = typeof data?.generatedAt === 'string' && Number.isFinite(Date.parse(data.generatedAt));
-  const validProgress = team
-    ? Array.isArray(data?.members) && isCount(data.unassignedTaskCount) &&
-      data.members.every((member) => isMemberProgress(member) && isProjectRole(member.role))
-    : isMemberProgress(data?.member) && progressId(data.member.userId) === progressId(userId);
+  const validProgress = isMemberProgress(data?.member) && progressId(data.member.userId) === progressId(userId);
 
   if (!matchesProject || !hasTimestamp || !validProgress) {
     throw new Error('Phản hồi tiến độ không hợp lệ');
