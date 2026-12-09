@@ -17,6 +17,7 @@ export default defineConfig({
       api: path.resolve(__dirname, './src/api'),
       app: path.resolve(__dirname, './src/app'),
       assets: path.resolve(__dirname, './src/assets'),
+      'components/ui': path.resolve(__dirname, './src/components/UI'),
       components: path.resolve(__dirname, './src/components'),
       configs: path.resolve(__dirname, './src/configs'),
       constants: path.resolve(__dirname, './src/constants'),
