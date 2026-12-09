@@ -9,6 +9,7 @@ import {
 import { Link } from 'react-router';
 import { useAuthContext } from 'app/contexts/auth/context';
 import { useProject } from 'app/pages/projects/context/ProjectContext';
+import { PROJECT_PERMISSION } from 'constants/projectPermissions';
 import PlaneAvatar from 'app/pages/projects/components/PlaneAvatar';
 import { SegmentedProgress } from 'app/pages/projects/components/SegmentedProgress';
 import { errorStatus } from 'src/features/kanban/errors';
@@ -268,11 +269,16 @@ export default function ProjectProgressPage() {
     accessError,
     taskDataRevision,
     reloadTaskAccess,
+    hasProjectPermission,
   } = useProject();
   const { logout } = useAuthContext();
   const userId = currentUser.id;
-  const isViewer = accessStatus === 'ready' && role === 'VIEWER';
-  const canView = accessStatus === 'ready' && canFetchPersonalProgress(role);
+  const hasTaskRead =
+    typeof hasProjectPermission === 'function'
+      ? hasProjectPermission(PROJECT_PERMISSION.TASK_READ)
+      : true;
+  const isViewer = accessStatus === 'ready' && role === 'VIEWER' && hasTaskRead;
+  const canView = accessStatus === 'ready' && canFetchPersonalProgress(role) && hasTaskRead;
   const load = useMemo(() => {
     if (!projectId || !userId || !canView) return null;
     return (signal) => readProjectProgress(projectId, userId, signal);

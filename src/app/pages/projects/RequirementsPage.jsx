@@ -98,7 +98,6 @@ export default function RequirementsPage({ projectId }) {
   const { hasProjectPermission, isProjectClosed } = useProject();
   const canManageRequirements =
     hasProjectPermission(PROJECT_PERMISSION.REQUIREMENT_MANAGE) && !isProjectClosed;
-  // Nghiệm thu theo quyền động "Quản lý yêu cầu dự án" (requirement.manage) do Owner tick cho từng vai trò.
   const canAccept = canManageRequirements;
   const [query, setQuery] = useState({ q: '', priority: '', page: 1 });
   const [data, setData] = useState({ items: [], meta: { total: 0, page: 1, totalPages: 1 } });

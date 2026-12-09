@@ -92,7 +92,7 @@ function SelectedProjectOverview({ projectId }: { projectId: string }) {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <AlertsSection projectId={projectId} members={members} isOwner={role === 'OWNER' && !access.isLoading}
           refreshKey={dataRefreshKey} reloadAccess={access.reload} />
-        <RecentActivityCard projectId={projectId} isMember={Boolean(role)} isCheckingAccess={access.isLoading}
+        <RecentActivityCard projectId={projectId} members={members} isMember={Boolean(role)} isCheckingAccess={access.isLoading}
           accessError={!role ? access.error : null} refreshKey={dataRefreshKey} reloadAccess={access.reload} />
       </div>
     </div>

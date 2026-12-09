@@ -71,7 +71,8 @@ describe('project overview', () => {
     expect(await screen.findByRole('link', { name: 'Yêu cầu mẫu' })).toHaveAttribute('href', '/projects/requirements?projectId=alpha');
     expect(screen.getByRole('link', { name: 'Xem tất cả' })).toHaveAttribute('href', '/projects/alpha/activity');
     expect(await screen.findByRole('link', { name: /Đã tạo công việc/ })).toBeInTheDocument();
-    expect(screen.getByText('Một thành viên')).toBeInTheDocument();
+    expect(screen.getByText('An')).toBeInTheDocument();
+    expect(screen.getByText('Đã tạo công việc mới')).toBeInTheDocument();
     expect(screen.queryByText(event.summary)).not.toBeInTheDocument();
   });
 
