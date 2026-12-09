@@ -36,28 +36,50 @@ export class ActivityLogInterceptor implements NestInterceptor {
     const definition = this.reflector.get<
       ActivityLogDefinition<unknown> | undefined
     >(ACTIVITY_LOG_KEY, context.getHandler());
-    if (!definition) {
-      return next.handle();
-    }
-
     const request = context.switchToHttp().getRequest<
       Request & ProjectAccessRequest
     >();
+    const isWriteRequest = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(
+      (request.method || '').toUpperCase(),
+    );
+
+    if (!definition && !isWriteRequest) {
+      return next.handle();
+    }
+
     return next.handle().pipe(
       tap((response: unknown) => {
-        const event = this.buildEvent(definition, request, response);
-        if (event) {
-          void this.publishWithOwnerNotifications(definition, request, response, event);
-          this.realtime?.emitBoardChanged(event.projectId, {
-            eventId: event.eventId,
-            projectId: event.projectId,
-            actorId: event.actorId,
-            actorName: event.actorName,
-            action: event.action,
-            entityType: event.entityType,
-            entityId: event.entityId,
-            summary: event.summary,
-            occurredAt: event.occurredAt,
+        if (definition) {
+          const event = this.buildEvent(definition, request, response);
+          if (event) {
+            void this.publishWithOwnerNotifications(definition, request, response, event);
+            this.realtime?.emitBoardChanged(event.projectId, {
+              eventId: event.eventId,
+              projectId: event.projectId,
+              actorId: event.actorId,
+              actorName: event.actorName,
+              action: event.action,
+              entityType: event.entityType,
+              entityId: event.entityId,
+              summary: event.summary,
+              occurredAt: event.occurredAt,
+            });
+            return;
+          }
+        }
+        const projectId = request.params?.projectId;
+        const access = request.projectAccess;
+        if (isWriteRequest && projectId && access) {
+          this.realtime?.emitBoardChanged(projectId, {
+            eventId: randomUUID(),
+            projectId,
+            actorId: access.userId,
+            actorName: access.userName,
+            action: 'BOARD_UPDATED',
+            entityType: 'PROJECT',
+            entityId: projectId,
+            summary: 'Cập nhật bảng công việc',
+            occurredAt: new Date().toISOString(),
           });
         }
       }),
