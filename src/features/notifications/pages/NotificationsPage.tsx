@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useApiMutation } from 'src/features/shared/hooks/useApiMutation';
 import { usePaginatedQuery } from 'src/features/shared/hooks/usePaginatedQuery';
@@ -32,6 +32,14 @@ export default function NotificationsPage() {
     params: query,
     limit: PAGE_SIZE,
   });
+  const previousUnreadRef = useRef(unread.unread);
+
+  useEffect(() => {
+    if (previousUnreadRef.current !== unread.unread) {
+      previousUnreadRef.current = unread.unread;
+      list.refetch();
+    }
+  }, [list, unread.unread]);
 
   useEffect(() => {
     if (!banner) return undefined;
