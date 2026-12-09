@@ -12,6 +12,9 @@ export class MailerService {
                 host: process.env.MAIL_HOST,
                 port: parseInt(process.env.MAIL_PORT || '587', 10),
                 secure: process.env.MAIL_SECURE === 'true',
+                connectionTimeout: 5000,
+                greetingTimeout: 5000,
+                socketTimeout: 8000,
                 auth: {
                     user: process.env.MAIL_USERNAME,
                     pass: process.env.MAIL_PASSWORD,
@@ -29,28 +32,57 @@ export class MailerService {
         code: string,
         expiredMinutes: number,
     ): Promise<boolean> {
+        const frontendBase = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
         const resetUrl =
             process.env.FRONTEND_RESET_URL ||
-            `http://localhost:5173/reset-password?code=${code}&email=${encodeURIComponent(email)}`;
+            `${frontendBase}/login`;
+        const subject = '[PTIT Groupwork] Mã xác thực đặt lại mật khẩu';
+        const html = `
+            <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px;">
+              <h2 style="color: #3f76ff; margin-top: 0;">Đặt lại mật khẩu tài khoản</h2>
+              <p>Xin chào <strong>${name}</strong>,</p>
+              <p>Bạn vừa yêu cầu đặt lại mật khẩu. Vui lòng sử dụng mã OTP dưới đây để xác thực:</p>
+              <div style="background: #f1f5f9; padding: 16px; text-align: center; border-radius: 6px; font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #0f172a; margin: 20px 0;">
+                ${code}
+              </div>
+              <p>Hoặc truy cập đường dẫn: <a href="${resetUrl}">${resetUrl}</a></p>
+              <p style="color: #64748b; font-size: 13px;">Mã xác thực có hiệu lực trong vòng <strong>${expiredMinutes} phút</strong>. Nếu không phải bạn yêu cầu, vui lòng bỏ qua email này.</p>
+            </div>
+        `;
+
+        if (process.env.RESEND_API_KEY) {
+            try {
+                const res = await fetch('https://api.resend.com/emails', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+                    },
+                    body: JSON.stringify({
+                        from: process.env.MAIL_FROM || 'PTIT Groupwork <onboarding@resend.dev>',
+                        to: [email],
+                        subject,
+                        html,
+                    }),
+                    signal: AbortSignal.timeout(8000),
+                });
+                if (res.ok) {
+                    this.logger.log(`Sent password reset email via Resend to ${email}`);
+                    return true;
+                }
+                this.logger.error(`Resend email failed (${res.status}): ${await res.text()}`);
+            } catch (err: any) {
+                this.logger.error(`Failed to send Resend email to ${email}: ${err.message}`);
+            }
+        }
 
         if (this.transporter) {
             try {
                 await this.transporter.sendMail({
                     from: process.env.MAIL_FROM || process.env.MAIL_USERNAME,
                     to: email,
-                    subject: '[PTIT Groupwork] Mã xác thực đặt lại mật khẩu',
-                    html: `
-                        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px;">
-                          <h2 style="color: #3f76ff; margin-top: 0;">Đặt lại mật khẩu tài khoản</h2>
-                          <p>Xin chào <strong>${name}</strong>,</p>
-                          <p>Bạn vừa yêu cầu đặt lại mật khẩu. Vui lòng sử dụng mã OTP dưới đây để xác thực:</p>
-                          <div style="background: #f1f5f9; padding: 16px; text-align: center; border-radius: 6px; font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #0f172a; margin: 20px 0;">
-                            ${code}
-                          </div>
-                          <p>Hoặc truy cập đường dẫn: <a href="${resetUrl}">${resetUrl}</a></p>
-                          <p style="color: #64748b; font-size: 13px;">Mã xác thực có hiệu lực trong vòng <strong>${expiredMinutes} phút</strong>. Nếu không phải bạn yêu cầu, vui lòng bỏ qua email này.</p>
-                        </div>
-                    `,
+                    subject,
+                    html,
                 });
                 this.logger.log(`Sent password reset email via SMTP to ${email}`);
                 return true;
