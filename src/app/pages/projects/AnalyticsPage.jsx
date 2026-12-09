@@ -10,7 +10,7 @@ import { SegmentedProgress } from './components/SegmentedProgress';
 import PlaneAvatar from './components/PlaneAvatar';
 import { ACTIVE_PROJECT_STORAGE_KEY } from 'src/features/evidence/constants';
 import { ActivityFeed } from 'src/features/activity/components/ActivityFeed';
-import { projectProgressPath } from 'src/features/work-progress/progress';
+import { canViewProjectProgress, projectProgressPath } from 'src/features/work-progress/progress';
 import { assigneeIds } from 'src/features/work-task/taskFields';
 
 export default function AnalyticsPage() {
@@ -660,12 +660,12 @@ export default function AnalyticsPage() {
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#f1f5f9] text-[#475569] dark:bg-[#1e293b] dark:text-[#94a3b8]">
                   {members.length} thành viên
                 </span>
-                {role === 'OWNER' && activeProjectId && (
+                {canViewProjectProgress(role) && activeProjectId && (
                   <Link
                     to={projectProgressPath(activeProjectId)}
                     className="rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1 text-[11px] font-semibold text-[#3f76ff] hover:bg-[#eef2ff] dark:border-[#334155] dark:bg-[#0c111d] dark:text-[#60a5fa] dark:hover:bg-[#1e293b]"
                   >
-                    Chi tiết tiến độ
+                    Tiến độ của tôi
                   </Link>
                 )}
               </div>
