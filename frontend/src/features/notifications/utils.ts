@@ -1,15 +1,20 @@
 import type { Notification, NotificationTarget, NotificationTargetType } from './types';
 
 export const TYPE_LABELS: Record<string, string> = {
+  EVIDENCE_SUBMITTED: 'Minh chứng mới',
   EVIDENCE_REVIEWED: 'Duyệt minh chứng',
+  TASK_RESULT_SUBMITTED: 'Kết quả chờ duyệt',
   TASK_RESULT_REVIEWED: 'Duyệt kết quả',
   TASK_UNBLOCKED: 'Gỡ chặn / mở khóa task',
   TASK_ASSIGNED: 'Giao việc',
   TASK_REASSIGNED: 'Đổi người thực hiện',
+  TASK_MOVED: 'Cập nhật bảng',
   TASK_COMMENT_ADDED: 'Bình luận',
   TASK_DUE_SOON: 'Nhắc hạn',
+  TASK_EXTENSION_REQUESTED: 'Yêu cầu gia hạn',
   TASK_EXTENSION_DECIDED: 'Duyệt gia hạn',
-  TASK_BLOCKER_RESOLVED: 'Gỡ blocker',
+  TASK_BLOCKER_REPORTED: 'Báo cáo vướng mắc',
+  TASK_BLOCKER_RESOLVED: 'Gỡ vướng mắc',
 };
 
 export function typeLabel(type: string): string {
@@ -40,16 +45,21 @@ export function businessKind(type: string): BusinessKind {
   switch (type) {
     case 'TASK_ASSIGNED':
     case 'TASK_REASSIGNED':
+    case 'TASK_MOVED':
       return 'assign';
     case 'TASK_COMMENT_ADDED':
       return 'comment';
     case 'TASK_DUE_SOON':
+    case 'TASK_EXTENSION_REQUESTED':
       return 'deadline';
+    case 'EVIDENCE_SUBMITTED':
     case 'EVIDENCE_REVIEWED':
+    case 'TASK_RESULT_SUBMITTED':
     case 'TASK_RESULT_REVIEWED':
     case 'TASK_EXTENSION_DECIDED':
       return 'review';
     case 'TASK_UNBLOCKED':
+    case 'TASK_BLOCKER_REPORTED':
     case 'TASK_BLOCKER_RESOLVED':
       return 'unblock';
     default:
@@ -79,20 +89,25 @@ export type NotificationIconKind =
 
 export function iconKindForType(type: string): NotificationIconKind {
   switch (type) {
+    case 'EVIDENCE_SUBMITTED':
     case 'EVIDENCE_REVIEWED':
       return 'evidence';
+    case 'TASK_RESULT_SUBMITTED':
     case 'TASK_RESULT_REVIEWED':
       return 'result';
     case 'TASK_UNBLOCKED':
+    case 'TASK_BLOCKER_REPORTED':
     case 'TASK_BLOCKER_RESOLVED':
       return 'unlock';
     case 'TASK_ASSIGNED':
     case 'TASK_REASSIGNED':
+    case 'TASK_MOVED':
       return 'assign';
     case 'TASK_COMMENT_ADDED':
       return 'comment';
     case 'TASK_DUE_SOON':
       return 'deadline';
+    case 'TASK_EXTENSION_REQUESTED':
     case 'TASK_EXTENSION_DECIDED':
       return 'extension';
     default:

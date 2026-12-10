@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getDependencies, removeDependency, setDependencies, workErrorMessage } from 'api/work';
+import { unwrapData } from 'src/features/shared/types/api';
 import { PlaneStatusIcon } from '../PlaneStatusIcon';
 import { PlaneDropdown } from '../PlaneDropdown';
 import { buttonClass, inputClass, STATUS_GROUP, STATUS_LABEL } from './format';
@@ -35,7 +36,7 @@ export default function DependencySection({ projectId, taskId, taskOptions = [],
     setLoading(true);
     try {
       const res = await getDependencies(projectId, taskId);
-      setView(res.data);
+      setView(unwrapData(res.data));
       setError('');
     } catch (err) {
       setError(workErrorMessage(err, 'Không tải được thông tin phụ thuộc'));
@@ -56,7 +57,7 @@ export default function DependencySection({ projectId, taskId, taskOptions = [],
     setError('');
     try {
       const res = await action();
-      setView(res.data);
+      setView(unwrapData(res.data));
       setSelected('');
       setAdding(false);
       onChanged?.();

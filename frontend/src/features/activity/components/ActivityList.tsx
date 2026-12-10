@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import type { Activity } from '../types';
-import { ENTITY_TYPE_LABELS, actionChipStyle, actionLabel, actorDisplay, formatDateTime } from '../utils';
+import { ENTITY_TYPE_LABELS, actionChipStyle, actionLabel, actorDisplay, formatDateTime, humanizeActivitySummary } from '../utils';
 
 export interface ActivityListProps {
   items: Activity[];
@@ -21,7 +21,7 @@ function ActivityListImpl({ items, compact = false }: ActivityListProps) {
               <span className="rounded px-1 py-0.5 font-medium" style={actionChipStyle(item.action)}>
                 {actionLabel(item.action)}
               </span>
-              <p className="mt-0.5 truncate text-slate-600 dark:text-slate-300">{item.summary}</p>
+              <p className="mt-0.5 truncate text-slate-600 dark:text-slate-300">{humanizeActivitySummary(item.summary)}</p>
             </div>
             <time className="shrink-0 text-[10px] text-slate-400" dateTime={item.occurredAt}>
               {formatDateTime(item.occurredAt)}
@@ -59,7 +59,7 @@ function ActivityListImpl({ items, compact = false }: ActivityListProps) {
                   {ENTITY_TYPE_LABELS[item.entityType] ?? item.entityType}
                   <span className="ml-1 font-mono text-[10px] text-slate-400">#{item.entityId.slice(-6)}</span>
                 </td>
-                <td className="max-w-[360px] truncate px-3 py-2 text-slate-700 dark:text-slate-200">{item.summary}</td>
+                <td className="max-w-[360px] truncate px-3 py-2 text-slate-700 dark:text-slate-200">{humanizeActivitySummary(item.summary)}</td>
               </tr>
             ))}
           </tbody>
@@ -78,7 +78,7 @@ function ActivityListImpl({ items, compact = false }: ActivityListProps) {
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
               <span className="rounded px-1.5 py-0.5 font-medium" style={actionChipStyle(item.action)}>{actionLabel(item.action)}</span>
               {' · '}
-              {item.summary}
+              {humanizeActivitySummary(item.summary)}
             </p>
           </li>
         ))}

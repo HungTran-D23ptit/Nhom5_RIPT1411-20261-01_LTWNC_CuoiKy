@@ -1,16 +1,33 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { Link } from 'react-router';
 import { ArrowPathIcon, ArrowRightIcon } from '@heroicons/react/24/outline';
+import PlaneAvatar from 'app/pages/projects/components/PlaneAvatar';
 import { listActivities } from 'src/features/activity/api';
-import { actionLabel, actorDisplay, formatDateTime, formatRelativeTime } from 'src/features/activity/utils';
+import {
+  actionLabel,
+  actorDisplay,
+  formatDateTime,
+  formatRelativeTime,
+  humanizeActivitySummary,
+} from 'src/features/activity/utils';
 import { errorStatus } from 'src/features/kanban/errors';
 import { overviewErrorMessage } from '../errors';
 import { useOverviewRequest } from '../hooks/useOverviewRequest';
+import type { ProjectMember } from '../types';
 import { activityLink } from '../utils';
 import { LoadingRows, SectionState } from './SectionState';
 
-export function RecentActivityCard({ projectId, isMember, isCheckingAccess, accessError, refreshKey, reloadAccess }: {
+export function RecentActivityCard({
+  projectId,
+  members = [],
+  isMember,
+  isCheckingAccess,
+  accessError,
+  refreshKey,
+  reloadAccess,
+}: {
   projectId: string;
+  members?: ProjectMember[];
   isMember: boolean;
   isCheckingAccess: boolean;
   accessError: unknown;
@@ -24,6 +41,11 @@ export function RecentActivityCard({ projectId, isMember, isCheckingAccess, acce
   }, [projectId]);
   const { data, isLoading, error, reload } = useOverviewRequest(isMember ? load : null, refreshKey);
   const forbidden = errorStatus(error) === 403;
+
+  const memberMap = useMemo(
+    () => new Map(members.map((member) => [member.id, member])),
+    [members],
+  );
 
   useEffect(() => {
     if (forbidden) reloadAccess();
@@ -61,16 +83,60 @@ export function RecentActivityCard({ projectId, isMember, isCheckingAccess, acce
           {data?.map((item) => {
             const href = activityLink(projectId, item);
             const code = item.metadata?.code;
-            const label = <>{actionLabel(item.action)}{typeof code === 'string' && code && <span className="ml-1 font-mono text-xs">{code}</span>}</>;
+            const member = memberMap.get(item.actorId);
+            const resolvedActor = item.actorName?.trim()
+              ? actorDisplay(item)
+              : (member?.name?.trim() || 'Một thành viên');
+            const actionText = actionLabel(item.action);
+            const summaryText = humanizeActivitySummary(item.summary);
+            const showSummary = Boolean(
+              summaryText &&
+                summaryText.toLowerCase() !== actionText.toLowerCase(),
+            );
+            const label = (
+              <>
+                {actionText}
+                {typeof code === 'string' && code && (
+                  <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    {code}
+                  </span>
+                )}
+              </>
+            );
             return (
-              <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2.5 text-sm">
-                <p className="min-w-0 wrap-break-word text-slate-600 dark:text-slate-400">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">{item.actorName?.trim() ? actorDisplay(item) : 'Một thành viên'}</span>{' '}
-                  {href ? <Link to={href} className="text-blue-700 hover:underline dark:text-blue-300">{label}</Link> : label}
-                </p>
-                <time title={formatDateTime(item.occurredAt)} dateTime={item.occurredAt} className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
-                  {formatRelativeTime(item.occurredAt)}
-                </time>
+              <li key={item.id} className="flex items-start gap-2.5 py-2.5 text-sm">
+                <div className="mt-0.5 shrink-0">
+                  <PlaneAvatar user={{ id: item.actorId, name: resolvedActor, avatar: member?.avatar }} size="size-6" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="min-w-0 wrap-break-word text-[13px] leading-snug text-slate-600 dark:text-slate-400">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">{resolvedActor}</span>{' '}
+                      {href ? (
+                        <Link to={href} className="font-medium text-blue-700 hover:underline dark:text-blue-400">
+                          {label}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-slate-700 dark:text-slate-200">{label}</span>
+                      )}
+                    </p>
+                    <time
+                      title={formatDateTime(item.occurredAt)}
+                      dateTime={item.occurredAt}
+                      className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500"
+                    >
+                      {formatRelativeTime(item.occurredAt)}
+                    </time>
+                  </div>
+                  {showSummary && (
+                    <p
+                      title={summaryText}
+                      className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400"
+                    >
+                      {summaryText}
+                    </p>
+                  )}
+                </div>
               </li>
             );
           })}

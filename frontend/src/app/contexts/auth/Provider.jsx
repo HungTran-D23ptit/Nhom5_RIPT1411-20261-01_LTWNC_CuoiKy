@@ -67,8 +67,29 @@ const reducer = (state, action) => {
   return state;
 };
 
+function createInitialAuthState() {
+  try {
+    const authToken =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem("authToken") || window.localStorage.getItem("token")
+        : null;
+    if (!authToken || !isTokenValid(authToken)) {
+      return {
+        ...initialState,
+        isInitialized: true,
+      };
+    }
+  } catch {
+    return {
+      ...initialState,
+      isInitialized: true,
+    };
+  }
+  return initialState;
+}
+
 export function AuthProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, dispatch] = useReducer(reducer, undefined, createInitialAuthState);
 
   useEffect(() => {
     const init = async () => {

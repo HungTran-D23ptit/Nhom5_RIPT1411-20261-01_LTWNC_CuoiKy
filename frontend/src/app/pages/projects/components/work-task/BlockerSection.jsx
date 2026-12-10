@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createBlocker, listTaskBlockers, resolveBlocker, workErrorMessage } from 'api/work';
+import { unwrapData } from 'src/features/shared/types/api';
 import { buttonClass, formatDateTime, inputClass } from './format';
 import { Badge, EmptyText, InlineError, WidgetSection } from './ui';
 import { CheckIcon, PlusIcon } from './icons';
@@ -16,7 +17,8 @@ export default function BlockerSection({ projectId, taskId, memberName, isOpen, 
     setLoading(true);
     try {
       const res = await listTaskBlockers(projectId, taskId, { limit: 50 });
-      const list = res.data.items || [];
+      const payload = unwrapData(res.data) || {};
+      const list = payload.items || [];
       setItems([...list.filter((b) => b.status === 'OPEN'), ...list.filter((b) => b.status !== 'OPEN')]);
       setError('');
     } catch (err) {
