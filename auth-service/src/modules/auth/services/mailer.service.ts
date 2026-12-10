@@ -32,20 +32,24 @@ export class MailerService {
         code: string,
         expiredMinutes: number,
     ): Promise<boolean> {
-        const frontendBase = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+        const configuredBase = (process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+        const configuredReset = (process.env.FRONTEND_RESET_URL || '').trim();
         const resetUrl =
-            process.env.FRONTEND_RESET_URL ||
-            `${frontendBase}/login`;
+            configuredReset ||
+            (configuredBase && !configuredBase.includes('localhost') ? `${configuredBase}/login` : '');
+        const linkBlock = resetUrl
+            ? `<p>Truy cập hệ thống tại: <a href="${resetUrl}">${resetUrl}</a></p>`
+            : '';
         const subject = '[PTIT Groupwork] Mã xác thực đặt lại mật khẩu';
         const html = `
             <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px;">
               <h2 style="color: #3f76ff; margin-top: 0;">Đặt lại mật khẩu tài khoản</h2>
               <p>Xin chào <strong>${name}</strong>,</p>
-              <p>Bạn vừa yêu cầu đặt lại mật khẩu. Vui lòng sử dụng mã OTP dưới đây để xác thực:</p>
+              <p>Bạn vừa yêu cầu đặt lại mật khẩu. Vui lòng nhập mã OTP dưới đây vào màn hình đặt lại mật khẩu để xác thực:</p>
               <div style="background: #f1f5f9; padding: 16px; text-align: center; border-radius: 6px; font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #0f172a; margin: 20px 0;">
                 ${code}
               </div>
-              <p>Hoặc truy cập đường dẫn: <a href="${resetUrl}">${resetUrl}</a></p>
+              ${linkBlock}
               <p style="color: #64748b; font-size: 13px;">Mã xác thực có hiệu lực trong vòng <strong>${expiredMinutes} phút</strong>. Nếu không phải bạn yêu cầu, vui lòng bỏ qua email này.</p>
             </div>
         `;
