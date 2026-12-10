@@ -27,8 +27,13 @@ export class TaskExtensionController {
     action: 'TASK_EXTENSION_REQUESTED',
     entityType: 'TASK',
     entityId: ({ response }) => response.taskId,
-    summary: ({ response }) => `Requested a due date extension to ${response.requestedDueDate}`,
+    summary: ({ response }) => `Đã gửi yêu cầu gia hạn đến ${response.requestedDueDate}`,
     metadata: ({ response }) => ({ extensionRequestId: response.id, requestedDueDate: response.requestedDueDate }),
+    notifyOwners: ({ response }) => ({
+      type: 'TASK_EXTENSION_REQUESTED',
+      title: 'Có yêu cầu gia hạn công việc mới chờ duyệt',
+      target: { type: 'TASK', id: response.taskId, taskId: response.taskId },
+    }),
   })
   @ApiOperation({ summary: 'Request a due date extension (task assignee)' })
   @ApiResponse({ status: 400, description: 'Requested date not in the future / not after current due date' })
@@ -67,16 +72,16 @@ export class TaskExtensionController {
     entityId: ({ response }) => response.taskId,
     summary: ({ response }) =>
       response.status === ExtensionStatus.APPROVED
-        ? `Approved due date extension to ${response.requestedDueDate}`
-        : 'Rejected a due date extension',
+        ? `Đã chấp thuận yêu cầu gia hạn đến ${response.requestedDueDate}`
+        : 'Đã từ chối yêu cầu gia hạn công việc',
     metadata: ({ response }) => ({ extensionRequestId: response.id, status: response.status }),
     notify: ({ response }) => ({
       recipientIds: [response.requestedBy],
       type: 'TASK_EXTENSION_DECIDED',
       title:
         response.status === ExtensionStatus.APPROVED
-          ? 'Your extension request was approved'
-          : 'Your extension request was rejected',
+          ? 'Yêu cầu gia hạn công việc của bạn đã được chấp thuận'
+          : 'Yêu cầu gia hạn công việc của bạn đã bị từ chối',
       target: { type: 'TASK', id: response.taskId, taskId: response.taskId },
     }),
   })

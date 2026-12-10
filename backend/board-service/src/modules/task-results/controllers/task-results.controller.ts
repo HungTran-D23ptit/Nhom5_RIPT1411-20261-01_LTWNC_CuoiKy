@@ -56,11 +56,16 @@ export class TaskResultsController {
     entityType: 'TASK_RESULT',
     entityId: ({ response }) => response.id,
     summary: ({ response }) =>
-      `Submitted result attempt #${response.attempt} for review`,
+      `Đã nộp kết quả công việc (lần #${response.attempt}) chờ duyệt`,
     metadata: ({ response }) => ({
       taskId: response.taskId,
       attempt: response.attempt,
       evidenceCount: response.evidence.length,
+    }),
+    notifyOwners: ({ response }) => ({
+      type: 'TASK_RESULT_SUBMITTED',
+      title: `Có kết quả công việc mới chờ duyệt (lần #${response.attempt})`,
+      target: { type: 'TASK_RESULT', id: response.id, taskId: response.taskId },
     }),
   })
   @ApiOperation({
@@ -118,8 +123,8 @@ export class TaskResultsController {
     entityId: ({ response }) => response.id,
     summary: ({ response }) =>
       response.status === TaskResultStatus.APPROVED
-        ? `Approved result attempt #${response.attempt}; task is done`
-        : `Requested changes on result attempt #${response.attempt}`,
+        ? `Đã phê duyệt kết quả công việc (lần #${response.attempt})`
+        : `Đã yêu cầu chỉnh sửa kết quả công việc (lần #${response.attempt})`,
     metadata: ({ response }) => ({
       taskId: response.taskId,
       attempt: response.attempt,
@@ -130,8 +135,8 @@ export class TaskResultsController {
       type: 'TASK_RESULT_REVIEWED',
       title:
         response.status === TaskResultStatus.APPROVED
-          ? 'Your task result was approved'
-          : 'Changes were requested on your task result',
+          ? 'Kết quả công việc của bạn đã được phê duyệt'
+          : 'Kết quả công việc của bạn cần chỉnh sửa',
       target: { type: 'TASK_RESULT', id: response.id, taskId: response.taskId },
     }),
   })

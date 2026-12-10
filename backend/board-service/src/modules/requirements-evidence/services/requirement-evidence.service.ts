@@ -187,7 +187,10 @@ export class RequirementEvidenceService {
     access: ProjectAccessContext,
   ): Promise<{ requirementId: string; status: 'ACCEPTED'; acceptedAt: Date }> {
     this.evidenceRecordService.assertOwnerOrMember(access);
-    if (access.role !== ProjectRole.OWNER) {
+    const hasManagePermission =
+      access.role === ProjectRole.OWNER ||
+      Boolean(access.permissions?.includes('requirement.manage'));
+    if (!hasManagePermission) {
       throw new ForbiddenException(
         'Only a project Owner can confirm a requirement',
       );

@@ -15,6 +15,7 @@ import { ActivityPublisherService } from '../../common/services/activity-publish
 import {
   isDoneStatus,
   TaskAction,
+  taskAssignees,
   TaskChanges,
   taskDependencies,
   TaskHistoryRecord,
@@ -23,10 +24,10 @@ import {
 } from './task.model';
 
 const TASK_ACTIVITY: Partial<Record<TaskAction, { action: string; summary: string }>> = {
-  CREATED: { action: 'TASK_CREATED', summary: 'Created a task' },
-  ASSIGNED: { action: 'TASK_ASSIGNED', summary: 'Assigned a task' },
-  REASSIGNED: { action: 'TASK_REASSIGNED', summary: 'Reassigned a task' },
-  KANBAN_MOVED: { action: 'TASK_MOVED', summary: 'Moved a task on the board' },
+  CREATED: { action: 'TASK_CREATED', summary: 'Đã tạo công việc mới' },
+  ASSIGNED: { action: 'TASK_ASSIGNED', summary: 'Đã giao công việc' },
+  REASSIGNED: { action: 'TASK_REASSIGNED', summary: 'Đã chuyển người phụ trách công việc' },
+  KANBAN_MOVED: { action: 'TASK_MOVED', summary: 'Đã di chuyển công việc trên bảng Kanban' },
 };
 
 const CODE_MISSING: Filter<TaskRecord> = { code: { $in: [null, ''] } };
@@ -256,9 +257,49 @@ export class TaskStore implements OnModuleInit {
       const eventId = createHash('sha256')
         .update(JSON.stringify([projectId, entry.taskId, entry.version]))
         .digest('hex');
+      const taskLabel = task.code
+        ? `${task.code}${task.title ? ` - ${task.title}` : ''}`
+        : (task.title || 'công việc');
+      const actorPrefix = actorName ? `${actorName} ` : '';
+      const recipients = Array.from(
+        new Set(taskAssignees(task).filter((id) => id && id !== actorId)),
+      );
+      let notification:
+        | {
+            recipientIds: string[];
+            type: string;
+            title: string;
+            target: { type: 'TASK'; id: string; taskId: string };
+          }
+        | undefined;
+      if (recipients.length > 0) {
+        if (action === 'CREATED' || action === 'ASSIGNED') {
+          notification = {
+            recipientIds: recipients,
+            type: 'TASK_ASSIGNED',
+            title: `Bạn được giao công việc "${taskLabel}"`,
+            target: { type: 'TASK', id: entry.taskId, taskId: entry.taskId },
+          };
+        } else if (action === 'REASSIGNED') {
+          notification = {
+            recipientIds: recipients,
+            type: 'TASK_REASSIGNED',
+            title: `Bạn được chuyển phụ trách công việc "${taskLabel}"`,
+            target: { type: 'TASK', id: entry.taskId, taskId: entry.taskId },
+          };
+        } else if (action === 'KANBAN_MOVED') {
+          notification = {
+            recipientIds: recipients,
+            type: 'TASK_MOVED',
+            title: `Công việc "${taskLabel}" vừa được cập nhật vị trí`,
+            target: { type: 'TASK', id: entry.taskId, taskId: entry.taskId },
+          };
+        }
+      }
       await this.activity.queue({
         eventId,
-        ...activity,
+        action: activity.action,
+        summary: `${actorPrefix}${activity.summary.toLowerCase()}: ${taskLabel}`,
         source: 'WORK',
         projectId,
         actorId,
@@ -267,6 +308,7 @@ export class TaskStore implements OnModuleInit {
         entityId: entry.taskId,
         occurredAt: occurredAt.toISOString(),
         metadata: { code: task.code ?? null, version: entry.version },
+        ...(notification ? { notification } : {}),
       }, session);
     }
   }
